@@ -33,10 +33,12 @@ Free instances sleep after about 15 idle minutes, and the first request after th
 
 ## Web
 
-```sh
-VITE_API_URL=<Render URL> pnpm --filter web build
-pnpm dlx wrangler pages deploy apps/web/dist --project-name migoph --branch main
-```
+The same Deploy workflow builds the web app with `VITE_API_URL` set to the Render URL and uploads `apps/web/dist` to Pages with `wrangler pages deploy`. It runs after the API job and only if that job succeeds. It reads two more secrets from the `production` environment:
+
+| Secret                  | Value                                                                        |
+| ----------------------- | ---------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | A Cloudflare API token with the Account > Cloudflare Pages > Edit permission |
+| `CLOUDFLARE_ACCOUNT_ID` | The account ID shown in the Cloudflare dashboard                             |
 
 Pages serves `index.html` for unknown paths, so client routes load directly.
 
