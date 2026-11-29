@@ -1,4 +1,4 @@
-import type { IntakeField } from '@repo/shared';
+import type { IntakeField, ParsedReport } from '@repo/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChannelsService } from '../channels/channels.service.js';
 import type { BarangayService } from '../geo/barangay.service.js';
@@ -38,17 +38,20 @@ describe('ChatIntakeService', () => {
     missingFields: vi.fn(),
     answer: vi.fn(),
     addVictims: vi.fn(),
+    saveParse: vi.fn(),
     withVictimLock: vi.fn(),
     saveContactNumber: vi.fn(),
     incidentTypes: vi.fn(),
   };
   const barangays = { findByName: vi.fn() };
   const geocoding = { geocode: vi.fn() };
+  const parser = { parse: vi.fn() };
   const service = new ChatIntakeService(
     channels as unknown as ChannelsService,
     intake as unknown as IntakeService,
     barangays as unknown as BarangayService,
     geocoding as unknown as GeocodingService,
+    parser,
   );
   const recorded = { residentId: 'resident-1', messageId: 'msg-1' };
   const options = { reportId: 'report-1' };
@@ -92,6 +95,7 @@ describe('ChatIntakeService', () => {
       created: false,
     });
     intake.missingFields
+      .mockReset()
       .mockResolvedValueOnce(missing)
       .mockResolvedValueOnce(after);
   };
@@ -153,6 +157,259 @@ describe('ChatIntakeService', () => {
     expect(intake.answer).not.toHaveBeenCalled();
   });
 
+  describe('parsing a description', () => {
+    /** Every field null at full confidence, with `fields` overriding. */
+    const parsed = (fields: Partial<ParsedReport> = {}): ParsedReport => ({
+      incidentType: { value: null, confidence: 1 },
+      severity: { value: null, confidence: 1 },
+      barangay: { value: null, confidence: 1 },
+      locationText: { value: null, confidence: 1 },
+      incidentAt: { value: null, confidence: 1 },
+      isProxy: { value: null, confidence: 1 },
+      victims: { value: null, confidence: 1 },
+      ...fields,
+    });
+
+    beforeEach(() => {
+      intake.receiveMessage.mockResolvedValue({
+        reportId: 'report-1',
+        created: true,
+      });
+      // Before the parse, then after it.
+      intake.missingFields
+        .mockResolvedValueOnce(ALL)
+        .mockResolvedValue(['severity']);
+    });
+
+    /** What the first message's parse saved. */
+    const saved = () => {
+      const [reportId, answers, victims] = intake.saveParse.mock.calls[0]!;
+      return { reportId, answers, victims };
+    };
+
+    it('saves the fields it is sure of, then asks what is missing', async () => {
+      barangays.findByName.mockResolvedValue({ id: 'brgy-sapa' });
+      const at = '2026-11-29T09:00:00Z';
+      parser.parse.mockResolvedValue(
+        parsed({
+          incidentType: { value: 'fire', confidence: 0.9 },
+          severity: { value: 'high', confidence: 0.5 },
+          barangay: { value: 'Sapa', confidence: 0.8 },
+          incidentAt: { value: at, confidence: 0.7 },
+          isProxy: { value: true, confidence: 0.9 },
+        }),
+      );
+
+      await service.handle('messenger', recorded, 'may sunog sa Sapa', thread);
+
+      expect(parser.parse).toHaveBeenCalledWith('may sunog sa Sapa');
+      const { reportId, answers, victims } = saved();
+      expect(reportId).toBe('report-1');
+      expect(answers).toEqual({
+        parsedAutomatically: true,
+        parseConfidence: {
+          incidentType: 0.9,
+          severity: 0.5,
+          barangay: 0.8,
+          locationText: 1,
+          incidentAt: 0.7,
+          isProxy: 0.9,
+          victims: 1,
+        },
+        incidentTypeId: 'type-fire',
+        barangayId: 'brgy-sapa',
+        incidentAt: new Date(at),
+        isProxy: true,
+      });
+      expect(victims).toEqual([]);
+      expect(sent()).toEqual([RECEIVED_REPLY, QUESTIONS.severity.ask]);
+    });
+
+    it('drops an incident type code that is not active', async () => {
+      parser.parse.mockResolvedValue(
+        parsed({ incidentType: { value: 'tsunami', confidence: 1 } }),
+      );
+      await service.handle('messenger', recorded, 'tsunami', thread);
+      expect(intake.saveParse).not.toHaveBeenCalled();
+    });
+
+    it('geocodes the place when the barangay is unknown', async () => {
+      barangays.findByName.mockResolvedValue(null);
+      const point = { lng: 122.23, lat: 10.64 };
+      geocoding.geocode.mockResolvedValue({
+        point,
+        barangay: { id: 'brgy-sapa' },
+      });
+      parser.parse.mockResolvedValue(
+        parsed({ locationText: { value: 'plaza', confidence: 0.9 } }),
+      );
+
+      await service.handle('messenger', recorded, 'aksidente sa plaza', thread);
+
+      expect(geocoding.geocode).toHaveBeenCalledWith('plaza');
+      expect(saved().answers).toMatchObject({
+        barangayId: 'brgy-sapa',
+        locationText: 'plaza',
+        location: point,
+      });
+    });
+
+    it('keeps a place that does not geocode', async () => {
+      geocoding.geocode.mockResolvedValue(null);
+      parser.parse.mockResolvedValue(
+        parsed({ locationText: { value: "near Nena's store", confidence: 1 } }),
+      );
+
+      await service.handle('messenger', recorded, 'sunog', thread);
+
+      expect(saved().answers).toMatchObject({
+        locationText: "near Nena's store",
+      });
+      expect(saved().answers.location).toBeUndefined();
+    });
+
+    it('drops a point outside the named barangay', async () => {
+      barangays.findByName.mockResolvedValue({ id: 'brgy-sapa' });
+      geocoding.geocode.mockResolvedValue({
+        point: { lng: 122.2, lat: 10.6 },
+        barangay: { id: 'brgy-other' },
+      });
+      parser.parse.mockResolvedValue(
+        parsed({
+          barangay: { value: 'Sapa', confidence: 1 },
+          locationText: { value: 'church', confidence: 1 },
+        }),
+      );
+
+      await service.handle('messenger', recorded, 'sunog sa Sapa', thread);
+
+      expect(saved().answers).toMatchObject({
+        barangayId: 'brgy-sapa',
+        locationText: 'church',
+      });
+      expect(saved().answers.location).toBeUndefined();
+    });
+
+    it.each([
+      { hurt: [], anyoneHurt: 'no' },
+      {
+        hurt: [{ sex: 'female', ageMin: 60, ageMax: null }],
+        anyoneHurt: 'yes',
+      },
+    ] as const)(
+      'saves anyoneHurt $anyoneHurt from $hurt.length victims',
+      async ({ hurt, anyoneHurt }) => {
+        parser.parse.mockResolvedValue(
+          parsed({ victims: { value: [...hurt], confidence: 0.9 } }),
+        );
+        await service.handle('messenger', recorded, 'may napaso', thread);
+        expect(saved().answers.anyoneHurt).toBe(anyoneHurt);
+        expect(saved().victims).toEqual(hurt);
+      },
+    );
+
+    it('asks every question when parsing fails', async () => {
+      parser.parse.mockResolvedValue(null);
+      intake.missingFields.mockResolvedValue(ALL);
+      await service.handle('messenger', recorded, 'may sunog', thread);
+      expect(intake.saveParse).not.toHaveBeenCalled();
+      expect(sent()).toEqual([RECEIVED_REPLY, QUESTIONS.incidentType.ask]);
+    });
+
+    it('still asks the next question when saving the parse fails', async () => {
+      intake.missingFields.mockResolvedValue(ALL);
+      parser.parse.mockResolvedValue(
+        parsed({ incidentType: { value: 'fire', confidence: 0.9 } }),
+      );
+      intake.saveParse.mockRejectedValue(new Error('db down'));
+      await service.handle('messenger', recorded, 'may sunog', thread);
+      expect(sent()).toEqual([RECEIVED_REPLY, QUESTIONS.incidentType.ask]);
+    });
+
+    it('asks again when saving a mid-questions parse fails', async () => {
+      followUp(ALL, ALL);
+      parser.parse.mockResolvedValue(
+        parsed({ incidentType: { value: 'fire', confidence: 0.9 } }),
+      );
+      intake.saveParse.mockRejectedValue(new Error('db down'));
+      await service.handle('messenger', recorded, 'may sunog', thread);
+      expect(sent()).toEqual([
+        `${QUESTIONS.incidentType.retry} ${QUESTIONS.incidentType.ask}`,
+      ]);
+    });
+
+    it('asks the next field when a mid-questions save commits but publishing fails', async () => {
+      followUp(ALL, ['barangay']);
+      parser.parse.mockResolvedValue(
+        parsed({ incidentType: { value: 'fire', confidence: 0.9 } }),
+      );
+      // Reread after the failure, then by askNext.
+      intake.missingFields.mockResolvedValueOnce(['barangay']);
+      intake.saveParse.mockRejectedValue(new Error('publish failed'));
+      await service.handle('messenger', recorded, 'may sunog', thread);
+      expect(sent()).toEqual([QUESTIONS.barangay.ask]);
+    });
+
+    it('does not parse "New report"', async () => {
+      await service.handle('messenger', recorded, NEW_REPORT_CHOICE, thread);
+      expect(parser.parse).not.toHaveBeenCalled();
+    });
+
+    it('parses a description sent instead of an answer', async () => {
+      followUp(ALL, ['barangay']);
+      parser.parse.mockResolvedValue(
+        parsed({ incidentType: { value: 'fire', confidence: 0.9 } }),
+      );
+
+      await service.handle('messenger', recorded, 'may sunog', thread);
+
+      expect(saved().answers).toMatchObject({ incidentTypeId: 'type-fire' });
+      expect(sent()).toEqual([QUESTIONS.barangay.ask]);
+    });
+
+    it('never overwrites an answered field', async () => {
+      followUp(['severity'], []);
+      parser.parse.mockResolvedValue(
+        parsed({
+          incidentType: { value: 'flood', confidence: 1 },
+          severity: { value: 'high', confidence: 1 },
+        }),
+      );
+
+      await service.handle('messenger', recorded, 'grabe na', thread);
+
+      expect(saved().answers.incidentTypeId).toBeUndefined();
+      expect(saved().answers.severity).toBe('high');
+    });
+
+    it("keeps the first message's time and proxy on later parses", async () => {
+      followUp(['anyoneHurt'], []);
+      parser.parse.mockResolvedValue(
+        parsed({
+          victims: { value: [], confidence: 1 },
+          incidentAt: { value: '2026-11-29T09:00:00Z', confidence: 1 },
+          isProxy: { value: false, confidence: 1 },
+        }),
+      );
+
+      await service.handle('messenger', recorded, 'walay napilasan', thread);
+
+      expect(saved().answers.anyoneHurt).toBe('no');
+      expect(saved().answers).not.toHaveProperty('incidentAt');
+      expect(saved().answers).not.toHaveProperty('isProxy');
+    });
+
+    it('asks again when a description fills nothing', async () => {
+      followUp(ALL, ALL);
+      parser.parse.mockResolvedValue(parsed());
+      await service.handle('messenger', recorded, 'hello', thread);
+      expect(intake.saveParse).not.toHaveBeenCalled();
+      expect(sent()).toEqual([
+        `${QUESTIONS.incidentType.retry} ${QUESTIONS.incidentType.ask}`,
+      ]);
+    });
+  });
+
   it('saves a valid answer and asks the next question', async () => {
     followUp(ALL);
     await service.handle('messenger', recorded, 'fire', thread);
@@ -194,7 +451,7 @@ describe('ChatIntakeService', () => {
   });
 
   it('asks again when the place is not found in Miagao', async () => {
-    followUp(['barangay', 'severity']);
+    followUp(['barangay', 'severity'], ['barangay', 'severity']);
     barangays.findByName.mockResolvedValue(null);
     geocoding.geocode.mockResolvedValue(null);
     await service.handle('messenger', recorded, 'somewhere', thread);
@@ -205,7 +462,7 @@ describe('ChatIntakeService', () => {
   });
 
   it('asks again when the answer does not fit', async () => {
-    followUp(['severity', 'contactNumber']);
+    followUp(['severity', 'contactNumber'], ['severity', 'contactNumber']);
     await service.handle('messenger', recorded, 'very bad', thread);
     expect(intake.answer).not.toHaveBeenCalled();
     expect(sent()).toEqual([

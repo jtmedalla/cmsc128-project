@@ -7,6 +7,8 @@ import { ChatIntakeService } from './chat-intake.service.js';
 import { IntakeController } from './intake.controller.js';
 import { IntakeRepository } from './intake.repository.js';
 import { IntakeService } from './intake.service.js';
+import { env } from '../config/env.js';
+import { GeminiParser } from './gemini-parser.js';
 import { REPORT_PARSER, UnavailableParser } from './parser.js';
 
 @Module({
@@ -16,7 +18,12 @@ import { REPORT_PARSER, UnavailableParser } from './parser.js';
     IntakeService,
     IntakeRepository,
     ChatIntakeService,
-    { provide: REPORT_PARSER, useClass: UnavailableParser },
+    {
+      provide: REPORT_PARSER,
+      useClass: env.GOOGLE_GENERATIVE_AI_API_KEY
+        ? GeminiParser
+        : UnavailableParser,
+    },
   ],
 })
 export class IntakeModule {}

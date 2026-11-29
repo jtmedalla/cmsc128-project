@@ -42,6 +42,15 @@ export type IntakeAnswers = Partial<
   >
 >;
 
+/** Report fields the parser fills in, with how sure it was. */
+export type ParsedAnswers = IntakeAnswers &
+  Partial<
+    Pick<
+      typeof report.$inferInsert,
+      'incidentAt' | 'isProxy' | 'parsedAutomatically' | 'parseConfidence'
+    >
+  >;
+
 /** What a report and its resident already have, for deciding what to ask. */
 export interface IntakeProgress {
   incidentTypeId: string | null;
@@ -161,6 +170,14 @@ export class IntakeRepository {
 
   async updateReport(id: string, answers: IntakeAnswers) {
     await this.db.update(report).set(answers).where(eq(report.id, id));
+  }
+
+  /** Saves parsed fields and victims together. */
+  async saveParse(id: string, answers: ParsedAnswers, victims: VictimInput[]) {
+    await this.db.transaction(async (tx) => {
+      await tx.update(report).set(answers).where(eq(report.id, id));
+      await this.insertVictims(id, victims, tx);
+    });
   }
 
   /** The intake fields a report and its resident have so far. */

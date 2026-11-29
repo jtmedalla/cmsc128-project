@@ -319,7 +319,7 @@ sequenceDiagram
 | Background jobs | pg-boss                                                                        |
 | Realtime        | Socket.IO through a NestJS gateway                                             |
 | Chat            | Vercel Chat SDK with the Messenger adapter and `@chat-adapter/state-pg`        |
-| LLM             | Gemini Flash through the Vercel AI SDK (`generateObject` with a Zod schema)    |
+| LLM             | Gemini Flash through the Vercel AI SDK (`generateText` + `Output.object`, Zod) |
 | PDF             | pdfmake (Stretch)                                                              |
 | Spreadsheets    | googleapis for Google Sheets, exceljs for .xlsx (Stretch)                      |
 | Email           | Nodemailer over SMTP (Stretch)                                                 |

@@ -19,6 +19,7 @@
     "auth:generate": "auth generate --config src/auth/auth.ts --output src/database/schema/auth.ts --yes"
   },
   "dependencies": {
+    "@ai-sdk/google": "4.0.128",
     "@chat-adapter/messenger": "^4.45.0",
     "@chat-adapter/state-pg": "^4.45.0",
     "@nestjs/common": "^11.2.11",
@@ -29,6 +30,7 @@
     "@nestjs/websockets": "^11.2.11",
     "@repo/shared": "workspace:*",
     "@thallesp/nestjs-better-auth": "^2.8.0",
+    "ai": "7.0.184",
     "better-auth": "^1.7.26",
     "chat": "^4.45.0",
     "drizzle-orm": "^0.45.4",

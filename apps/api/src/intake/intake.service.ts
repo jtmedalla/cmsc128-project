@@ -13,7 +13,11 @@ import {
 import { RealtimeService } from '../realtime/realtime.service.js';
 // The feed belongs to triage (docs/intake.md, docs/realtime.md); intake only pushes new reports to it.
 import { ReportsService } from '../triage/reports.service.js';
-import { type IntakeAnswers, IntakeRepository } from './intake.repository.js';
+import {
+  type IntakeAnswers,
+  IntakeRepository,
+  type ParsedAnswers,
+} from './intake.repository.js';
 
 export interface IncomingMessage {
   residentId: string;
@@ -107,6 +111,16 @@ export class IntakeService {
   /** Fills in report fields from the resident's answers. */
   async answer(reportId: string, answers: IntakeAnswers) {
     await this.repository.updateReport(reportId, answers);
+    await this.publish('updated', reportId);
+  }
+
+  /** Saves what the parser read from the report's first message. */
+  async saveParse(
+    reportId: string,
+    answers: ParsedAnswers,
+    victims: VictimInput[] = [],
+  ) {
+    await this.repository.saveParse(reportId, answers, victims);
     await this.publish('updated', reportId);
   }
 

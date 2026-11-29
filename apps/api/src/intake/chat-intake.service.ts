@@ -1,5 +1,10 @@
-import { Injectable, type OnModuleInit } from '@nestjs/common';
-import type { IntakeField, SourceChannel } from '@repo/shared';
+import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import {
+  confidenceOf,
+  type IntakeField,
+  type ParsedReport,
+  type SourceChannel,
+} from '@repo/shared';
 import type { Thread } from 'chat';
 import {
   ChannelsService,
@@ -7,7 +12,13 @@ import {
 } from '../channels/channels.service.js';
 import { BarangayService } from '../geo/barangay.service.js';
 import { GeocodingService } from '../geo/geocoding.service.js';
+import type { ParsedAnswers } from './intake.repository.js';
 import { IntakeService } from './intake.service.js';
+import {
+  ACCEPT_CONFIDENCE,
+  REPORT_PARSER,
+  type ReportParser,
+} from './parser.js';
 import {
   firstVictimDraft,
   QUESTIONS,
@@ -38,12 +49,14 @@ export type IntakeThread = Pick<Thread<IntakeState>, 'state' | 'setState'>;
 
 /**
  * Turns residents' chat messages into reports, then asks for the details the
- * report still lacks, one at a time. A message that isn't a report's first is
+ * report still lacks, one at a time. A report's first message is parsed, so
+ * only what the parser isn't sure of is asked. A message that isn't a report's first is
  * read as the answer to the question asked last. Sending
  * {@link NEW_REPORT_CHOICE} starts another report.
  */
 @Injectable()
 export class ChatIntakeService implements OnModuleInit {
+  private readonly logger = new Logger(ChatIntakeService.name);
   private readonly deps: QuestionDeps;
 
   constructor(
@@ -51,6 +64,7 @@ export class ChatIntakeService implements OnModuleInit {
     intake: IntakeService,
     barangays: BarangayService,
     geocoding: GeocodingService,
+    @Inject(REPORT_PARSER) private readonly parser: ReportParser,
   ) {
     this.deps = { intake, barangays, geocoding };
   }
@@ -73,16 +87,25 @@ export class ChatIntakeService implements OnModuleInit {
     thread: IntakeThread,
   ) {
     const { intake } = this.deps;
+    const newReport = text.toLowerCase() === NEW_REPORT_CHOICE.toLowerCase();
     const { reportId, created } = await intake.receiveMessage({
       ...recorded,
       channel,
-      newReport: text.toLowerCase() === NEW_REPORT_CHOICE.toLowerCase(),
+      newReport,
     });
     const turn = { channel, residentId: recorded.residentId, reportId };
 
     if (created) {
       // TODO(#33): reply through confirmReport once it lands.
       await this.reply(turn, RECEIVED_REPLY);
+      if (!newReport) {
+        await this.fillFromParse(
+          turn,
+          text,
+          await intake.missingFields(reportId),
+          true,
+        );
+      }
       return this.askNext(turn, thread);
     }
 
@@ -92,17 +115,113 @@ export class ChatIntakeService implements OnModuleInit {
       return this.answerVictim(turn, thread, draft, text);
     }
 
-    const [field] = await intake.missingFields(reportId);
+    const missing = await intake.missingFields(reportId);
+    const [field] = missing;
     // Thanked already; later messages stay on the report as updates.
     if (!field) return this.finish(turn, FOLLOW_UP_REPLY);
     // Asked before, but the draft expired: start the person over.
     if (field === 'victims') return this.askNext(turn, thread);
 
-    if (!(await QUESTIONS[field].answer(text, turn, this.deps))) {
-      return this.ask(turn, field, QUESTIONS[field].retry);
+    if (
+      !(await QUESTIONS[field].answer(text, turn, this.deps)) &&
+      // Not an answer, but maybe a description ("may sunog sa simbahan").
+      !(await this.fillFromParse(turn, text, missing, false))
+    ) {
+      // Reread: a failed parse can save before publishing throws.
+      const [still] = await intake.missingFields(reportId);
+      if (still === field) return this.ask(turn, field, QUESTIONS[field].retry);
     }
     // Rechecked, since an answer can add a field ("Yes" asks for victims).
     await this.askNext(turn, thread);
+  }
+
+  /**
+   * Parses a description and saves what the parser is sure of, resolved to
+   * IDs, into the `missing` fields only, so it never overwrites an answer.
+   * `isProxy` and `incidentAt` have no question, so only a report's `first`
+   * message sets them; a later one could say when something else happened.
+   * Returns false when parsing fails or fills no field. Never throws, so the
+   * guided questions still go out; the caller rereads progress, since the
+   * save may commit before a later step fails.
+   */
+  private async fillFromParse(
+    turn: Turn,
+    text: string,
+    missing: IntakeField[],
+    first: boolean,
+  ): Promise<boolean> {
+    try {
+      return await this.applyParse(turn, text, missing, first);
+    } catch (error) {
+      this.logger.error(`Applying a parse failed: ${String(error)}`);
+      return false;
+    }
+  }
+
+  private async applyParse(
+    turn: Turn,
+    text: string,
+    missing: IntakeField[],
+    first: boolean,
+  ): Promise<boolean> {
+    const parsed = await this.parser.parse(text);
+    if (!parsed) return false;
+    const { intake, barangays, geocoding } = this.deps;
+    const sure = <K extends keyof ParsedReport>(field: K) =>
+      parsed[field].confidence >= ACCEPT_CONFIDENCE
+        ? (parsed[field].value as ParsedReport[K]['value'])
+        : null;
+    const answers: ParsedAnswers = {};
+
+    const code = sure('incidentType');
+    if (code && missing.includes('incidentType')) {
+      const types = await intake.incidentTypes();
+      answers.incidentTypeId = types.find((t) => t.code === code)?.id;
+    }
+
+    // A barangay name first, then the place geocoded, as QUESTIONS.barangay.
+    // The place is kept even if it doesn't geocode; responders can still read
+    // it. Its point is kept only if it agrees with the named barangay.
+    if (missing.includes('barangay')) {
+      const name = sure('barangay');
+      const barangay = name ? await barangays.findByName(name) : null;
+      answers.barangayId = barangay?.id;
+      const place = sure('locationText');
+      if (place) {
+        answers.locationText = place;
+        const found = await geocoding.geocode(place);
+        const agrees = !barangay || found?.barangay?.id === barangay.id;
+        if (found?.barangay && agrees) {
+          answers.barangayId = found.barangay.id;
+          answers.location = found.point;
+        }
+      }
+    }
+
+    const severity = sure('severity');
+    if (severity && missing.includes('severity')) answers.severity = severity;
+
+    const victims = missing.includes('anyoneHurt') ? sure('victims') : null;
+    if (victims) answers.anyoneHurt = victims.length ? 'yes' : 'no';
+
+    if (!Object.values(answers).some((value) => value != null)) return false;
+
+    if (first) {
+      const isProxy = sure('isProxy');
+      if (isProxy != null) answers.isProxy = isProxy;
+      const incidentAt = sure('incidentAt');
+      if (incidentAt) answers.incidentAt = new Date(incidentAt);
+    }
+    await intake.saveParse(
+      turn.reportId,
+      {
+        ...answers,
+        parsedAutomatically: true,
+        parseConfidence: confidenceOf(parsed),
+      },
+      victims ?? [],
+    );
+    return true;
   }
 
   /** Asks the first missing field, or thanks the resident if none is. */
