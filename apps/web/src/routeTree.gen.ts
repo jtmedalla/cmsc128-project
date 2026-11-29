@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as ResidentRouteRouteImport } from './routes/_resident/route'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ResidentIndexRouteImport } from './routes/_resident/index'
+import { Route as ResidentFaqRouteImport } from './routes/_resident/faq'
 import { Route as ResidentReportRouteImport } from './routes/_resident/report'
 import { Route as DashboardAppRouteRouteImport } from './routes/dashboard/_app/route'
 import { Route as ResidentInfoIndexRouteImport } from './routes/_resident/info/index'
@@ -47,6 +48,11 @@ const LoginRoute = LoginRouteImport.update({
 const ResidentIndexRoute = ResidentIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => ResidentRouteRoute,
+} as any)
+const ResidentFaqRoute = ResidentFaqRouteImport.update({
+  id: '/faq',
+  path: '/faq',
   getParentRoute: () => ResidentRouteRoute,
 } as any)
 const ResidentReportRoute = ResidentReportRouteImport.update({
@@ -173,6 +179,7 @@ export interface FileRoutesByFullPath {
   '/': typeof ResidentIndexRoute
   '/login': typeof LoginRoute
   '/dashboard': typeof DashboardAppRouteRouteWithChildren
+  '/faq': typeof ResidentFaqRoute
   '/report': typeof ResidentReportRoute
   '/dashboard/admin': typeof DashboardAppAdminRouteRouteWithChildren
   '/info/hotlines': typeof ResidentInfoHotlinesRoute
@@ -197,6 +204,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
+  '/faq': typeof ResidentFaqRoute
   '/report': typeof ResidentReportRoute
   '/': typeof ResidentIndexRoute
   '/info/hotlines': typeof ResidentInfoHotlinesRoute
@@ -224,6 +232,7 @@ export interface FileRoutesById {
   '/_resident': typeof ResidentRouteRouteWithChildren
   '/login': typeof LoginRoute
   '/dashboard/_app': typeof DashboardAppRouteRouteWithChildren
+  '/_resident/faq': typeof ResidentFaqRoute
   '/_resident/report': typeof ResidentReportRoute
   '/_resident/': typeof ResidentIndexRoute
   '/dashboard/_app/admin': typeof DashboardAppAdminRouteRouteWithChildren
@@ -253,6 +262,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/dashboard'
+    | '/faq'
     | '/report'
     | '/dashboard/admin'
     | '/info/hotlines'
@@ -277,6 +287,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
+    | '/faq'
     | '/report'
     | '/'
     | '/info/hotlines'
@@ -303,6 +314,7 @@ export interface FileRouteTypes {
     | '/_resident'
     | '/login'
     | '/dashboard/_app'
+    | '/_resident/faq'
     | '/_resident/report'
     | '/_resident/'
     | '/dashboard/_app/admin'
@@ -354,6 +366,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof ResidentIndexRouteImport
+      parentRoute: typeof ResidentRouteRoute
+    }
+    '/_resident/faq': {
+      id: '/_resident/faq'
+      path: '/faq'
+      fullPath: '/faq'
+      preLoaderRoute: typeof ResidentFaqRouteImport
       parentRoute: typeof ResidentRouteRoute
     }
     '/_resident/report': {
@@ -514,6 +533,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface ResidentRouteRouteChildren {
+  ResidentFaqRoute: typeof ResidentFaqRoute
   ResidentReportRoute: typeof ResidentReportRoute
   ResidentIndexRoute: typeof ResidentIndexRoute
   ResidentInfoHotlinesRoute: typeof ResidentInfoHotlinesRoute
@@ -522,6 +542,7 @@ interface ResidentRouteRouteChildren {
 }
 
 const ResidentRouteRouteChildren: ResidentRouteRouteChildren = {
+  ResidentFaqRoute: ResidentFaqRoute,
   ResidentReportRoute: ResidentReportRoute,
   ResidentIndexRoute: ResidentIndexRoute,
   ResidentInfoHotlinesRoute: ResidentInfoHotlinesRoute,

@@ -1,7 +1,7 @@
 # Info
 
 Public office info, hotlines and the knowledge base (EP4). Hotlines is built;
-the office info page and the knowledge base are not.
+the office info page, FAQ and the knowledge base are not.
 
 - API: `apps/api/src/info/`
 - Web: `apps/web/src/features/info/`
@@ -13,7 +13,7 @@ the office info page and the knowledge base are not.
 - `/info/hotlines`: emergency numbers, each a tap-to-call link: 911, then the
   public agencies from `GET /info/hotlines`. 911 stays on the page even when
   the agency list fails to load.
-- `/faq`: not routed until KB-grounded Q&A (US16, US17) is pulled in.
+- `/faq`: stub until KB-grounded Q&A (US16, US17) is pulled in.
 
 Info also owns the knowledge-base edit pages when they are built.
 
