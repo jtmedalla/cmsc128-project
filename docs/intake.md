@@ -44,12 +44,14 @@ flowchart TD
     NR -->|Yes| NEW["Start a new report"]
     NR -->|No| O{"Open report?"}
     O -->|No| NEW
-    NEW --> ACK["RECEIVED_REPLY"] --> M
+    NEW --> ACK["RECEIVED_REPLY"] --> PF["Parse it"] --> M
     O -->|Yes| M{"Fields missing?"}
     M -->|"Yes, just created"| ASK["Ask first missing field"]
     M -->|"Yes, mid-intake"| ANS{"Message fits<br/>that field?"}
     ANS -->|Yes| SAVE["Save answer"] --> M2{"Any left?"}
-    ANS -->|No| RETRY["retry + same question"]
+    ANS -->|No| P{"Parsed, fills<br/>a missing field?"}
+    P -->|Yes| M2
+    P -->|No| RETRY["retry + same question"]
     M2 -->|Yes| ASK
     M2 -->|No| DONE["DONE_REPLY + 'New report'"]
     M -->|No| FU["FOLLOW_UP_REPLY + 'New report'"]
@@ -152,6 +154,15 @@ if (!parsed) {
 `parse` resolves to a `ParsedReport`, or null when parsing fails, times out or is unavailable.
 
 `GeminiParser` (`gemini-parser.ts`) sends the message to Gemini through the AI SDK (`generateText` with `Output.object({ schema: parsedReportSchema })`). The prompt lists the active incident type codes and barangay names and gives the current Manila time, so the model can resolve phrases like "kanina". Calls time out after `PARSE_TIMEOUT_MS` (10s). Set `GOOGLE_GENERATIVE_AI_API_KEY` to enable it, and `GEMINI_MODEL` to change the model (default `gemini-2.5-flash`). Without a key, `UnavailableParser` always returns null.
+
+Chat parses a report's first message after `RECEIVED_REPLY`, and any later message that doesn't fit the question asked, such as a description typed after "New report" (`ChatIntakeService.fillFromParse`). "New report" itself is never parsed. Only fields still missing are filled, so a parse never overwrites an answer. Fields at or above `ACCEPT_CONFIDENCE` (0.7) are saved through `IntakeService.saveParse`, along with `parsed_automatically = true` and `parse_confidence` for every field:
+
+- `incidentType`: the code resolved to an active type; an unknown code is dropped
+- `barangay` / `locationText`: the name through `findByName`, then the place through `geocode`, the same order as the location question. The place is saved as `location_text` even if it doesn't geocode. Its point is saved only when it falls in the named barangay, or no barangay was named.
+- `severity` as given
+- `victims`: `[]` saves `anyoneHurt` `no`; people save as victims with `anyoneHurt` `yes`
+
+`isProxy` and `incidentAt` are saved too, but only when the parse fills one of the fields above. Fields below the threshold stay empty, so the questions above ask for them. If parsing fails or fills nothing, nothing is saved: the first message gets the first question, and a later message gets the question again (the guided form).
 
 ## Contracts
 

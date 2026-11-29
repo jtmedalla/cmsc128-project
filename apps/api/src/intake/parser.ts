@@ -3,6 +3,12 @@ import type { ParsedReport } from '@repo/shared';
 
 export const REPORT_PARSER = Symbol('REPORT_PARSER');
 
+/**
+ * Parsed fields at or above this confidence are saved to the report; chat
+ * asks for the rest as follow-up questions.
+ */
+export const ACCEPT_CONFIDENCE = 0.7;
+
 /** Extracts report fields from a resident's free-form message. */
 export interface ReportParser {
   /** Null when parsing fails, times out or is unavailable. */
