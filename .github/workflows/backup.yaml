@@ -1,0 +1,37 @@
+name: Backup
+
+# Nightly at 02:00 Philippine time, or by hand from the Actions tab.
+on:
+  schedule:
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      # The client must be at least the server's version (Neon runs Postgres 18).
+      - name: Dump
+        run: >-
+          docker run --rm postgres:18
+          pg_dump --format=custom --no-owner --no-privileges "$DATABASE_URL"
+          > migo.dump
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # Artifacts on a public repo are downloadable by any GitHub user.
+      - name: Encrypt
+        run: >-
+          test -n "$BACKUP_PASSPHRASE" &&
+          gpg --batch --yes --symmetric --cipher-algo AES256
+          --passphrase-fd 0 --output migo.dump.gpg migo.dump
+          <<< "$BACKUP_PASSPHRASE"
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: migo-${{ github.run_id }}
+          path: migo.dump.gpg
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error

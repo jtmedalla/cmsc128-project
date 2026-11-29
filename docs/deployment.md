@@ -51,3 +51,18 @@ Sign-up is disabled. Create the first admin against the Neon database. Password 
 ```sh
 DATABASE_URL=<Neon URL> BETTER_AUTH_SECRET=$(openssl rand -base64 32) pnpm --filter api db:seed-user <email> <password> <name>
 ```
+
+## Backups
+
+The [Backup workflow](../.github/workflows/backup.yaml) runs nightly at 02:00 Philippine time, or by hand from the Actions tab. It runs `pg_dump` (custom format) against Neon, encrypts the dump with `gpg` using the `BACKUP_PASSPHRASE` secret in the `production` environment, and keeps it as a workflow artifact for 90 days. Anyone signed in to GitHub can download artifacts from a public repo, so the dump is never uploaded unencrypted.
+
+The passphrase lives only in that secret and with the team. Without it, the backups can't be read.
+
+To restore, download an artifact from the run, then:
+
+```sh
+gpg --decrypt migo.dump.gpg > migo.dump
+pg_restore --clean --if-exists --no-owner --dbname "$DATABASE_URL" migo.dump
+```
+
+`pg_restore` must be Postgres 18 or later to read a dump from Neon. Restore into a fresh Neon branch first to check a backup without touching production.
