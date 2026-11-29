@@ -382,6 +382,23 @@ describe('ChatIntakeService', () => {
       expect(saved().answers.severity).toBe('high');
     });
 
+    it("keeps the first message's time and proxy on later parses", async () => {
+      followUp(['anyoneHurt'], []);
+      parser.parse.mockResolvedValue(
+        parsed({
+          victims: { value: [], confidence: 1 },
+          incidentAt: { value: '2026-11-29T09:00:00Z', confidence: 1 },
+          isProxy: { value: false, confidence: 1 },
+        }),
+      );
+
+      await service.handle('messenger', recorded, 'walay napilasan', thread);
+
+      expect(saved().answers.anyoneHurt).toBe('no');
+      expect(saved().answers).not.toHaveProperty('incidentAt');
+      expect(saved().answers).not.toHaveProperty('isProxy');
+    });
+
     it('asks again when a description fills nothing', async () => {
       followUp(ALL, ALL);
       parser.parse.mockResolvedValue(parsed());

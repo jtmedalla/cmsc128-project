@@ -162,7 +162,7 @@ Chat parses a report's first message after `RECEIVED_REPLY`, and any later messa
 - `severity` as given
 - `victims`: `[]` saves `anyoneHurt` `no`; people save as victims with `anyoneHurt` `yes`
 
-`isProxy` and `incidentAt` are saved too, but only when the parse fills one of the fields above. Fields below the threshold stay empty, so the questions above ask for them. If parsing fails or fills nothing, nothing is saved: the first message gets the first question, and a later message gets the question again (the guided form).
+`isProxy` and `incidentAt` are saved too, but only from a report's first message and only when its parse fills one of the fields above, so a later message can't replace them. Fields below the threshold stay empty, so the questions above ask for them. If parsing fails or fills nothing, nothing is saved: the first message gets the first question, and a later message gets the question again (the guided form).
 
 ## Contracts
 

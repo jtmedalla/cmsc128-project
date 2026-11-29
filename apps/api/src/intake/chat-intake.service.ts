@@ -103,6 +103,7 @@ export class ChatIntakeService implements OnModuleInit {
           turn,
           text,
           await intake.missingFields(reportId),
+          true,
         );
       }
       return this.askNext(turn, thread);
@@ -124,7 +125,7 @@ export class ChatIntakeService implements OnModuleInit {
     if (
       !(await QUESTIONS[field].answer(text, turn, this.deps)) &&
       // Not an answer, but maybe a description ("may sunog sa simbahan").
-      !(await this.fillFromParse(turn, text, missing))
+      !(await this.fillFromParse(turn, text, missing, false))
     ) {
       // Reread: a failed parse can save before publishing throws.
       const [still] = await intake.missingFields(reportId);
@@ -137,6 +138,8 @@ export class ChatIntakeService implements OnModuleInit {
   /**
    * Parses a description and saves what the parser is sure of, resolved to
    * IDs, into the `missing` fields only, so it never overwrites an answer.
+   * `isProxy` and `incidentAt` have no question, so only a report's `first`
+   * message sets them; a later one could say when something else happened.
    * Returns false when parsing fails or fills no field. Never throws, so the
    * guided questions still go out; the caller rereads progress, since the
    * save may commit before a later step fails.
@@ -145,9 +148,10 @@ export class ChatIntakeService implements OnModuleInit {
     turn: Turn,
     text: string,
     missing: IntakeField[],
+    first: boolean,
   ): Promise<boolean> {
     try {
-      return await this.applyParse(turn, text, missing);
+      return await this.applyParse(turn, text, missing, first);
     } catch (error) {
       this.logger.error(`Applying a parse failed: ${String(error)}`);
       return false;
@@ -158,6 +162,7 @@ export class ChatIntakeService implements OnModuleInit {
     turn: Turn,
     text: string,
     missing: IntakeField[],
+    first: boolean,
   ): Promise<boolean> {
     const parsed = await this.parser.parse(text);
     if (!parsed) return false;
@@ -201,10 +206,12 @@ export class ChatIntakeService implements OnModuleInit {
 
     if (!Object.values(answers).some((value) => value != null)) return false;
 
-    const isProxy = sure('isProxy');
-    if (isProxy != null) answers.isProxy = isProxy;
-    const incidentAt = sure('incidentAt');
-    if (incidentAt) answers.incidentAt = new Date(incidentAt);
+    if (first) {
+      const isProxy = sure('isProxy');
+      if (isProxy != null) answers.isProxy = isProxy;
+      const incidentAt = sure('incidentAt');
+      if (incidentAt) answers.incidentAt = new Date(incidentAt);
+    }
     await intake.saveParse(
       turn.reportId,
       {
