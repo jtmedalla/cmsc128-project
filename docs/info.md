@@ -16,6 +16,10 @@ the office info page, FAQ and the knowledge base are not.
   public agencies from `GET /info/hotlines`. 911 stays on the page even when
   the agency list fails to load.
 - `/faq`: stub until KB-grounded Q&A (US16, US17) is pulled in.
+- `/privacy`, `/terms`: privacy policy (the FR41 notice) and terms of use,
+  linked from the resident footer. Static text in `privacy-page.tsx` and
+  `terms-page.tsx`; bump the "Last updated" date when it changes. Drafted by
+  the team; MDRRMO must review it before go-live.
 
 Info also owns the knowledge-base edit pages when they are built.
 

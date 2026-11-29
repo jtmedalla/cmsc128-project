@@ -9,6 +9,8 @@ flowchart LR
         H --> ST["/status/:token"]
         H --> IN["/info"] --> HL["/info/hotlines"]
         H --> FAQ["/faq"]:::stretch
+        H --> PV["/privacy"]
+        H --> TR["/terms"]
     end
 
     subgraph Dash["Dashboard (/dashboard)"]
@@ -47,6 +49,8 @@ Dashed routes are Stretch or roadmap.
 | `/info`          | Office info: contact, location, staff                          |
 | `/info/hotlines` | Emergency hotline numbers by agency                            |
 | `/faq`           | Knowledge-base grounded Q&A (Stretch)                          |
+| `/privacy`       | Privacy policy, the FR41 privacy notice                        |
+| `/terms`         | Terms of use                                                   |
 
 ## Responder dashboard (authenticated)
 
