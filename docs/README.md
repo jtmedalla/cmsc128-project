@@ -26,7 +26,7 @@ Specs describe the intended product, including work not built yet, like an SRS. 
 
 ### Reference
 
-[architecture.md](architecture.md), [database.md](database.md), [testing.md](testing.md), and one doc per module ([intake.md](intake.md), [triage.md](triage.md), …).
+[architecture.md](architecture.md), [database.md](database.md), [deployment.md](deployment.md), [testing.md](testing.md), and one doc per module ([intake.md](intake.md), [triage.md](triage.md), …).
 
 Reference docs describe only what is built. Don't document planned behavior; name the issue instead ("Editing arrives with #39").
 
