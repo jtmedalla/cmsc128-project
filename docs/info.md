@@ -8,7 +8,9 @@ the office info page, FAQ and the knowledge base are not.
 
 ## Pages
 
-- `/`: resident home, linking the pages below.
+- `/`: resident home. Offers reporting on Messenger (`VITE_MESSENGER_URL`) or
+  through `/report`, a tracking-code box for `/status/:token`, and links to the
+  pages below.
 - `/info`: stub.
 - `/info/hotlines`: emergency numbers, each a tap-to-call link: 911, then the
   public agencies from `GET /info/hotlines`. 911 stays on the page even when
