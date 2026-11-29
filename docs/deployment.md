@@ -2,11 +2,11 @@
 
 How the demo runs on free tiers. The intended setup, with a custom domain, is in the [TRD](specs/trd.md#deployment).
 
-| Part     | Host             | Name                          |
-| -------- | ---------------- | ----------------------------- |
-| Web      | Cloudflare Pages | `migo` project (`pages.dev`)  |
-| API      | Render (free)    | `migo-api` from `render.yaml` |
-| Database | Neon (free)      | `migo` project, Singapore     |
+| Part     | Host             | Name                                                                                        |
+| -------- | ---------------- | ------------------------------------------------------------------------------------------- |
+| Web      | Cloudflare Pages | `migoph` project, [migoph.pages.dev](https://migoph.pages.dev)                              |
+| API      | Render (free)    | `migoph-api` from `render.yaml`, [migoph-api.onrender.com](https://migoph-api.onrender.com) |
+| Database | Neon (free)      | `migo` project, Singapore                                                                   |
 
 ## API
 
@@ -28,7 +28,7 @@ Free instances sleep after about 15 idle minutes, and the first request after th
 
 ```sh
 VITE_API_URL=<Render URL> pnpm --filter web build
-pnpm dlx wrangler pages deploy apps/web/dist --project-name migo --branch main
+pnpm dlx wrangler pages deploy apps/web/dist --project-name migoph --branch main
 ```
 
 Pages serves `index.html` for unknown paths, so client routes load directly.
