@@ -1,4 +1,4 @@
-import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import {
   confidenceOf,
   type IntakeField,
@@ -56,6 +56,7 @@ export type IntakeThread = Pick<Thread<IntakeState>, 'state' | 'setState'>;
  */
 @Injectable()
 export class ChatIntakeService implements OnModuleInit {
+  private readonly logger = new Logger(ChatIntakeService.name);
   private readonly deps: QuestionDeps;
 
   constructor(
@@ -125,7 +126,9 @@ export class ChatIntakeService implements OnModuleInit {
       // Not an answer, but maybe a description ("may sunog sa simbahan").
       !(await this.fillFromParse(turn, text, missing))
     ) {
-      return this.ask(turn, field, QUESTIONS[field].retry);
+      // Reread: a failed parse can save before publishing throws.
+      const [still] = await intake.missingFields(reportId);
+      if (still === field) return this.ask(turn, field, QUESTIONS[field].retry);
     }
     // Rechecked, since an answer can add a field ("Yes" asks for victims).
     await this.askNext(turn, thread);
@@ -134,9 +137,24 @@ export class ChatIntakeService implements OnModuleInit {
   /**
    * Parses a description and saves what the parser is sure of, resolved to
    * IDs, into the `missing` fields only, so it never overwrites an answer.
-   * Saves nothing and returns false when parsing fails or fills no field.
+   * Returns false when parsing fails or fills no field. Never throws, so the
+   * guided questions still go out; the caller rereads progress, since the
+   * save may commit before a later step fails.
    */
   private async fillFromParse(
+    turn: Turn,
+    text: string,
+    missing: IntakeField[],
+  ): Promise<boolean> {
+    try {
+      return await this.applyParse(turn, text, missing);
+    } catch (error) {
+      this.logger.error(`Applying a parse failed: ${String(error)}`);
+      return false;
+    }
+  }
+
+  private async applyParse(
     turn: Turn,
     text: string,
     missing: IntakeField[],

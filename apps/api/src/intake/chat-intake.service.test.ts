@@ -316,6 +316,40 @@ describe('ChatIntakeService', () => {
       expect(sent()).toEqual([RECEIVED_REPLY, QUESTIONS.incidentType.ask]);
     });
 
+    it('still asks the next question when saving the parse fails', async () => {
+      intake.missingFields.mockResolvedValue(ALL);
+      parser.parse.mockResolvedValue(
+        parsed({ incidentType: { value: 'fire', confidence: 0.9 } }),
+      );
+      intake.saveParse.mockRejectedValue(new Error('db down'));
+      await service.handle('messenger', recorded, 'may sunog', thread);
+      expect(sent()).toEqual([RECEIVED_REPLY, QUESTIONS.incidentType.ask]);
+    });
+
+    it('asks again when saving a mid-questions parse fails', async () => {
+      followUp(ALL, ALL);
+      parser.parse.mockResolvedValue(
+        parsed({ incidentType: { value: 'fire', confidence: 0.9 } }),
+      );
+      intake.saveParse.mockRejectedValue(new Error('db down'));
+      await service.handle('messenger', recorded, 'may sunog', thread);
+      expect(sent()).toEqual([
+        `${QUESTIONS.incidentType.retry} ${QUESTIONS.incidentType.ask}`,
+      ]);
+    });
+
+    it('asks the next field when a mid-questions save commits but publishing fails', async () => {
+      followUp(ALL, ['barangay']);
+      parser.parse.mockResolvedValue(
+        parsed({ incidentType: { value: 'fire', confidence: 0.9 } }),
+      );
+      // Reread after the failure, then by askNext.
+      intake.missingFields.mockResolvedValueOnce(['barangay']);
+      intake.saveParse.mockRejectedValue(new Error('publish failed'));
+      await service.handle('messenger', recorded, 'may sunog', thread);
+      expect(sent()).toEqual([QUESTIONS.barangay.ask]);
+    });
+
     it('does not parse "New report"', async () => {
       await service.handle('messenger', recorded, NEW_REPORT_CHOICE, thread);
       expect(parser.parse).not.toHaveBeenCalled();
@@ -349,7 +383,7 @@ describe('ChatIntakeService', () => {
     });
 
     it('asks again when a description fills nothing', async () => {
-      followUp(ALL);
+      followUp(ALL, ALL);
       parser.parse.mockResolvedValue(parsed());
       await service.handle('messenger', recorded, 'hello', thread);
       expect(intake.saveParse).not.toHaveBeenCalled();
@@ -400,7 +434,7 @@ describe('ChatIntakeService', () => {
   });
 
   it('asks again when the place is not found in Miagao', async () => {
-    followUp(['barangay', 'severity']);
+    followUp(['barangay', 'severity'], ['barangay', 'severity']);
     barangays.findByName.mockResolvedValue(null);
     geocoding.geocode.mockResolvedValue(null);
     await service.handle('messenger', recorded, 'somewhere', thread);
@@ -411,7 +445,7 @@ describe('ChatIntakeService', () => {
   });
 
   it('asks again when the answer does not fit', async () => {
-    followUp(['severity', 'contactNumber']);
+    followUp(['severity', 'contactNumber'], ['severity', 'contactNumber']);
     await service.handle('messenger', recorded, 'very bad', thread);
     expect(intake.answer).not.toHaveBeenCalled();
     expect(sent()).toEqual([
