@@ -17,6 +17,9 @@ const EnvSchema = z.object({
   FACEBOOK_APP_SECRET: z.string().optional(),
   FACEBOOK_PAGE_ACCESS_TOKEN: z.string().optional(),
   FACEBOOK_VERIFY_TOKEN: z.string().optional(),
+  /** Gemini key for the report parser; parsing is disabled when unset. */
+  GOOGLE_GENERATIVE_AI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
 });
 
 export const env = EnvSchema.parse(process.env);
