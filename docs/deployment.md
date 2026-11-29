@@ -10,9 +10,9 @@ How the demo runs on free tiers. The intended setup, with a custom domain, is in
 
 ## API
 
-On a push to `main`, CI's `deploy` job runs after lint, typecheck, tests and build pass. It runs `drizzle-kit migrate` against Neon, then calls Render's deploy hook, and Render builds `main` with the commands in [`render.yaml`](../render.yaml). Render's auto-deploy is off, so a failed migration stops the deploy and the previous release keeps serving. Migrations stay backward-compatible for one release, since the old release serves until the new one is live.
+After CI passes on `main`, the [Deploy workflow](../.github/workflows/deploy.yaml) runs. It can also be run by hand from the Actions tab. It runs `drizzle-kit migrate` against Neon, then calls Render's deploy hook, and Render builds `main` with the commands in [`render.yaml`](../render.yaml). Render's auto-deploy is off, so a failed migration stops the deploy and the previous release keeps serving. Migrations stay backward-compatible for one release, since the old release serves until the new one is live.
 
-The job needs two repository secrets:
+The workflow reads two secrets from the `production` environment:
 
 | Secret                   | Value                                                            |
 | ------------------------ | ---------------------------------------------------------------- |

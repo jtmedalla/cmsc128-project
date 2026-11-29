@@ -6,7 +6,7 @@ services:
     plan: free
     region: singapore
     branch: main
-    # CI migrates, then calls the deploy hook (.github/workflows/ci.yaml).
+    # The Deploy workflow migrates, then calls the deploy hook (.github/workflows/deploy.yaml).
     autoDeployTrigger: 'off'
     buildCommand: >-
       corepack enable &&
