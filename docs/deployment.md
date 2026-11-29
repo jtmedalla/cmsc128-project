@@ -10,7 +10,14 @@ How the demo runs on free tiers. The intended setup, with a custom domain, is in
 
 ## API
 
-Render builds `main` with the commands in [`render.yaml`](../render.yaml). Free instances have no pre-deploy step, so `drizzle-kit migrate` runs at the end of the build. A failed migration fails the deploy and the previous release keeps serving.
+On a push to `main`, CI's `deploy` job runs after lint, typecheck, tests and build pass. It runs `drizzle-kit migrate` against Neon, then calls Render's deploy hook, and Render builds `main` with the commands in [`render.yaml`](../render.yaml). Render's auto-deploy is off, so a failed migration stops the deploy and the previous release keeps serving. Migrations stay backward-compatible for one release, since the old release serves until the new one is live.
+
+The job needs two repository secrets:
+
+| Secret                   | Value                                                            |
+| ------------------------ | ---------------------------------------------------------------- |
+| `DATABASE_URL`           | Same as the Render variable below                                |
+| `RENDER_DEPLOY_HOOK_URL` | The service's Settings > Deploy Hook URL in the Render dashboard |
 
 Set these in the Render dashboard (`render.yaml` marks them `sync: false`):
 
