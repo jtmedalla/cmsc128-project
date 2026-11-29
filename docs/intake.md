@@ -149,7 +149,9 @@ if (!parsed) {
 }
 ```
 
-`parse` resolves to a `ParsedReport`, or null when parsing fails, times out or is unavailable. Until the classifier (#27) replaces it, `UnavailableParser` always returns null, so every message goes to the guided form.
+`parse` resolves to a `ParsedReport`, or null when parsing fails, times out or is unavailable.
+
+`GeminiParser` (`gemini-parser.ts`) sends the message to Gemini through the AI SDK (`generateText` with `Output.object({ schema: parsedReportSchema })`). The prompt lists the active incident type codes and barangay names and gives the current Manila time, so the model can resolve phrases like "kanina". Calls time out after `PARSE_TIMEOUT_MS` (10s). Set `GOOGLE_GENERATIVE_AI_API_KEY` to enable it, and `GEMINI_MODEL` to change the model (default `gemini-2.5-flash`). Without a key, `UnavailableParser` always returns null.
 
 ## Contracts
 

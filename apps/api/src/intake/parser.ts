@@ -10,8 +10,8 @@ export interface ReportParser {
 }
 
 /**
- * Stand-in until the classifier (#27) lands. Parsing is always unavailable,
- * so intake falls back to the guided form.
+ * Used when no Gemini key is set. Parsing is always unavailable, so intake
+ * falls back to the guided form.
  */
 @Injectable()
 export class UnavailableParser implements ReportParser {
