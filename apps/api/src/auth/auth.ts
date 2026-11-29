@@ -18,5 +18,12 @@ export const auth = betterAuth({
       enabled: Boolean(env.COOKIE_DOMAIN),
       domain: env.COOKIE_DOMAIN,
     },
+    // Without a shared parent domain, web and api are different sites, so the
+    // session cookie must be cross-site. Browsers blocking third-party
+    // cookies (Safari) will still drop it.
+    ...(env.NODE_ENV === 'production' &&
+      !env.COOKIE_DOMAIN && {
+        defaultCookieAttributes: { sameSite: 'none', secure: true },
+      }),
   },
 });
