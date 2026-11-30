@@ -24,6 +24,22 @@ A firefighter helmet ([`apps/web/public/logo.svg`](../../apps/web/public/logo.sv
 | Navy     | `--primary`                                         | Main brand color, drawn from MDRRMO's uniform             |
 | Orange   | `--highlight`                                       | Accent only: the logo, focus rings, a few calls to action |
 | Semantic | `--success`, `--warning`, `--destructive`, `--info` | Status and feedback                                       |
+| Facility | `--facility-*`                                      | Facility pins on the responders' map                      |
+
+### Facility colors
+
+Agency colors where they don't clash with the severity pins (red, orange, amber, sky blue) or MIGO's navy; a neutral pick where no agency color fits.
+
+| Facility   | Color  | From                                                     |
+| ---------- | ------ | -------------------------------------------------------- |
+| Evacuation | Green  | ISO 7010 safe-condition signs (Signal Green, ISO 3864-4) |
+| Health     | Teal   | DOH green, shifted to teal to stay apart from evacuation |
+| Police     | Indigo | PNP's dark blue, apart from "Low" blue and MIGO's navy   |
+| Fire       | Pink   | BFP red, shifted to pink so it never reads as "Critical" |
+| Barangay   | Purple | None; DILG's yellow and red clash with severity          |
+| MDRRMO     | Slate  | None; OCD/NDRRMC publish no color                        |
+
+Agency seals and logos aren't used on pins; government seals need authorization.
 
 ## Typography
 
