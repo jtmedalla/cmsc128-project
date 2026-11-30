@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, respondWith } from '@/testing/render';
+import type { Facility, FacilityKind } from '../lib/facilities';
 import { IncidentsMap } from './incidents-map';
 
 /* A fake map: each marker renders its longitude, and the camera records flights. */
@@ -17,6 +18,27 @@ vi.mock('@/components/ui/map', () => ({
   MapControls: () => null,
   useMap: () => ({ map: { flyTo }, isLoaded: true }),
 }));
+
+/* Facilities each test sets; empty keeps the pin counts reports only. */
+const facilities = vi.hoisted((): { list: Facility[] } => ({ list: [] }));
+vi.mock('../lib/facilities', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/facilities')>()),
+  get FACILITIES() {
+    return facilities.list;
+  },
+}));
+
+/* One facility of `kind`, pinned at `lng`. */
+function facility(kind: FacilityKind, lng: number): Facility {
+  return {
+    kind,
+    name: `${kind} ${lng}`,
+    lng,
+    lat: 10.6,
+    barangay: 'Tacas',
+    source: `osm:n${lng * 1000}`,
+  };
+}
 
 const DAY = 24 * 60 * 60 * 1000;
 let nextId = 0;
@@ -71,6 +93,7 @@ async function pinsAfter(expected: number) {
 
 afterEach(() => {
   flyTo.mockClear();
+  facilities.list = [];
 });
 
 describe('IncidentsMap', () => {
@@ -132,5 +155,37 @@ describe('IncidentsMap', () => {
       "Couldn't load reports",
     );
     expect(screen.queryAllByTestId('pin')).toHaveLength(0);
+  });
+
+  /* Halls start shown; each checkbox shows or hides its kind. */
+  it('shows barangay halls by default and toggles facility kinds', async () => {
+    facilities.list = [
+      facility('barangay-hall', 121.1),
+      facility('police', 121.2),
+    ];
+    respondWith(200, []);
+    renderWithProviders(<IncidentsMap />);
+
+    expect(await pinsAfter(1)).toEqual([121.1]);
+
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Police stations (1)' }),
+    );
+    expect(await pinsAfter(2)).toEqual([121.1, 121.2]);
+
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'Barangay halls (1)' }),
+    );
+    expect(await pinsAfter(1)).toEqual([121.2]);
+  });
+
+  /* Kinds with no facilities get no checkbox. */
+  it('lists only facility kinds that have facilities', async () => {
+    facilities.list = [facility('barangay-hall', 121.1)];
+    respondWith(200, []);
+    renderWithProviders(<IncidentsMap />);
+
+    await pinsAfter(1);
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1);
   });
 });

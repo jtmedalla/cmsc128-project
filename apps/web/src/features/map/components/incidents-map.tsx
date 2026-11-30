@@ -33,6 +33,9 @@ import { label } from '@/lib/format';
 import { Map as AppMap } from '@/components/map';
 import { ReportPins } from './report-pins';
 import { SeverityLegend } from './severity-legend';
+import { FacilityLegend } from './facility-legend';
+import { FacilityPins } from './facility-pins';
+import { DEFAULT_FACILITY_KINDS } from '../lib/facilities';
 import { MapControls, useMap } from '@/components/ui/map';
 
 const FOCUS_ZOOM = 16;
@@ -97,6 +100,7 @@ function typesIn(reports: ReportFeedItem[]) {
 export function IncidentsMap({ focusId }: { focusId?: string }) {
   const { data, isError, refetch } = useQuery(reportQueries.feed());
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [facilityKinds, setFacilityKinds] = useState(DEFAULT_FACILITY_KINDS);
 
   /* Updates one filter. */
   const setFilter =
@@ -125,6 +129,8 @@ export function IncidentsMap({ focusId }: { focusId?: string }) {
   return (
     <div className="relative -m-4 h-[calc(100%+2rem)] overflow-hidden md:rounded-b-xl">
       <AppMap className="size-full">
+        {/* Facilities first, so incident pins draw above them. */}
+        <FacilityPins kinds={facilityKinds} />
         <ReportPins reports={pinned} focusId={focusId} />
         {focusPoint && <FlyTo lngLat={focusPoint} />}
         <MapControls showCompass showLocate showFullscreen />
@@ -191,7 +197,10 @@ export function IncidentsMap({ focusId }: { focusId?: string }) {
         )}
       </div>
 
-      <SeverityLegend className="absolute bottom-3 left-3" />
+      <div className="absolute bottom-3 left-3 flex flex-col gap-2">
+        <FacilityLegend value={facilityKinds} onChange={setFacilityKinds} />
+        <SeverityLegend />
+      </div>
     </div>
   );
 }
