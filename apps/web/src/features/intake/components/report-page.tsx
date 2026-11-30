@@ -191,7 +191,10 @@ export function ReportPage() {
       document.getElementById('report-contact')?.focus();
       return;
     }
-    submit.mutate(toInput(values));
+    submit.mutate(toInput(values), {
+      // The confirmation replaces a long form; start it from its heading.
+      onSuccess: () => window.scrollTo({ top: 0 }),
+    });
   }
 
   return (
