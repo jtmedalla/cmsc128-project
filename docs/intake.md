@@ -3,12 +3,12 @@
 Turns resident messages and form answers into reports.
 
 - API: `apps/api/src/intake/`
-- Web: `apps/web/src/features/intake/` (`/report` stub)
+- Web: `apps/web/src/features/intake/` (`/report`)
 - Shared: `packages/shared/src/intake/`
 
 ## Creating a report
 
-`IntakeService` is the only way to create a report: `receiveMessage` for chat messages, `createDashboardReport` for responders and `createReport` for everything else.
+`IntakeService` is the only way to create a report: `receiveMessage` for chat messages, `createDashboardReport` for responders, `createWebReport` for the public form and `createReport` for everything else.
 
 ### From a chat message
 
@@ -30,9 +30,15 @@ Pass `newReport: true` to start a report even when one is open. The old report s
 
 ### From the dashboard
 
-`POST /intake/reports` (responders and admins) logs a phone or radio report (FR38). The body is `dashboardReportInputSchema`. The report gets `source_channel` `dashboard`, the signed-in responder as `created_by` and no resident, and the route returns `{ id }`. `GET /intake/incident-types` lists the active incident types for the form.
+`POST /intake/reports` (responders and admins) logs a phone or radio report (FR38). The body is `dashboardReportInputSchema`. The report gets `source_channel` `dashboard`, the signed-in responder as `created_by` and no resident, and the route returns `{ id }`. `GET /intake/incident-types` (public) lists the active incident types for both forms.
 
 The dashboard header's New report button opens the form from any page and, once saved, opens the report in the feed. Its location comes from geo's `LocationPicker` with the barangay select (see [geo.md](geo.md#location-picker)).
+
+### From the report form
+
+`POST /intake/web-reports` is public and files a report from `/report` (FR39), for residents without Messenger. The body is `webReportInputSchema`: the dashboard fields without the incident time, plus a required `contactNumber` (PH mobile, `contactNumberSchema`). The report gets `source_channel` `web` and a new resident holding the number. Residents are never matched by number, so typing someone else's number can't add a report to their profile. A pinned point with no barangay gets the barangay it falls in. The route returns `{ trackingToken }`.
+
+It's rate limited per IP to 5 a minute and 30 an hour (429 over that), loose enough for residents behind one carrier or barangay hall IP. The page uses geo's `LocationPicker` like the dashboard form, and after sending shows the `/status/:token` link, the tracking code and the hotlines.
 
 ## Questions
 
@@ -172,6 +178,7 @@ Chat parses a report's first message after `RECEIVED_REPLY`, and any later messa
 | `parseConfidenceSchema`                                | `report.parse_confidence`: field → confidence                                 |
 | `reportInputSchema`                                    | `createReport` input; needs a resident or a `createdBy` responder             |
 | `dashboardReportInputSchema`                           | `POST /intake/reports` body                                                   |
+| `webReportInputSchema`, `webReportCreatedSchema`       | `POST /intake/web-reports` body and response                                  |
 | `reportFeedItemSchema`                                 | A report as the triage feed shows it                                          |
 | `reportDetailSchema`                                   | One report as a responder reviews it, with the contact number; see triage.md  |
 | `reportCreatedEventSchema`, `reportUpdatedEventSchema` | Feed item payloads of `report:created` and `report:updated` (`REPORT_EVENTS`) |
