@@ -1,4 +1,11 @@
-import { Controller, Get, NotFoundException, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  NotFoundException,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import {
   type Barangay,
   geocodeQuerySchema,
@@ -6,8 +13,8 @@ import {
   reverseGeocodeQuerySchema,
   reverseGeocodeResultSchema,
 } from '@repo/shared';
+import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
 import { createZodDto, ZodResponse } from 'nestjs-zod';
-import { Roles } from '../auth/roles.decorator.js';
 import { GeocodingService } from './geocoding.service.js';
 
 class GeocodeQueryDto extends createZodDto(geocodeQuerySchema) {}
@@ -20,8 +27,12 @@ class ReverseGeocodeResultDto extends createZodDto(
 const ref = (barangay: Barangay | null) =>
   barangay && { id: barangay.id, name: barangay.name };
 
-/** Lookups for the dashboard's location picker; Nominatim's quota is shared, so responders only. */
-@Roles(['responder', 'admin'])
+/**
+ * Lookups for the location picker on the dashboard and `/report`. Public, so
+ * they're rate limited per IP to protect Nominatim's shared quota.
+ */
+@AllowAnonymous()
+@UseGuards(ThrottlerGuard)
 @Controller('geo')
 export class GeocodingController {
   constructor(private readonly geocoding: GeocodingService) {}
