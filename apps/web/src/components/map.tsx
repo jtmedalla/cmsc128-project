@@ -1,8 +1,8 @@
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { setWorkerUrl, type StyleSpecification } from 'maplibre-gl';
-import { useContext, useMemo } from 'react';
-import { Map as BaseMap, type MapRef } from '@/components/ui/map';
+import { useContext, useEffect, useMemo } from 'react';
+import { Map as BaseMap, type MapRef, useMap } from '@/components/ui/map';
 import { ThemeContext } from '@/hooks/use-theme';
 import { paintStyle } from '@/lib/map-palette';
 
@@ -43,9 +43,37 @@ function useBasemapStyles() {
   );
 }
 
+/**
+ * MapLibre opens the compact attribution until the first drag, covering much
+ * of a small map. Collapse it once the base map's attribution arrives; its
+ * info button still opens it.
+ */
+function CollapsedAttribution() {
+  const { map } = useMap();
+  useEffect(() => {
+    if (!map) return;
+    const collapse = () => {
+      const open = map.getContainer().querySelector('.maplibregl-compact-show');
+      if (!open) return;
+      open.classList.remove('maplibregl-compact-show');
+      map.off('styledata', collapse);
+      map.off('sourcedata', collapse);
+    };
+    // The same events MapLibre updates the attribution on.
+    map.on('styledata', collapse);
+    map.on('sourcedata', collapse);
+    return () => {
+      map.off('styledata', collapse);
+      map.off('sourcedata', collapse);
+    };
+  }, [map]);
+  return null;
+}
+
 /** The app's map: mapcn's `Map` with our base map, view and theme; any prop overrides them. */
 export function Map({
   ref,
+  children,
   ...props
 }: React.ComponentProps<typeof BaseMap> & { ref?: React.Ref<MapRef> }) {
   // mapcn only reads a `dark` or `light` class on <html> and otherwise follows
@@ -62,6 +90,9 @@ export function Map({
       // A blank base with the loader until our styles are ready; mapcn then swaps them in.
       {...(styles ? { styles } : { blank: true, loading: true })}
       {...props}
-    />
+    >
+      <CollapsedAttribution />
+      {children}
+    </BaseMap>
   );
 }
