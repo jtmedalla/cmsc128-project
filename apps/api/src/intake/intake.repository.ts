@@ -204,6 +204,15 @@ export class IntakeRepository {
     };
   }
 
+  /** A new resident known only by their contact number, as the report form gives. */
+  async insertResident(contactNumber: string, tx: Executor = this.db) {
+    const [created] = await tx
+      .insert(resident)
+      .values({ contactNumber })
+      .returning({ id: resident.id });
+    return created!.id;
+  }
+
   async updateContactNumber(residentId: string, contactNumber: string) {
     await this.db
       .update(resident)
