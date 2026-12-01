@@ -18,7 +18,7 @@ flowchart LR
         U3(["Check report status"])
         U4(["Receive advisories"])
         U5(["Answer a survey"]):::stretch
-        U6(["Ask a general question"]):::stretch
+        U6(["Ask a general question"])
         U7(["Set up profile"])
     end
 
@@ -56,6 +56,7 @@ flowchart TD
         C{"What is it?"}
         BTN["Show buttons: Report an incident,<br/>Check status, Edit profile"]
         ANS(["Treat it as the answer<br/>to the current question"])
+        Q(["Answer from MDRRMO's info,<br/>or point to the hotline and FAQ"])
         R(["Report an incident"])
         S(["Check status"]):::stretch
         P(["Edit profile"])
@@ -64,6 +65,7 @@ flowchart TD
     B -->|Yes| ANS
     B -->|No| C
     C -->|"Incident, or AI down"| R
+    C -->|General question| Q
     C -->|Status question| S
     C -->|Profile change| P
     C -->|Unclear| BTN --> T
@@ -74,6 +76,7 @@ flowchart TD
 
 - The same three buttons are always in Messenger's persistent menu.
 - A message the AI can't classify because it's down starts a report, so an emergency never waits on a tap. Responders mark the non-incidents invalid.
+- A general question is answered from MDRRMO's office info and public hotlines (FR16) and starts no report. When no content covers it, the reply carries the hotline and a link to `/faq`. The answer offers a "New report" button in case the resident meant to report.
 - Tapping Report an incident after an unclear message makes that message the report's first message, so the resident doesn't repeat it.
 - The bot replies in the resident's language preference (Hiligaynon, Kinaray-a, Tagalog or English), Tagalog by default. Changing it through Edit profile is Stretch.
 - "Stop" opts the resident out of broadcasts. The bot still answers reports, since MIGO is an emergency line.
@@ -205,17 +208,17 @@ flowchart TD
 
 The resident's side of [Compose and send a broadcast](#compose-and-send-a-broadcast).
 
-### Ask a general question (Stretch)
+### Ask a general question
 
 ```mermaid
 flowchart TD
     subgraph RES["Resident"]
         A(["Ask about office info,<br/>hotlines or weather"])
-        Y(["Get an answer, with source<br/>and timestamp for forecasts"])
-        N(["Get pointed to a human<br/>or the FAQ page"])
+        Y(["Get an answer from<br/>MDRRMO's content"])
+        N(["Get pointed to the hotline<br/>or the FAQ page"])
     end
     subgraph MIGO["MIGO"]
-        B{"Grounded in the knowledge base<br/>or weather source?"}
+        B{"Covered by MDRRMO's<br/>info or knowledge base?"}
     end
     A --> B
     B -->|Yes| Y

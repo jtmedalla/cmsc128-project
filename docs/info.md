@@ -1,7 +1,7 @@
 # Info
 
-Public office info, hotlines and the knowledge base (EP4). Hotlines is built;
-the office info page, FAQ and the knowledge base are not.
+Public office info, hotlines and the knowledge base (EP4). Hotlines and chat
+answers are built; the office info page, FAQ and the knowledge base are not.
 
 - API: `apps/api/src/info/`
 - Web: `apps/web/src/features/info/`
@@ -15,13 +15,34 @@ the office info page, FAQ and the knowledge base are not.
 - `/info/hotlines`: emergency numbers, each a tap-to-call link: 911, then the
   public agencies from `GET /info/hotlines`. 911 stays on the page even when
   the agency list fails to load.
-- `/faq`: stub until KB-grounded Q&A (US16, US17) is pulled in.
+- `/faq`: stub until #57 fills it with knowledge-base entries; chat already
+  links to it as a fallback.
 - `/privacy`, `/terms`: privacy policy (the FR41 notice) and terms of use,
   linked from the resident footer. Static text in `privacy-page.tsx` and
   `terms-page.tsx`; bump the "Last updated" date when it changes. Drafted by
   the team; MDRRMO must review it before go-live.
 
 Info also owns the knowledge-base edit pages when they are built.
+
+## Chat answers
+
+`ChatIntakeService` classifies a conversation's first message (see
+[intake.md](intake.md#classifying)). When its intent is `question` at or above
+`ACCEPT_CONFIDENCE`, the service calls `InfoService.answer` and sends that reply
+instead of starting a report, with a "New report" quick reply in case the
+resident meant to report.
+
+`InfoService.answer` uses only what the info pages show:
+
+- contact and hotline questions: 911 plus the public agencies from
+  `GET /info/hotlines` (911 stays even when the query fails);
+- location and hours: `officeInfo` in `packages/shared/src/info/office.ts`, the
+  same text the knowledge-base seed uses;
+- anything else: 911 and a link to `/faq`, instead of guessing (FR16).
+
+Staff questions are not answered yet: there is no public directory, so they
+fall through to the fallback. #57 grounds these answers in knowledge-base
+entries and fills `/faq`; #58 links the info pages from chat.
 
 ## API
 

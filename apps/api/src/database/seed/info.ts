@@ -1,3 +1,4 @@
+import { officeInfo } from '@repo/shared';
 import { eq } from 'drizzle-orm';
 import { agency, knowledgeEntry } from '../schema/index.js';
 import type { SeedContext } from './context.js';
@@ -18,7 +19,7 @@ const hotlines: Record<string, { contactNumber: string; isPublic: boolean }> = {
 const entries = [
   {
     title: 'Office hours and location',
-    body: 'MDRRMO Miagao is at the Municipal Hall. The operations center answers calls 24 hours a day; the office is open Monday to Friday, 8 AM to 5 PM.',
+    body: `${officeInfo.name} is at ${officeInfo.address}. ${officeInfo.hours}`,
     language: 'eng' as const,
   },
   {

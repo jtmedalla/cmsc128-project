@@ -122,6 +122,18 @@ export class IntakeService {
     return received;
   }
 
+  /**
+   * Whether the resident's latest message on `channel` belongs to a pending
+   * report. Chat asks before treating a message as a question, so only the
+   * first message of a conversation can be answered instead of reported.
+   */
+  async hasOpenReport(
+    residentId: string,
+    channel: SourceChannel,
+  ): Promise<boolean> {
+    return (await this.repository.findOpenReport(residentId, channel)) !== null;
+  }
+
   /** Intake fields the report and its resident still lack, in asking order. */
   async missingFields(reportId: string): Promise<IntakeField[]> {
     const progress = await this.repository.findProgress(reportId);

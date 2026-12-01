@@ -20,7 +20,7 @@ const { reportId, created } = await this.intake.receiveMessage({
 });
 ```
 
-The first message creates a `pending` report straight away, so it reaches the feed even if the resident stops replying (US40). Later messages are linked to the same report while it's open: still `pending`, on the same channel, and the resident messaged about it in the last `OPEN_REPORT_MINUTES` (30). After that, the next message starts a new report. A per-resident lock makes a burst of messages open one report.
+The first message creates a `pending` report unless it is a question about MDRRMO, which the info module answers instead (see [info.md](info.md#chat-answers)). Otherwise it creates the report straight away, so it reaches the feed even if the resident stops replying (US40). Later messages are linked to the same report while it's open: still `pending`, on the same channel, and the resident messaged about it in the last `OPEN_REPORT_MINUTES` (30). After that, the next message starts a new report. A per-resident lock makes a burst of messages open one report.
 
 Pass `newReport: true` to start a report even when one is open. The old report stops taking messages, since only the report holding the resident's latest message is open.
 
@@ -49,13 +49,15 @@ flowchart TD
     A(["Resident message"]) --> NR{"'New report'?"}
     NR -->|Yes| NEW["Start a new report"]
     NR -->|No| O{"Open report?"}
-    O -->|No| NEW
-    NEW --> ACK["RECEIVED_REPLY"] --> PF["Parse it"] --> M
     O -->|Yes| M{"Fields missing?"}
+    O -->|No| Q{"A question?"}
+    Q -->|Yes| INFO["Answer it (info)"]
+    Q -->|No| NEW
+    NEW --> ACK["RECEIVED_REPLY"] --> PF["Fill from the classifier"] --> M
     M -->|"Yes, just created"| ASK["Ask first missing field"]
     M -->|"Yes, mid-intake"| ANS{"Message fits<br/>that field?"}
     ANS -->|Yes| SAVE["Save answer"] --> M2{"Any left?"}
-    ANS -->|No| P{"Parsed, fills<br/>a missing field?"}
+    ANS -->|No| P{"Classified, fills<br/>a missing field?"}
     P -->|Yes| M2
     P -->|No| RETRY["retry + same question"]
     M2 -->|Yes| ASK
@@ -144,24 +146,26 @@ It then emits `report:created` to the dashboard and returns the ID and tracking 
 
 Leave unknown fields out; triage fills them in. Resolve names to IDs before calling: barangays through `BarangayService.findByName`, incident types by `code`.
 
-## Parsing
+## Classifying
 
-Intake gets the parser through the `REPORT_PARSER` token:
+Intake gets the classifier through the `MESSAGE_CLASSIFIER` token:
 
 ```ts
-constructor(@Inject(REPORT_PARSER) private readonly parser: ReportParser) {}
+constructor(
+  @Inject(MESSAGE_CLASSIFIER) private readonly classifier: MessageClassifier,
+) {}
 
-const parsed = await this.parser.parse(text);
-if (!parsed) {
+const classified = await this.classifier.classify(text);
+if (!classified) {
   // failed, timed out or unavailable: start the guided form
 }
 ```
 
-`parse` resolves to a `ParsedReport`, or null when parsing fails, times out or is unavailable.
+`classify` resolves to a `ClassifiedMessage` (`{ intent, fields }`), or null when classification fails, times out or is unavailable. `intent` is `{ value, confidence }`, where `value` is `incident`, `question` or `unclear`; only a `question` at or above `ACCEPT_CONFIDENCE` is answered. `fields` is a `ParsedReport`.
 
-`GeminiParser` (`gemini-parser.ts`) sends the message to Gemini through the AI SDK (`generateText` with `Output.object({ schema: parsedReportSchema })`). The prompt lists the active incident type codes and barangay names and gives the current Manila time, so the model can resolve phrases like "kanina". Calls time out after `PARSE_TIMEOUT_MS` (10s). Set `GOOGLE_GENERATIVE_AI_API_KEY` to enable it, and `GEMINI_MODEL` to change the model (default `gemini-2.5-flash`). Without a key, `UnavailableParser` always returns null.
+`GeminiClassifier` (`gemini-classifier.ts`) sends the message to Gemini through the AI SDK (`generateText` with `Output.object` and a schema that extends `parsedReportSchema` with `intent`). The prompt lists the active incident type codes and barangay names and gives the current Manila time, so the model can resolve phrases like "kanina". It is told to choose `incident` when a message could be either, so an emergency never waits. Calls time out after `CLASSIFY_TIMEOUT_MS` (10s). Set `GOOGLE_GENERATIVE_AI_API_KEY` to enable it, and `GEMINI_MODEL` to change the model (default `gemini-2.5-flash`). Without a key, `UnavailableClassifier` always returns null.
 
-Chat parses a report's first message after `RECEIVED_REPLY`, and any later message that doesn't fit the question asked, such as a description typed after "New report" (`ChatIntakeService.fillFromParse`). "New report" itself is never parsed. Only fields still missing are filled, so a parse never overwrites an answer. Fields at or above `ACCEPT_CONFIDENCE` (0.7) are saved through `IntakeService.saveParse`, along with `parsed_automatically = true` and `parse_confidence` for every field:
+`ChatIntakeService` classifies a conversation's first message before `receiveMessage`, so a `question` at or above `ACCEPT_CONFIDENCE` is answered by the info module and starts no report (`ChatIntakeService.answerQuestion`). Everything else, including a failed, unclear or unsure classification, starts a report. The first message is not classified again after `RECEIVED_REPLY`: its `fields` are saved directly. A later message that doesn't fit the question asked, such as a description typed after "New report", is classified then (`ChatIntakeService.fillFromParse`). "New report" itself is never classified. Only fields still missing are filled, so a parse never overwrites an answer. Fields at or above `ACCEPT_CONFIDENCE` (0.7) are saved through `IntakeService.saveParse`, along with `parsed_automatically = true` and `parse_confidence` for every field:
 
 - `incidentType`: the code resolved to an active type; an unknown code is dropped
 - `barangay` / `locationText`: the name through `findByName`, then the place through `geocode`, the same order as the location question. The place is saved as `location_text` even if it doesn't geocode. Its point is saved only when it falls in the named barangay, or no barangay was named.
@@ -174,7 +178,8 @@ Chat parses a report's first message after `RECEIVED_REPLY`, and any later messa
 
 | Schema                                                 | Shape                                                                         |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------- |
-| `parsedReportSchema`                                   | Classifier output: each field as `{ value, confidence }`, 0–1                 |
+| `parsedReportSchema`                                   | The classifier's report fields: each as `{ value, confidence }`, 0–1          |
+| `messageIntentSchema`                                  | `incident`, `question` or `unclear`                                           |
 | `parseConfidenceSchema`                                | `report.parse_confidence`: field → confidence                                 |
 | `reportInputSchema`                                    | `createReport` input; needs a resident or a `createdBy` responder             |
 | `dashboardReportInputSchema`                           | `POST /intake/reports` body                                                   |

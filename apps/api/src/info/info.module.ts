@@ -7,5 +7,6 @@ import { InfoService } from './info.service.js';
 @Module({
   controllers: [HotlinesController],
   providers: [InfoService, InfoRepository],
+  exports: [InfoService],
 })
 export class InfoModule {}

@@ -141,10 +141,10 @@ sequenceDiagram
 ```
 
 - The message is saved before the webhook is acknowledged, and a unique `(channel, external_id)` on Message drops platform retries for good. Chat SDK's own dedup only covers a short window.
-- The first message opens a pending report, so it reaches the feed even if the resident stops answering (FR40). Later messages fill in the same report.
+- The first message opens a pending report unless it is a question about MDRRMO, which is answered instead (FR16), so an incident reaches the feed even if the resident stops answering (FR40). Later messages fill in the same report.
 - A field fills only when the classifier is confident about it; everything else is asked. The resident sees the same conversation either way, with fewer or more questions. Thresholds and the timeout come from the labeled test set.
-- The same call also returns the message's intent (incident, status question, profile change or unclear), which routes it as in [user-flows.md](user-flows.md#start-a-conversation). A message that can't be classified is treated as an incident.
-- A failed or timed-out parse leaves the report pending, linked to its raw message and marked for review. Nothing is lost.
+- The same call also returns the message's intent (incident, general question, status question, profile change or unclear), which routes it as in [user-flows.md](user-flows.md#start-a-conversation). A new conversation is classified before its report is created, so a general question at or above the confidence threshold starts no report. A message that can't be classified is treated as an incident.
+- A failed or timed-out classification leaves the report pending, linked to its raw message and marked for review. Nothing is lost.
 - Location resolves in order: a barangay match, then a shared location (Messenger pin or browser geolocation), then cached Nominatim.
 - The bot asks whether the report is about the sender. A no sets `is_proxy` (Stretch). Victims are recorded without names (FR9).
 - The public `/report` form skips the chat adapter and calls the same intake service, so both channels feed one pipeline (NFR6).
@@ -330,7 +330,7 @@ sequenceDiagram
 - Drizzle owns every table, including Better Auth's, so drizzle-kit is the only migration tool. Better Auth's tables are generated into the Drizzle schema by its CLI.
 - PostGIS columns are `geometry` in SRID 4326 through a `customType`, since Drizzle's built-in type drops the SRID. Distances in meters cast to `geography`, and spatial queries use the `sql` template.
 - Chat SDK keeps dedup, locks and subscriptions in `chat_state_*` tables on the same database. They're outside the Drizzle schema, hold no records and are safe to wipe. Thread history and LLM context come from the Message table, never from SDK state.
-- A `ReportParser` interface in `intake` hides the classifier, so a failed or missing parser falls back to the guided questions.
+- A `MessageClassifier` interface in `intake` hides the classifier, so a failed or missing classifier falls back to the guided questions.
 - No file storage in committed scope: PDFs and spreadsheets are generated on request.
 
 ## Deployment
