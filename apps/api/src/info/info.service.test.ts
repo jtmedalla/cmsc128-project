@@ -36,6 +36,27 @@ describe('InfoService.answer', () => {
     expect(answer).not.toContain('BFP');
   });
 
+  it.each([
+    'Give me the hotlines',
+    'What are your numbers?',
+    'I need your contacts',
+    'What are your phones?',
+  ])('matches the plural in "%s"', async (question) => {
+    repository.findHotlines.mockResolvedValue([
+      { name: 'BFP', contactNumber: '(033) 000-0101' },
+    ]);
+
+    const answer = await info.answer(question);
+
+    expect(answer).toContain('BFP: (033) 000-0101');
+  });
+
+  it('matches an -es plural', async () => {
+    const answer = await info.answer('What are your addresses?');
+
+    expect(answer).toContain(officeInfo.address);
+  });
+
   it('answers where the office is and when it is open', async () => {
     const answer = await info.answer('Saan ang opisina ninyo?');
 

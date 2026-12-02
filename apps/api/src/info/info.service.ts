@@ -44,9 +44,9 @@ const OFFICE_WORDS = [
   'closed',
 ];
 
-/** Matches a keyword as a whole word, so "where" isn't "somewhere". */
+/** Matches a keyword as a whole word or its plural, so "where" isn't "somewhere". */
 function mentions(text: string, words: string[]) {
-  return words.some((word) => new RegExp(`\\b${word}\\b`).test(text));
+  return words.some((word) => new RegExp(`\\b${word}(?:es|s)?\\b`).test(text));
 }
 
 @Injectable()
