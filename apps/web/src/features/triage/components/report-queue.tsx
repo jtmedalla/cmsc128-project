@@ -43,13 +43,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatLocation, formatTimeAgo } from '@/lib/format';
 import { useNow } from '../hooks/use-now';
+import { isNewReport } from '../lib/is-new-report';
 import { reportQueries } from '../queries';
 
 /** How many reports the Latest tab lists. */
 const LATEST_LIMIT = 4;
-
-/** A report this young gets a "New" badge. */
-const NEW_FOR_MS = 5 * 60 * 1000;
 
 /** Plain words for each reason, with the most pressing in the danger color. */
 const REASONS: Record<
@@ -223,7 +221,7 @@ function ReportRow({
   /** Extra lines under the place and time, such as why it needs attention. */
   children?: React.ReactNode;
 }) {
-  const isNew = now.getTime() - report.createdAt.getTime() < NEW_FOR_MS;
+  const isNew = isNewReport(report.createdAt, now);
   const place = formatLocation(report.locationText, report.barangay?.name);
   return (
     <Item
