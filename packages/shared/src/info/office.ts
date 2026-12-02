@@ -6,6 +6,12 @@ export const officeInfoSchema = z.object({
   address: z.string(),
   /** When the office and its operations center are open. */
   hours: z.string(),
+  /** The office's own landline, separate from the partner-agency hotlines. */
+  phone: z.string(),
+  /** The Facebook page residents can message, as shown on `/info`. */
+  facebook: z.string(),
+  /** Who works at the office, by role; there is no public directory yet. */
+  staff: z.string(),
 });
 export type OfficeInfo = z.infer<typeof officeInfoSchema>;
 
@@ -15,7 +21,9 @@ export type OfficeInfo = z.infer<typeof officeInfoSchema>;
  */
 export const officeInfo = {
   name: 'MDRRMO Miagao',
-  address: 'Municipal Hall, Miagao, Iloilo',
-  hours:
-    'The operations center answers calls 24 hours a day. The office is open Monday to Friday, 8 AM to 5 PM.',
+  address: 'Municipal Hall, Poblacion, Miagao, Iloilo',
+  hours: 'Open 24/7 for emergencies',
+  phone: '(033) 315-0000',
+  facebook: 'MIGO Miagao page',
+  staff: 'Head: MDRRM Officer · Operations · Admin',
 } satisfies OfficeInfo;

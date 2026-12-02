@@ -1,7 +1,8 @@
 # Info
 
-Public office info, hotlines and the knowledge base (EP4). Hotlines and chat
-answers are built; the office info page, FAQ and the knowledge base are not.
+Public office info, hotlines and the knowledge base (EP4). The office info
+page, hotlines and chat answers are built; the FAQ and the knowledge base are
+not.
 
 - API: `apps/api/src/info/`
 - Web: `apps/web/src/features/info/`
@@ -11,7 +12,11 @@ answers are built; the office info page, FAQ and the knowledge base are not.
 - `/`: resident home. Offers reporting on Messenger (`VITE_MESSENGER_URL`) or
   through `/report`, a tracking-code box for `/status/:token`, and links to the
   pages below.
-- `/info`: stub.
+- `/info`: the office's address, hours, phone and Facebook page, a location
+  map placeholder, the staff roles, and a link to the hotlines page. Static
+  content from `officeInfo` in `packages/shared/src/info/office.ts` until admins
+  edit it (#70); staff are listed by role, with no names or public directory
+  yet.
 - `/info/hotlines`: emergency numbers, each a tap-to-call link: 911, then the
   public agencies from `GET /info/hotlines`. 911 stays on the page even when
   the agency list fails to load.
