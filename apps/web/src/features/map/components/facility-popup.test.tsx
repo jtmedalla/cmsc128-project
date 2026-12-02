@@ -40,7 +40,7 @@ describe('FacilityPopup', () => {
       <FacilityPopup
         facility={{
           ...station,
-          source: 'mdrrmo',
+          source: 'mdrrmo:1',
           contactNumber: '0917 123 4567',
         }}
       />,

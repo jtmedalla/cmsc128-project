@@ -3,13 +3,15 @@
  * keeps one source:
  * - `osm:<n|w|r><id>`: an OpenStreetMap node, way or relation, checkable at
  *   openstreetmap.org. © OpenStreetMap contributors, ODbL 1.0. Found through
- *   Nominatim inside Miagao's barangay boundaries on 2026-11-30.
- * - `mdrrmo`: MDRRMO Miagao's own list.
+ *   Nominatim on 2026-11-30 and Overpass (amenity=townhall) on 2026-12-02,
+ *   each checked to lie inside a Miagao barangay boundary.
+ * - `mdrrmo:<n>`: entry n of MDRRMO Miagao's own list, numbered from 1.
  *
- * Names are tidied; a hall is named after its barangay. Unnamed points,
- * private clinics and OSM "shelter" points (often waiting sheds) are left out.
- * OSM has no MDRRMO office or evacuation center in Miagao yet; add them from
- * MDRRMO's list. Alimodias's hall lies inside Olango's boundary; confirm locally.
+ * Names are tidied; a hall is named after its barangay, including unnamed OSM
+ * townhalls. Other unnamed points, private clinics and OSM "shelter" points
+ * (often waiting sheds) are left out. OSM has no evacuation center in Miagao
+ * yet; add them from MDRRMO's list. Alimodias's hall lies inside Olango's
+ * boundary; confirm locally.
  */
 
 /**
@@ -75,11 +77,20 @@ export type Facility = {
   /** Barangay name as in the barangay table. */
   barangay: string;
   contactNumber?: string;
-  /** `osm:<n|w|r><id>` or `mdrrmo`. */
+  /** `osm:<n|w|r><id>` or `mdrrmo:<n>`; unique, so it doubles as the React key. */
   source: string;
 };
 
 export const FACILITIES: Facility[] = [
+  /* Location from the office's own Google Maps listing, given by the team. */
+  {
+    kind: 'mdrrmo',
+    name: 'Miagao MDRRM Emergency Operation Center',
+    lng: 122.2445867,
+    lat: 10.6435117,
+    barangay: 'Igtuba',
+    source: 'mdrrmo:1',
+  },
   {
     kind: 'police',
     name: 'Miagao Municipal Police Office',
@@ -106,11 +117,27 @@ export const FACILITIES: Facility[] = [
   },
   {
     kind: 'barangay-hall',
+    name: 'Aguiauan Barangay Hall',
+    lng: 122.207406,
+    lat: 10.679897,
+    barangay: 'Aguiauan',
+    source: 'osm:w661058362',
+  },
+  {
+    kind: 'barangay-hall',
     name: 'Alimodias Barangay Hall',
     lng: 122.148378,
     lat: 10.702099,
     barangay: 'Alimodias',
     source: 'osm:w642782037',
+  },
+  {
+    kind: 'barangay-hall',
+    name: 'Bangladan Barangay Hall',
+    lng: 122.261899,
+    lat: 10.678466,
+    barangay: 'Bangladan',
+    source: 'osm:w810317327',
   },
   {
     kind: 'barangay-hall',

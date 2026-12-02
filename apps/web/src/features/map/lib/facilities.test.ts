@@ -17,9 +17,8 @@ describe('FACILITIES', () => {
   it('gives each facility its own valid source', () => {
     const sources = FACILITIES.map((facility) => facility.source);
     for (const source of sources) {
-      expect(source).toMatch(/^(osm:[nwr]\d+|mdrrmo)$/);
+      expect(source).toMatch(/^(osm:[nwr]\d+|mdrrmo:\d+)$/);
     }
-    const osm = sources.filter((source) => source !== 'mdrrmo');
-    expect(new Set(osm).size).toBe(osm.length);
+    expect(new Set(sources).size).toBe(sources.length);
   });
 });
