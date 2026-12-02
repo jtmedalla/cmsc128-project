@@ -176,12 +176,7 @@
   --on-status-resolved: var(--success-foreground);
   --on-status-closed: var(--background);
   --on-status-invalid: var(--destructive-foreground);
-  /*
-   * Map facilities: agency colors where they don't clash with severity (ISO 7010
-   * safe-condition green for evacuation, DOH green as teal for health, PNP blue as
-   * indigo for police, BFP red as pink for fire); purple and slate where no agency
-   * color fits. See brand.md.
-   */
+  /* Map facilities; why each color: docs/specs/brand.md#facility-colors. */
   --facility-mdrrmo: #475569;
   --facility-hall: #7e22ce;
   --facility-police: #4338ca;

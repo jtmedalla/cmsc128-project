@@ -65,7 +65,7 @@ Every route but `/login` sits under `/dashboard`.
 | `/residents`            | Resident directory                                                                                     | responder, admin |
 | `/residents/:id`        | Resident profile, report and response history, edit details                                            | responder, admin |
 | `/victims`              | Cross-incident victim roster (sex, age, condition), linked to source incidents (Roadmap)               | responder, admin |
-| `/map`                  | Pin map of incidents (heatmap is Stretch)                                                              | all roles        |
+| `/map`                  | Pin map of incidents and emergency facilities (heatmap is Stretch)                                     | all roles        |
 | `/broadcasts`           | Compose an advisory and list past advisories and surveys (surveys are Stretch)                         | responder, admin |
 | `/broadcasts/:id`       | Advisory delivery counts (survey results and escalation are Stretch)                                   | responder, admin |
 | `/export`               | Spreadsheet sync, situational reports, DROMIC exports (Stretch)                                        | responder, admin |
