@@ -246,6 +246,10 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Above every marker, including the z-10 focused pin. */
+  .maplibregl-popup {
+    @apply z-20;
+  }
   .maplibregl-popup-content {
     @apply bg-transparent! shadow-none! p-0! rounded-none!;
   }

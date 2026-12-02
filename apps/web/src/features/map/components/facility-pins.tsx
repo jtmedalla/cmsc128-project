@@ -11,6 +11,7 @@ export function FacilityPins({ kinds }: { kinds: FacilityKind[] }) {
         key={facility.source}
         longitude={facility.lng}
         latitude={facility.lat}
+        className="z-0"
       >
         <MarkerContent>
           <FacilityPin kind={facility.kind} name={facility.name} />

@@ -129,7 +129,7 @@ export function IncidentsMap({ focusId }: { focusId?: string }) {
   return (
     <div className="relative -m-4 h-[calc(100%+2rem)] overflow-hidden md:rounded-b-xl">
       <AppMap className="size-full">
-        {/* Facilities first, so incident pins draw above them. */}
+        {/* Facility markers are z-0 and incident markers z-1, so incidents stay on top whenever a kind is toggled on. */}
         <FacilityPins kinds={facilityKinds} />
         <ReportPins reports={pinned} focusId={focusId} />
         {focusPoint && <FlyTo lngLat={focusPoint} />}
