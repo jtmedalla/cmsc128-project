@@ -56,6 +56,8 @@ The team proposed these targets. Confirm them with MDRRMO at the next validation
 
 Requirements are Committed unless their issue has the `stretch` label. Committed work is due by code freeze; Stretch is pulled in when capacity allows, and what's left moves to the CMSC129 roadmap.
 
+The responders' map also shows Miagao's emergency facilities (MDRRMO office, barangay halls, police, fire, health offices, evacuation centers) as reference points for deciding who to send ([#187](https://github.com/sleeping-angels/migo/issues/187)). They come from a hand-reviewed static list, not a table.
+
 Out of scope:
 
 - Fully replacing spreadsheets, paper forms or radio coordination

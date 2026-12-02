@@ -69,6 +69,25 @@
   --color-on-status-resolved: var(--on-status-resolved);
   --color-on-status-closed: var(--on-status-closed);
   --color-on-status-invalid: var(--on-status-invalid);
+  /* Map facilities: outline color, readable letter, and an opaque tint behind it. */
+  --color-facility-mdrrmo: var(--facility-mdrrmo);
+  --color-facility-hall: var(--facility-hall);
+  --color-facility-police: var(--facility-police);
+  --color-facility-fire: var(--facility-fire);
+  --color-facility-health: var(--facility-health);
+  --color-facility-evacuation: var(--facility-evacuation);
+  --color-facility-mdrrmo-foreground: color-mix(in oklab, var(--facility-mdrrmo) 80%, var(--foreground));
+  --color-facility-hall-foreground: color-mix(in oklab, var(--facility-hall) 80%, var(--foreground));
+  --color-facility-police-foreground: color-mix(in oklab, var(--facility-police) 80%, var(--foreground));
+  --color-facility-fire-foreground: color-mix(in oklab, var(--facility-fire) 80%, var(--foreground));
+  --color-facility-health-foreground: color-mix(in oklab, var(--facility-health) 80%, var(--foreground));
+  --color-facility-evacuation-foreground: color-mix(in oklab, var(--facility-evacuation) 80%, var(--foreground));
+  --color-facility-mdrrmo-tint: color-mix(in oklab, var(--facility-mdrrmo) 12%, var(--background));
+  --color-facility-hall-tint: color-mix(in oklab, var(--facility-hall) 12%, var(--background));
+  --color-facility-police-tint: color-mix(in oklab, var(--facility-police) 12%, var(--background));
+  --color-facility-fire-tint: color-mix(in oklab, var(--facility-fire) 12%, var(--background));
+  --color-facility-health-tint: color-mix(in oklab, var(--facility-health) 12%, var(--background));
+  --color-facility-evacuation-tint: color-mix(in oklab, var(--facility-evacuation) 12%, var(--background));
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -157,9 +176,22 @@
   --on-status-resolved: var(--success-foreground);
   --on-status-closed: var(--background);
   --on-status-invalid: var(--destructive-foreground);
+  /* Map facilities; why each color: docs/specs/brand.md#facility-colors. */
+  --facility-mdrrmo: #475569;
+  --facility-hall: #7e22ce;
+  --facility-police: #4338ca;
+  --facility-fire: #be185d;
+  --facility-health: #0f766e;
+  --facility-evacuation: #237f52;
 }
 
 .dark {
+  --facility-mdrrmo: #94a3b8;
+  --facility-hall: #c084fc;
+  --facility-police: #818cf8;
+  --facility-fire: #f472b6;
+  --facility-health: #2dd4bf;
+  --facility-evacuation: #4ade80;
   --background: #0e1322;
   --foreground: #f4f5f8;
   --card: #151b2e;
@@ -208,6 +240,10 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+  /* Above every marker, including the z-10 focused pin. */
+  .maplibregl-popup {
+    @apply z-20;
   }
   .maplibregl-popup-content {
     @apply bg-transparent! shadow-none! p-0! rounded-none!;

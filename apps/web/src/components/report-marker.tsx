@@ -19,7 +19,7 @@ export function ReportMarker({
     <MapMarker
       longitude={lngLat.lng}
       latitude={lngLat.lat}
-      className={focused ? 'z-10' : undefined}
+      className={focused ? 'z-10' : 'z-[1]'}
     >
       <MarkerContent>
         <ReportPin report={report} focused={focused} />
