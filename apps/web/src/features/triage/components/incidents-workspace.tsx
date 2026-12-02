@@ -75,7 +75,7 @@ export function IncidentsWorkspace({ selectedId }: { selectedId?: string }) {
             onChange={(event) => setSearch(event.target.value)}
           />
         </InputGroup>
-        {/* TODO(#38): sorting. */}
+        {/* TODO(#40): sorting. */}
         <Button variant="outline" disabled>
           <ArrowDownUp /> Sort
         </Button>
