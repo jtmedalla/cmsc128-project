@@ -1,6 +1,8 @@
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import request from 'supertest';
@@ -26,11 +28,21 @@ describe('/intake/reports', () => {
   let app: INestApplication;
   let cookie: string;
   let userId: string;
-  const intake = { createDashboardReport: vi.fn(), incidentTypes: vi.fn() };
+  const intake = {
+    createDashboardReport: vi.fn(),
+    createWebReport: vi.fn(),
+    incidentTypes: vi.fn(),
+  };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
-      imports: [AuthModule.forRoot({ auth })],
+      imports: [
+        AuthModule.forRoot({ auth }),
+        ThrottlerModule.forRoot([
+          { name: 'burst', ttl: 60_000, limit: 60 },
+          { name: 'hourly', ttl: 3_600_000, limit: 600 },
+        ]),
+      ],
       controllers: [IntakeController],
       providers: [
         { provide: IntakeService, useValue: intake },
@@ -38,13 +50,18 @@ describe('/intake/reports', () => {
         { provide: APP_PIPE, useClass: ZodValidationPipe },
       ],
     }).compile();
-    app = moduleRef.createNestApplication({ bodyParser: false });
+    app = moduleRef.createNestApplication<NestExpressApplication>({
+      bodyParser: false,
+    });
+    // As in main.ts, so each test can be its own client.
+    (app as NestExpressApplication).set('trust proxy', 1);
     await app.init();
     ({ cookie, userId } = await signUp('responder@example.com'));
   });
 
   beforeEach(() => {
     intake.createDashboardReport.mockReset();
+    intake.createWebReport.mockReset();
   });
 
   afterAll(async () => {
@@ -78,5 +95,51 @@ describe('/intake/reports', () => {
 
     expect(res.status).toBe(400);
     expect(intake.createDashboardReport).not.toHaveBeenCalled();
+  });
+
+  describe('POST /intake/web-reports', () => {
+    /** From its own IP, so rate limits don't carry between tests. */
+    const submit = (ip: string, body: object) =>
+      request(app.getHttpServer())
+        .post('/intake/web-reports')
+        .set('X-Forwarded-For', ip)
+        .send(body);
+
+    it('files the report without a session and returns its tracking token', async () => {
+      intake.createWebReport.mockResolvedValue({ id, trackingToken: 'tok' });
+
+      const res = await submit('203.0.113.1', {
+        contactNumber: '+63 917 123 4567',
+        severity: 'high',
+      });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({ trackingToken: 'tok' });
+      expect(intake.createWebReport).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contactNumber: '09171234567',
+          severity: 'high',
+        }),
+      );
+    });
+
+    it('returns 400 without a contact number', async () => {
+      const res = await submit('203.0.113.2', { severity: 'high' });
+
+      expect(res.status).toBe(400);
+      expect(intake.createWebReport).not.toHaveBeenCalled();
+    });
+
+    it('returns 429 once a client is over the limit', async () => {
+      intake.createWebReport.mockResolvedValue({ id, trackingToken: 'tok' });
+      const send = () =>
+        submit('203.0.113.3', { contactNumber: '09171234567' });
+
+      for (let i = 0; i < 5; i++) await send();
+      const res = await send();
+
+      expect(res.status).toBe(429);
+      expect(intake.createWebReport).toHaveBeenCalledTimes(5);
+    });
   });
 });

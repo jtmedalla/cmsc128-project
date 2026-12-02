@@ -27,6 +27,7 @@
     "@nestjs/platform-express": "^11.2.11",
     "@nestjs/platform-socket.io": "^11.2.11",
     "@nestjs/swagger": "^11.4.8",
+    "@nestjs/throttler": "^6.8.0",
     "@nestjs/websockets": "^11.2.11",
     "@repo/shared": "workspace:*",
     "@thallesp/nestjs-better-auth": "^2.8.0",

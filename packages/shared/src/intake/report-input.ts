@@ -5,6 +5,7 @@ import {
   severityLevelSchema,
   sourceChannelSchema,
 } from '../enums.js';
+import { contactNumberSchema } from './intake.js';
 import { parseConfidenceSchema } from './parsed.js';
 import { victimInputSchema } from './victim.js';
 
@@ -75,3 +76,16 @@ export type IncidentTypeOption = z.infer<typeof incidentTypeOptionSchema>;
 
 /** The created report's ID, returned by `POST /intake/reports`. */
 export const createdReportSchema = z.object({ id: z.uuid() });
+
+/**
+ * A report from the public `/report` form (FR39). The sender isn't signed
+ * in, so the contact number is how responders reach them.
+ */
+export const webReportInputSchema = dashboardReportInputSchema
+  .omit({ incidentAt: true })
+  .extend({ contactNumber: contactNumberSchema });
+export type WebReportInput = z.input<typeof webReportInputSchema>;
+export type WebReport = z.output<typeof webReportInputSchema>;
+
+/** The `/status/:token` key for the report just sent from `/report`. */
+export const webReportCreatedSchema = z.object({ trackingToken: z.string() });

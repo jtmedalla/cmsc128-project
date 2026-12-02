@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   type DashboardReport,
   INTAKE_FIELDS,
@@ -9,7 +9,9 @@ import {
   reportUpdatedEventSchema,
   type SourceChannel,
   type VictimInput,
+  type WebReport,
 } from '@repo/shared';
+import { BarangayService } from '../geo/barangay.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 // The feed belongs to triage (docs/intake.md, docs/realtime.md); intake only pushes new reports to it.
 import { ReportsService } from '../triage/reports.service.js';
@@ -35,10 +37,13 @@ export interface ReceivedMessage {
 
 @Injectable()
 export class IntakeService {
+  private readonly logger = new Logger(IntakeService.name);
+
   constructor(
     private readonly repository: IntakeRepository,
     private readonly realtime: RealtimeService,
     private readonly reports: ReportsService,
+    private readonly barangays: BarangayService,
   ) {}
 
   /**
@@ -58,6 +63,31 @@ export class IntakeService {
       sourceChannel: 'dashboard',
       createdBy: responderId,
     });
+  }
+
+  /**
+   * A report from the public `/report` form (FR39). Its sender becomes a new
+   * resident with the contact number, never matched to an existing one by
+   * number, so a typed number can't attach a report to someone's profile.
+   * A shared location without a barangay gets the barangay it falls in.
+   */
+  async createWebReport({ contactNumber, ...input }: WebReport) {
+    const barangayId =
+      input.barangayId ??
+      (input.location &&
+        (await this.barangays.findContaining(input.location))?.id);
+    const created = await this.repository.transaction(async (tx) => {
+      const residentId = await this.repository.insertResident(
+        contactNumber,
+        tx,
+      );
+      return this.repository.insertReport(
+        { ...input, barangayId, residentId, sourceChannel: 'web' },
+        tx,
+      );
+    });
+    await this.publish('created', created.id);
+    return created;
   }
 
   /**
@@ -151,11 +181,17 @@ export class IntakeService {
     return this.repository.findActiveIncidentTypes();
   }
 
-  /** Pushes the report's feed item to the dashboard. */
+  /** Pushes the report's feed item; delivery failures are logged, not thrown. */
   private async publish(event: keyof typeof REPORT_EVENTS, id: string) {
-    const item = await this.reports.findFeedItem(id);
-    const schema =
-      event === 'created' ? reportCreatedEventSchema : reportUpdatedEventSchema;
-    this.realtime.toDashboard(REPORT_EVENTS[event], schema.encode(item!));
+    try {
+      const item = await this.reports.findFeedItem(id);
+      const schema =
+        event === 'created'
+          ? reportCreatedEventSchema
+          : reportUpdatedEventSchema;
+      this.realtime.toDashboard(REPORT_EVENTS[event], schema.encode(item!));
+    } catch (error) {
+      this.logger.error(`Failed to publish ${event} for report ${id}`, error);
+    }
   }
 }

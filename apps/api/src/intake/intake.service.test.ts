@@ -1,5 +1,7 @@
-import type { ReportFeedItem } from '@repo/shared';
+import { Logger } from '@nestjs/common';
+import type { ReportFeedItem, WebReport } from '@repo/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BarangayService } from '../geo/barangay.service.js';
 import type { RealtimeService } from '../realtime/realtime.service.js';
 import type { ReportsService } from '../triage/reports.service.js';
 import { IntakeService } from './intake.service.js';
@@ -15,12 +17,17 @@ const repository = {
   insertReport: vi.fn(),
   findOpenReport: vi.fn(),
   linkMessage: vi.fn(),
+  insertResident: vi.fn(),
 };
 const asRepository = repository as unknown as IntakeRepository;
 
 /** Triage's feed lookup, which intake calls to push new reports. */
 const reports = { findFeedItem: vi.fn() };
 const asReports = reports as unknown as ReportsService;
+
+/** Geo's containment lookup, for a shared location without a barangay. */
+const barangays = { findContaining: vi.fn() };
+const asBarangays = barangays as unknown as BarangayService;
 
 const id = '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b';
 const createdAt = new Date('2026-10-29T08:30:00.000Z');
@@ -54,6 +61,7 @@ describe('IntakeService.createReport', () => {
       asRepository,
       realtime as unknown as RealtimeService,
       asReports,
+      asBarangays,
     );
 
     const input = { residentId: id, sourceChannel: 'messenger' } as const;
@@ -76,6 +84,7 @@ describe('IntakeService.receiveMessage', () => {
     asRepository,
     realtime as unknown as RealtimeService,
     asReports,
+    asBarangays,
   );
   const input = {
     residentId: id,
@@ -137,5 +146,98 @@ describe('IntakeService.receiveMessage', () => {
     expect(repository.findOpenReport).not.toHaveBeenCalled();
     expect(repository.linkMessage).not.toHaveBeenCalled();
     expect(repository.insertReport).toHaveBeenCalledOnce();
+  });
+});
+
+describe('IntakeService.createWebReport', () => {
+  const realtime = { toDashboard: vi.fn() };
+  const intake = new IntakeService(
+    asRepository,
+    realtime as unknown as RealtimeService,
+    asReports,
+    asBarangays,
+  );
+  const residentId = 'c0ffee00-0000-4000-8000-000000000001';
+  const barangayId = 'c0ffee00-0000-4000-8000-000000000002';
+  const point = { lng: 122.23, lat: 10.64 };
+  const input: WebReport = {
+    contactNumber: '09171234567',
+    severity: 'high',
+    victims: [],
+  };
+
+  afterEach(() => vi.clearAllMocks());
+
+  it('files the report on the web channel under a new resident with the number', async () => {
+    repository.insertResident.mockResolvedValue(residentId);
+    repository.insertReport.mockResolvedValue({ id, trackingToken: 'tok' });
+    reports.findFeedItem.mockResolvedValue(item);
+
+    await expect(intake.createWebReport(input)).resolves.toEqual({
+      id,
+      trackingToken: 'tok',
+    });
+    expect(repository.insertResident).toHaveBeenCalledWith('09171234567', tx);
+    expect(repository.insertReport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        residentId,
+        sourceChannel: 'web',
+        severity: 'high',
+      }),
+      tx,
+    );
+    expect(realtime.toDashboard).toHaveBeenCalledWith(
+      'report:created',
+      expect.objectContaining({ id }),
+    );
+  });
+
+  it('places a shared location without a barangay in the barangay it falls in', async () => {
+    repository.insertResident.mockResolvedValue(residentId);
+    repository.insertReport.mockResolvedValue({ id, trackingToken: 'tok' });
+    reports.findFeedItem.mockResolvedValue(item);
+    barangays.findContaining.mockResolvedValue({ id: barangayId });
+
+    await intake.createWebReport({ ...input, location: point });
+
+    expect(barangays.findContaining).toHaveBeenCalledWith(point);
+    expect(repository.insertReport).toHaveBeenCalledWith(
+      expect.objectContaining({ barangayId, location: point }),
+      tx,
+    );
+  });
+
+  it('keeps the barangay the resident chose', async () => {
+    repository.insertResident.mockResolvedValue(residentId);
+    repository.insertReport.mockResolvedValue({ id, trackingToken: 'tok' });
+    reports.findFeedItem.mockResolvedValue(item);
+
+    await intake.createWebReport({ ...input, barangayId, location: point });
+
+    expect(barangays.findContaining).not.toHaveBeenCalled();
+    expect(repository.insertReport).toHaveBeenCalledWith(
+      expect.objectContaining({ barangayId }),
+      tx,
+    );
+  });
+
+  it('still returns the tracking token when publishing the feed item fails', async () => {
+    repository.insertResident.mockResolvedValue(residentId);
+    repository.insertReport.mockResolvedValue({ id, trackingToken: 'tok' });
+    reports.findFeedItem.mockRejectedValue(new Error('feed down'));
+    const log = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+
+    await expect(intake.createWebReport(input)).resolves.toEqual({
+      id,
+      trackingToken: 'tok',
+    });
+    expect(log).toHaveBeenCalledWith(
+      `Failed to publish created for report ${id}`,
+      expect.any(Error),
+    );
+
+    log.mockRestore();
   });
 });

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import { minutes, ThrottlerModule } from '@nestjs/throttler';
 import { AuthModule } from '@thallesp/nestjs-better-auth';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import { AdminModule } from './admin/admin.module.js';
@@ -22,6 +23,11 @@ import { TriageModule } from './triage/triage.module.js';
 @Module({
   imports: [
     DatabaseModule,
+    // Per-IP limits for public routes that opt in with `@UseGuards(ThrottlerGuard)`.
+    ThrottlerModule.forRoot([
+      { name: 'burst', ttl: minutes(1), limit: 60 },
+      { name: 'hourly', ttl: minutes(60), limit: 600 },
+    ]),
     // Raw bodies let webhooks verify signatures.
     AuthModule.forRoot({ auth, bodyParser: { rawBody: true } }),
     HealthModule,
