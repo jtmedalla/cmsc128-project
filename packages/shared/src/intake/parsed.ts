@@ -2,6 +2,13 @@ import { z } from 'zod';
 import { severityLevelSchema } from '../enums.js';
 import { victimInputSchema } from './victim.js';
 
+/**
+ * What a resident's message is: an incident to report, a general question
+ * about MDRRMO, or neither. The classifier answers this alongside the fields.
+ */
+export const messageIntentSchema = z.enum(['incident', 'question', 'unclear']);
+export type MessageIntent = z.infer<typeof messageIntentSchema>;
+
 /** A classifier field: its value, or null when absent, with a 0–1 confidence. */
 const parsed = <T extends z.ZodType>(value: T) =>
   z.object({

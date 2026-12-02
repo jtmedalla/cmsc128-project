@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChannelsService } from '../channels/channels.service.js';
 import type { BarangayService } from '../geo/barangay.service.js';
 import type { GeocodingService } from '../geo/geocoding.service.js';
+import type { InfoService } from '../info/info.service.js';
+import type { ClassifiedMessage } from './classifier.js';
 import {
   ChatIntakeService,
   DONE_REPLY,
@@ -35,6 +37,7 @@ describe('ChatIntakeService', () => {
   const channels = { onMessage: vi.fn(), send: vi.fn() };
   const intake = {
     receiveMessage: vi.fn(),
+    hasOpenReport: vi.fn(),
     missingFields: vi.fn(),
     answer: vi.fn(),
     addVictims: vi.fn(),
@@ -45,16 +48,40 @@ describe('ChatIntakeService', () => {
   };
   const barangays = { findByName: vi.fn() };
   const geocoding = { geocode: vi.fn() };
-  const parser = { parse: vi.fn() };
+  const classifier = { classify: vi.fn() };
+  const info = { answer: vi.fn() };
   const service = new ChatIntakeService(
     channels as unknown as ChannelsService,
     intake as unknown as IntakeService,
     barangays as unknown as BarangayService,
     geocoding as unknown as GeocodingService,
-    parser,
+    classifier,
+    info as unknown as InfoService,
   );
   const recorded = { residentId: 'resident-1', messageId: 'msg-1' };
   const options = { reportId: 'report-1' };
+
+  /** Every field null at full confidence, with `fields` overriding. */
+  const parsed = (fields: Partial<ParsedReport> = {}): ParsedReport => ({
+    incidentType: { value: null, confidence: 1 },
+    severity: { value: null, confidence: 1 },
+    barangay: { value: null, confidence: 1 },
+    locationText: { value: null, confidence: 1 },
+    incidentAt: { value: null, confidence: 1 },
+    isProxy: { value: null, confidence: 1 },
+    victims: { value: null, confidence: 1 },
+    ...fields,
+  });
+
+  /** A classified incident, unless `intent` says otherwise. */
+  const classified = (
+    fields: Partial<ParsedReport> = {},
+    intent: ClassifiedMessage['intent']['value'] = 'incident',
+    confidence = 1,
+  ): ClassifiedMessage => ({
+    intent: { value: intent, confidence },
+    fields: parsed(fields),
+  });
 
   /** A Chat SDK thread holding `state`, which `setState` merges into. */
   const threadWith = (initial: IntakeState | null = null) => {
@@ -102,6 +129,8 @@ describe('ChatIntakeService', () => {
 
   beforeEach(() => {
     thread = threadWith();
+    // Most tests are mid-conversation; first-message tests opt out.
+    intake.hasOpenReport.mockResolvedValue(true);
     // Runs one locked call at a time, like the advisory lock.
     let held = Promise.resolve();
     intake.withVictimLock.mockImplementation(
@@ -139,6 +168,8 @@ describe('ChatIntakeService', () => {
   });
 
   it('acknowledges a new report and asks the first question', async () => {
+    intake.hasOpenReport.mockResolvedValue(false);
+    classifier.classify.mockResolvedValue(classified());
     intake.receiveMessage.mockResolvedValue({
       reportId: 'report-1',
       created: true,
@@ -157,20 +188,79 @@ describe('ChatIntakeService', () => {
     expect(intake.answer).not.toHaveBeenCalled();
   });
 
-  describe('parsing a description', () => {
-    /** Every field null at full confidence, with `fields` overriding. */
-    const parsed = (fields: Partial<ParsedReport> = {}): ParsedReport => ({
-      incidentType: { value: null, confidence: 1 },
-      severity: { value: null, confidence: 1 },
-      barangay: { value: null, confidence: 1 },
-      locationText: { value: null, confidence: 1 },
-      incidentAt: { value: null, confidence: 1 },
-      isProxy: { value: null, confidence: 1 },
-      victims: { value: null, confidence: 1 },
-      ...fields,
-    });
+  it('answers a general question instead of starting a report', async () => {
+    intake.hasOpenReport.mockResolvedValue(false);
+    classifier.classify.mockResolvedValue(classified({}, 'question'));
+    info.answer.mockResolvedValue('MDRRMO Miagao is at the Municipal Hall.');
 
+    await service.handle('messenger', recorded, 'Saan ang opisina?', thread);
+
+    expect(info.answer).toHaveBeenCalledWith('Saan ang opisina?');
+    expect(intake.receiveMessage).not.toHaveBeenCalled();
+    expect(intake.saveParse).not.toHaveBeenCalled();
+    expect(channels.send).toHaveBeenCalledExactlyOnceWith(
+      'resident-1',
+      'messenger',
+      'MDRRMO Miagao is at the Municipal Hall.',
+      { choices: [NEW_REPORT_CHOICE] },
+    );
+  });
+
+  it('starts a report when the question is unsure', async () => {
+    intake.hasOpenReport.mockResolvedValue(false);
+    classifier.classify.mockResolvedValue(classified({}, 'question', 0.5));
+    intake.receiveMessage.mockResolvedValue({
+      reportId: 'report-1',
+      created: true,
+    });
+    intake.missingFields.mockResolvedValue(ALL);
+
+    await service.handle('messenger', recorded, 'Saan ang opisina?', thread);
+
+    expect(info.answer).not.toHaveBeenCalled();
+    expect(intake.receiveMessage).toHaveBeenCalled();
+  });
+
+  it('starts a report when classification fails', async () => {
+    intake.hasOpenReport.mockResolvedValue(false);
+    classifier.classify.mockResolvedValue(null);
+    intake.receiveMessage.mockResolvedValue({
+      reportId: 'report-1',
+      created: true,
+    });
+    intake.missingFields.mockResolvedValue(ALL);
+
+    await service.handle('messenger', recorded, 'may sunog', thread);
+
+    expect(intake.saveParse).not.toHaveBeenCalled();
+    expect(sent()).toEqual([RECEIVED_REPLY, QUESTIONS.incidentType.ask]);
+  });
+
+  it('treats an unclear message as an incident', async () => {
+    intake.hasOpenReport.mockResolvedValue(false);
+    classifier.classify.mockResolvedValue(classified({}, 'unclear'));
+    intake.receiveMessage.mockResolvedValue({
+      reportId: 'report-1',
+      created: true,
+    });
+    intake.missingFields.mockResolvedValue(ALL);
+
+    await service.handle('messenger', recorded, 'hello', thread);
+
+    expect(intake.receiveMessage).toHaveBeenCalled();
+    expect(info.answer).not.toHaveBeenCalled();
+    expect(sent()).toEqual([RECEIVED_REPLY, QUESTIONS.incidentType.ask]);
+  });
+
+  it('does not classify while a report is open', async () => {
+    followUp(['severity'], []);
+    await service.handle('messenger', recorded, 'High', thread);
+    expect(classifier.classify).not.toHaveBeenCalled();
+  });
+
+  describe('classifying a description', () => {
     beforeEach(() => {
+      intake.hasOpenReport.mockResolvedValue(false);
       intake.receiveMessage.mockResolvedValue({
         reportId: 'report-1',
         created: true,
@@ -181,7 +271,7 @@ describe('ChatIntakeService', () => {
         .mockResolvedValue(['severity']);
     });
 
-    /** What the first message's parse saved. */
+    /** What the first message's classification saved. */
     const saved = () => {
       const [reportId, answers, victims] = intake.saveParse.mock.calls[0]!;
       return { reportId, answers, victims };
@@ -190,8 +280,8 @@ describe('ChatIntakeService', () => {
     it('saves the fields it is sure of, then asks what is missing', async () => {
       barangays.findByName.mockResolvedValue({ id: 'brgy-sapa' });
       const at = '2026-11-29T09:00:00Z';
-      parser.parse.mockResolvedValue(
-        parsed({
+      classifier.classify.mockResolvedValue(
+        classified({
           incidentType: { value: 'fire', confidence: 0.9 },
           severity: { value: 'high', confidence: 0.5 },
           barangay: { value: 'Sapa', confidence: 0.8 },
@@ -202,7 +292,7 @@ describe('ChatIntakeService', () => {
 
       await service.handle('messenger', recorded, 'may sunog sa Sapa', thread);
 
-      expect(parser.parse).toHaveBeenCalledWith('may sunog sa Sapa');
+      expect(classifier.classify).toHaveBeenCalledWith('may sunog sa Sapa');
       const { reportId, answers, victims } = saved();
       expect(reportId).toBe('report-1');
       expect(answers).toEqual({
@@ -226,8 +316,8 @@ describe('ChatIntakeService', () => {
     });
 
     it('drops an incident type code that is not active', async () => {
-      parser.parse.mockResolvedValue(
-        parsed({ incidentType: { value: 'tsunami', confidence: 1 } }),
+      classifier.classify.mockResolvedValue(
+        classified({ incidentType: { value: 'tsunami', confidence: 1 } }),
       );
       await service.handle('messenger', recorded, 'tsunami', thread);
       expect(intake.saveParse).not.toHaveBeenCalled();
@@ -240,8 +330,8 @@ describe('ChatIntakeService', () => {
         point,
         barangay: { id: 'brgy-sapa' },
       });
-      parser.parse.mockResolvedValue(
-        parsed({ locationText: { value: 'plaza', confidence: 0.9 } }),
+      classifier.classify.mockResolvedValue(
+        classified({ locationText: { value: 'plaza', confidence: 0.9 } }),
       );
 
       await service.handle('messenger', recorded, 'aksidente sa plaza', thread);
@@ -256,8 +346,10 @@ describe('ChatIntakeService', () => {
 
     it('keeps a place that does not geocode', async () => {
       geocoding.geocode.mockResolvedValue(null);
-      parser.parse.mockResolvedValue(
-        parsed({ locationText: { value: "near Nena's store", confidence: 1 } }),
+      classifier.classify.mockResolvedValue(
+        classified({
+          locationText: { value: "near Nena's store", confidence: 1 },
+        }),
       );
 
       await service.handle('messenger', recorded, 'sunog', thread);
@@ -274,8 +366,8 @@ describe('ChatIntakeService', () => {
         point: { lng: 122.2, lat: 10.6 },
         barangay: { id: 'brgy-other' },
       });
-      parser.parse.mockResolvedValue(
-        parsed({
+      classifier.classify.mockResolvedValue(
+        classified({
           barangay: { value: 'Sapa', confidence: 1 },
           locationText: { value: 'church', confidence: 1 },
         }),
@@ -299,8 +391,8 @@ describe('ChatIntakeService', () => {
     ] as const)(
       'saves anyoneHurt $anyoneHurt from $hurt.length victims',
       async ({ hurt, anyoneHurt }) => {
-        parser.parse.mockResolvedValue(
-          parsed({ victims: { value: [...hurt], confidence: 0.9 } }),
+        classifier.classify.mockResolvedValue(
+          classified({ victims: { value: [...hurt], confidence: 0.9 } }),
         );
         await service.handle('messenger', recorded, 'may napaso', thread);
         expect(saved().answers.anyoneHurt).toBe(anyoneHurt);
@@ -308,28 +400,28 @@ describe('ChatIntakeService', () => {
       },
     );
 
-    it('asks every question when parsing fails', async () => {
-      parser.parse.mockResolvedValue(null);
+    it('asks every question when classification fails', async () => {
+      classifier.classify.mockResolvedValue(null);
       intake.missingFields.mockResolvedValue(ALL);
       await service.handle('messenger', recorded, 'may sunog', thread);
       expect(intake.saveParse).not.toHaveBeenCalled();
       expect(sent()).toEqual([RECEIVED_REPLY, QUESTIONS.incidentType.ask]);
     });
 
-    it('still asks the next question when saving the parse fails', async () => {
+    it('still asks the next question when saving the fields fails', async () => {
       intake.missingFields.mockResolvedValue(ALL);
-      parser.parse.mockResolvedValue(
-        parsed({ incidentType: { value: 'fire', confidence: 0.9 } }),
+      classifier.classify.mockResolvedValue(
+        classified({ incidentType: { value: 'fire', confidence: 0.9 } }),
       );
       intake.saveParse.mockRejectedValue(new Error('db down'));
       await service.handle('messenger', recorded, 'may sunog', thread);
       expect(sent()).toEqual([RECEIVED_REPLY, QUESTIONS.incidentType.ask]);
     });
 
-    it('asks again when saving a mid-questions parse fails', async () => {
+    it('asks again when saving a mid-questions classification fails', async () => {
       followUp(ALL, ALL);
-      parser.parse.mockResolvedValue(
-        parsed({ incidentType: { value: 'fire', confidence: 0.9 } }),
+      classifier.classify.mockResolvedValue(
+        classified({ incidentType: { value: 'fire', confidence: 0.9 } }),
       );
       intake.saveParse.mockRejectedValue(new Error('db down'));
       await service.handle('messenger', recorded, 'may sunog', thread);
@@ -340,8 +432,8 @@ describe('ChatIntakeService', () => {
 
     it('asks the next field when a mid-questions save commits but publishing fails', async () => {
       followUp(ALL, ['barangay']);
-      parser.parse.mockResolvedValue(
-        parsed({ incidentType: { value: 'fire', confidence: 0.9 } }),
+      classifier.classify.mockResolvedValue(
+        classified({ incidentType: { value: 'fire', confidence: 0.9 } }),
       );
       // Reread after the failure, then by askNext.
       intake.missingFields.mockResolvedValueOnce(['barangay']);
@@ -350,15 +442,15 @@ describe('ChatIntakeService', () => {
       expect(sent()).toEqual([QUESTIONS.barangay.ask]);
     });
 
-    it('does not parse "New report"', async () => {
+    it('does not classify "New report"', async () => {
       await service.handle('messenger', recorded, NEW_REPORT_CHOICE, thread);
-      expect(parser.parse).not.toHaveBeenCalled();
+      expect(classifier.classify).not.toHaveBeenCalled();
     });
 
-    it('parses a description sent instead of an answer', async () => {
+    it('classifies a description sent instead of an answer', async () => {
       followUp(ALL, ['barangay']);
-      parser.parse.mockResolvedValue(
-        parsed({ incidentType: { value: 'fire', confidence: 0.9 } }),
+      classifier.classify.mockResolvedValue(
+        classified({ incidentType: { value: 'fire', confidence: 0.9 } }),
       );
 
       await service.handle('messenger', recorded, 'may sunog', thread);
@@ -369,8 +461,8 @@ describe('ChatIntakeService', () => {
 
     it('never overwrites an answered field', async () => {
       followUp(['severity'], []);
-      parser.parse.mockResolvedValue(
-        parsed({
+      classifier.classify.mockResolvedValue(
+        classified({
           incidentType: { value: 'flood', confidence: 1 },
           severity: { value: 'high', confidence: 1 },
         }),
@@ -382,10 +474,10 @@ describe('ChatIntakeService', () => {
       expect(saved().answers.severity).toBe('high');
     });
 
-    it("keeps the first message's time and proxy on later parses", async () => {
+    it("keeps the first message's time and proxy on later classifications", async () => {
       followUp(['anyoneHurt'], []);
-      parser.parse.mockResolvedValue(
-        parsed({
+      classifier.classify.mockResolvedValue(
+        classified({
           victims: { value: [], confidence: 1 },
           incidentAt: { value: '2026-11-29T09:00:00Z', confidence: 1 },
           isProxy: { value: false, confidence: 1 },
@@ -401,7 +493,7 @@ describe('ChatIntakeService', () => {
 
     it('asks again when a description fills nothing', async () => {
       followUp(ALL, ALL);
-      parser.parse.mockResolvedValue(parsed());
+      classifier.classify.mockResolvedValue(classified());
       await service.handle('messenger', recorded, 'hello', thread);
       expect(intake.saveParse).not.toHaveBeenCalled();
       expect(sent()).toEqual([

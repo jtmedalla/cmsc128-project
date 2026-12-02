@@ -241,3 +241,25 @@ describe('IntakeService.createWebReport', () => {
     log.mockRestore();
   });
 });
+
+describe('IntakeService.hasOpenReport', () => {
+  const intake = new IntakeService(
+    asRepository,
+    { toDashboard: vi.fn() } as unknown as RealtimeService,
+    asReports,
+    asBarangays,
+  );
+
+  afterEach(() => vi.clearAllMocks());
+
+  it('is true when a pending report holds the latest message', async () => {
+    repository.findOpenReport.mockResolvedValue(id);
+    await expect(intake.hasOpenReport(id, 'messenger')).resolves.toBe(true);
+    expect(repository.findOpenReport).toHaveBeenCalledWith(id, 'messenger');
+  });
+
+  it('is false when no report is open', async () => {
+    repository.findOpenReport.mockResolvedValue(null);
+    await expect(intake.hasOpenReport(id, 'messenger')).resolves.toBe(false);
+  });
+});

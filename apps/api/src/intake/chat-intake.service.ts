@@ -12,13 +12,15 @@ import {
 } from '../channels/channels.service.js';
 import { BarangayService } from '../geo/barangay.service.js';
 import { GeocodingService } from '../geo/geocoding.service.js';
-import type { ParsedAnswers } from './intake.repository.js';
-import { IntakeService } from './intake.service.js';
+import { InfoService } from '../info/info.service.js';
 import {
   ACCEPT_CONFIDENCE,
-  REPORT_PARSER,
-  type ReportParser,
-} from './parser.js';
+  type ClassifiedMessage,
+  MESSAGE_CLASSIFIER,
+  type MessageClassifier,
+} from './classifier.js';
+import type { ParsedAnswers } from './intake.repository.js';
+import { IntakeService } from './intake.service.js';
 import {
   firstVictimDraft,
   QUESTIONS,
@@ -49,8 +51,10 @@ export type IntakeThread = Pick<Thread<IntakeState>, 'state' | 'setState'>;
 
 /**
  * Turns residents' chat messages into reports, then asks for the details the
- * report still lacks, one at a time. A report's first message is parsed, so
- * only what the parser isn't sure of is asked. A message that isn't a report's first is
+ * report still lacks, one at a time. A conversation's first message is
+ * classified: a question about MDRRMO is answered by the info module and
+ * starts no report. Otherwise the message's fields are parsed, so only what
+ * the classifier isn't sure of is asked. A message that isn't a report's first is
  * read as the answer to the question asked last. Sending
  * {@link NEW_REPORT_CHOICE} starts another report.
  */
@@ -64,7 +68,8 @@ export class ChatIntakeService implements OnModuleInit {
     intake: IntakeService,
     barangays: BarangayService,
     geocoding: GeocodingService,
-    @Inject(REPORT_PARSER) private readonly parser: ReportParser,
+    @Inject(MESSAGE_CLASSIFIER) private readonly classifier: MessageClassifier,
+    private readonly info: InfoService,
   ) {
     this.deps = { intake, barangays, geocoding };
   }
@@ -88,6 +93,20 @@ export class ChatIntakeService implements OnModuleInit {
   ) {
     const { intake } = this.deps;
     const newReport = text.toLowerCase() === NEW_REPORT_CHOICE.toLowerCase();
+    // Only a conversation's first message can be something other than a report.
+    const first =
+      !newReport && !(await intake.hasOpenReport(recorded.residentId, channel));
+    let classified: ClassifiedMessage | null = null;
+    if (first && text) {
+      classified = await this.classify(text);
+      if (
+        classified?.intent.value === 'question' &&
+        classified.intent.confidence >= ACCEPT_CONFIDENCE
+      ) {
+        return this.answerQuestion(channel, recorded.residentId, text);
+      }
+    }
+
     const { reportId, created } = await intake.receiveMessage({
       ...recorded,
       channel,
@@ -98,13 +117,16 @@ export class ChatIntakeService implements OnModuleInit {
     if (created) {
       // TODO(#33): reply through confirmReport once it lands.
       await this.reply(turn, RECEIVED_REPLY);
-      if (!newReport) {
-        await this.fillFromParse(
-          turn,
-          text,
-          await intake.missingFields(reportId),
-          true,
-        );
+      if (first) {
+        // The first message was already classified; a failed read falls back
+        // to the guided form instead of paying for a second call.
+        if (classified) {
+          await this.saveClassified(
+            turn,
+            classified.fields,
+            await intake.missingFields(reportId),
+          );
+        }
       }
       return this.askNext(turn, thread);
     }
@@ -136,13 +158,10 @@ export class ChatIntakeService implements OnModuleInit {
   }
 
   /**
-   * Parses a description and saves what the parser is sure of, resolved to
-   * IDs, into the `missing` fields only, so it never overwrites an answer.
-   * `isProxy` and `incidentAt` have no question, so only a report's `first`
-   * message sets them; a later one could say when something else happened.
-   * Returns false when parsing fails or fills no field. Never throws, so the
-   * guided questions still go out; the caller rereads progress, since the
-   * save may commit before a later step fails.
+   * Classifies a description and saves what the classifier is sure of into the
+   * `missing` fields, so a mid-intake message can still fill the report.
+   * Returns false when classification fails or fills no field. Never throws,
+   * so the guided questions still go out.
    */
   private async fillFromParse(
     turn: Turn,
@@ -150,22 +169,43 @@ export class ChatIntakeService implements OnModuleInit {
     missing: IntakeField[],
     first: boolean,
   ): Promise<boolean> {
+    const classified = await this.classify(text);
+    return classified
+      ? this.saveClassified(turn, classified.fields, missing, first)
+      : false;
+  }
+
+  /** Saves a classifier result. Never throws, so the guided form still runs. */
+  private async saveClassified(
+    turn: Turn,
+    fields: ParsedReport,
+    missing: IntakeField[],
+    first = true,
+  ): Promise<boolean> {
     try {
-      return await this.applyParse(turn, text, missing, first);
+      return await this.applyParse(turn, fields, missing, first);
     } catch (error) {
       this.logger.error(`Applying a parse failed: ${String(error)}`);
       return false;
     }
   }
 
+  /** Classifies a message. Never throws; null means the guided form takes over. */
+  private async classify(text: string): Promise<ClassifiedMessage | null> {
+    try {
+      return await this.classifier.classify(text);
+    } catch (error) {
+      this.logger.error(`Classifying failed: ${String(error)}`);
+      return null;
+    }
+  }
+
   private async applyParse(
     turn: Turn,
-    text: string,
+    parsed: ParsedReport,
     missing: IntakeField[],
     first: boolean,
   ): Promise<boolean> {
-    const parsed = await this.parser.parse(text);
-    if (!parsed) return false;
     const { intake, barangays, geocoding } = this.deps;
     const sure = <K extends keyof ParsedReport>(field: K) =>
       parsed[field].confidence >= ACCEPT_CONFIDENCE
@@ -282,6 +322,21 @@ export class ChatIntakeService implements OnModuleInit {
 
   private finish(turn: Turn, text: string) {
     return this.reply(turn, text, [NEW_REPORT_CHOICE]);
+  }
+
+  /**
+   * Answers a general question instead of starting a report. The resident can
+   * tap "New report" if they meant to report an incident after all.
+   */
+  private async answerQuestion(
+    channel: SourceChannel,
+    residentId: string,
+    question: string,
+  ) {
+    const answer = await this.info.answer(question);
+    await this.channels.send(residentId, channel, answer, {
+      choices: [NEW_REPORT_CHOICE],
+    });
   }
 
   private async reply(turn: Turn, text: string, choices?: string[]) {
