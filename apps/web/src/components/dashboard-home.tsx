@@ -10,7 +10,6 @@ import {
   ReportStats,
   ReportTrends,
   ResponseTimes,
-  useReportLiveUpdates,
 } from '@/features/triage';
 
 /**
@@ -24,7 +23,6 @@ export function DashboardHome({
   range: TrendRange;
   onRangeChange: (range: TrendRange) => void;
 }) {
-  useReportLiveUpdates();
   const { data: session } = useQuery(authQueries.session());
   const firstName = session?.user.name.split(' ')[0];
   const now = new Date();
