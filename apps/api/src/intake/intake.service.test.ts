@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import type { ReportFeedItem, WebReport } from '@repo/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BarangayService } from '../geo/barangay.service.js';
@@ -218,5 +219,25 @@ describe('IntakeService.createWebReport', () => {
       expect.objectContaining({ barangayId }),
       tx,
     );
+  });
+
+  it('still returns the tracking token when publishing the feed item fails', async () => {
+    repository.insertResident.mockResolvedValue(residentId);
+    repository.insertReport.mockResolvedValue({ id, trackingToken: 'tok' });
+    reports.findFeedItem.mockRejectedValue(new Error('feed down'));
+    const log = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+
+    await expect(intake.createWebReport(input)).resolves.toEqual({
+      id,
+      trackingToken: 'tok',
+    });
+    expect(log).toHaveBeenCalledWith(
+      `Failed to publish created for report ${id}`,
+      expect.any(Error),
+    );
+
+    log.mockRestore();
   });
 });

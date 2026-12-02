@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   type DashboardReport,
   INTAKE_FIELDS,
@@ -37,6 +37,8 @@ export interface ReceivedMessage {
 
 @Injectable()
 export class IntakeService {
+  private readonly logger = new Logger(IntakeService.name);
+
   constructor(
     private readonly repository: IntakeRepository,
     private readonly realtime: RealtimeService,
@@ -179,11 +181,17 @@ export class IntakeService {
     return this.repository.findActiveIncidentTypes();
   }
 
-  /** Pushes the report's feed item to the dashboard. */
+  /** Pushes the report's feed item; delivery failures are logged, not thrown. */
   private async publish(event: keyof typeof REPORT_EVENTS, id: string) {
-    const item = await this.reports.findFeedItem(id);
-    const schema =
-      event === 'created' ? reportCreatedEventSchema : reportUpdatedEventSchema;
-    this.realtime.toDashboard(REPORT_EVENTS[event], schema.encode(item!));
+    try {
+      const item = await this.reports.findFeedItem(id);
+      const schema =
+        event === 'created'
+          ? reportCreatedEventSchema
+          : reportUpdatedEventSchema;
+      this.realtime.toDashboard(REPORT_EVENTS[event], schema.encode(item!));
+    } catch (error) {
+      this.logger.error(`Failed to publish ${event} for report ${id}`, error);
+    }
   }
 }
