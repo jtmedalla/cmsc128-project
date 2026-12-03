@@ -3,7 +3,7 @@ import {
   type DashboardReportInput,
   type SeverityLevel,
 } from '@repo/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { format, parseISO } from 'date-fns';
 import { ChevronDown, Plus } from 'lucide-react';
@@ -35,7 +35,6 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { emptyLocation, LocationPicker } from '@/features/geo';
-import { reportQueries } from '@/features/triage';
 import { api } from '@/lib/api';
 import { toVictimInputs, type VictimsValue, victimsValid } from '../victims';
 import { IncidentTypeSelect } from './incident-type-select';
@@ -72,7 +71,7 @@ function toInput(values: Values): DashboardReportInput {
 }
 
 /** A calendar date picker beside reui's time picker. */
-function DateTimeField({
+export function DateTimeField({
   date,
   time,
   onDateChange,
@@ -166,10 +165,14 @@ function DateTimeField({
  * The header's New report button: logs a phone or radio report with the
  * signed-in responder as its creator (FR38), then opens it in the feed.
  */
-export function NewReportDialog() {
+/** `onCreated` lets the page refresh what lists reports, without intake importing it. */
+export function NewReportDialog({
+  onCreated,
+}: {
+  onCreated?: () => Promise<unknown>;
+}) {
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState(empty);
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const set =
     (
@@ -185,7 +188,7 @@ export function NewReportDialog() {
     mutationFn: (input: DashboardReportInput) =>
       api.post('/intake/reports', input, createdReportSchema),
     onSuccess: async ({ id }) => {
-      await queryClient.invalidateQueries({ queryKey: reportQueries.all() });
+      await onCreated?.();
       setOpen(false);
       setValues(empty);
       toast.success('Report created');

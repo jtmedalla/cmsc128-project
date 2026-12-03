@@ -2,6 +2,8 @@ import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import type { ReportDetail } from '@repo/shared';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { AuthModule } from '@thallesp/nestjs-better-auth';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import request from 'supertest';
 import {
@@ -13,6 +15,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { createTestAuth } from '../testing/auth.js';
 import { ReportsController } from './reports.controller.js';
 import { ReportInsightsService } from './report-insights.service.js';
 import { ReportsService } from './reports.service.js';
@@ -28,6 +31,7 @@ const detail: ReportDetail = {
   isProxy: false,
   incidentType: null,
   severity: 'high',
+  anyoneHurt: null,
   barangay: null,
   locationText: null,
   location: null,
@@ -48,6 +52,8 @@ const detail: ReportDetail = {
       createdAt: at,
     },
   ],
+  edits: [],
+  intakeOpen: false,
   createdAt: at,
   updatedAt: at,
 };
@@ -212,5 +218,91 @@ describe('/triage/reports', () => {
       '/triage/reports/trends?range=1y',
     );
     expect(res.status).toBe(400);
+  });
+});
+
+describe('/triage/reports writes', () => {
+  const { auth, signUp } = createTestAuth();
+  let app: INestApplication;
+  let cookie: string;
+  let userId: string;
+  const reports = { correct: vi.fn(), changeStatus: vi.fn() };
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      // The writes record the signed-in responder, so these run with a real session.
+      imports: [AuthModule.forRoot({ auth })],
+      controllers: [ReportsController],
+      providers: [
+        { provide: ReportsService, useValue: reports },
+        { provide: ReportInsightsService, useValue: {} },
+        { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
+        { provide: APP_PIPE, useClass: ZodValidationPipe },
+      ],
+    }).compile();
+    app = moduleRef.createNestApplication<NestExpressApplication>({
+      bodyParser: false,
+    });
+    await app.init();
+    ({ cookie, userId } = await signUp('responder@example.com', 'responder'));
+  });
+
+  beforeEach(() => {
+    reports.correct.mockReset();
+    reports.changeStatus.mockReset();
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('corrects the report as the signed-in responder', async () => {
+    reports.correct.mockResolvedValue({ ...detail, severity: 'critical' });
+    const res = await request(app.getHttpServer())
+      .patch(`/triage/reports/${id}`)
+      .set('Cookie', cookie)
+      .send({
+        severity: 'critical',
+        incidentAt: at.toISOString(),
+        updatedAt: at.toISOString(),
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.severity).toBe('critical');
+    expect(reports.correct).toHaveBeenCalledWith(
+      id,
+      { severity: 'critical', incidentAt: at, updatedAt: at },
+      userId,
+    );
+  });
+
+  it('returns 400 for a victim whose age range is reversed', async () => {
+    const res = await request(app.getHttpServer())
+      .patch(`/triage/reports/${id}`)
+      .set('Cookie', cookie)
+      .send({ victims: [{ ageMin: 60, ageMax: 20 }] });
+    expect(res.status).toBe(400);
+    expect(reports.correct).not.toHaveBeenCalled();
+  });
+
+  it('changes the status as the signed-in responder', async () => {
+    reports.changeStatus.mockResolvedValue({ ...detail, status: 'validated' });
+    const res = await request(app.getHttpServer())
+      .post(`/triage/reports/${id}/status`)
+      .set('Cookie', cookie)
+      .send({ status: 'validated' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe('validated');
+    expect(reports.changeStatus).toHaveBeenCalledWith(id, 'validated', userId);
+  });
+
+  it('returns 400 for an unknown status', async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/triage/reports/${id}/status`)
+      .set('Cookie', cookie)
+      .send({ status: 'done' });
+    expect(res.status).toBe(400);
+    expect(reports.changeStatus).not.toHaveBeenCalled();
   });
 });

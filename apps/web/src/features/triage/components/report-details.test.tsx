@@ -12,6 +12,7 @@ const wire = {
   isProxy: false,
   incidentType: { id, code: 'flood', name: 'Flood' },
   severity: 'high',
+  anyoneHurt: null,
   barangay: { id, name: 'Tacas' },
   locationText: 'Near the chapel',
   location: null,
@@ -34,6 +35,8 @@ const wire = {
       createdAt: at,
     },
   ],
+  edits: [],
+  intakeOpen: false,
   createdAt: at,
   updatedAt: at,
 };

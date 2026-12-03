@@ -1,21 +1,40 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   messageAttachmentsSchema,
+  OPEN_REPORT_MINUTES,
   parseConfidenceSchema,
   type ReportDetail,
+  type ReportEdit,
   type ReportFeedItem,
   type ReportStatus,
   type SeverityLevel,
 } from '@repo/shared';
-import { and, count, eq, gte, inArray, ne, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  count,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  ne,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
 import {
   barangay,
   incidentType,
+  message,
   report,
   reportEdit,
+  victim,
 } from '../database/schema/index.js';
+import type { Executor } from '../database/transaction.js';
+
+// Services pass transactions through without importing the database layer.
+export type { Executor };
 
 /**
  * Report columns the feed and the detail both hide: internal links and the
@@ -47,6 +66,46 @@ function checkAttachments(value: unknown) {
   return messageAttachmentsSchema.safeParse(value).data ?? null;
 }
 
+/** Victim columns a responder sees and corrects. */
+const victimColumns = {
+  id: true,
+  sex: true,
+  ageMin: true,
+  ageMax: true,
+  medicalCondition: true,
+} as const;
+
+/** The report fields a correction may change, plus the status and when it last changed. */
+export type EditableReport = Pick<
+  typeof report.$inferSelect,
+  | 'status'
+  | 'updatedAt'
+  | 'isProxy'
+  | 'incidentTypeId'
+  | 'severity'
+  | 'barangayId'
+  | 'locationText'
+  | 'location'
+  | 'incidentAt'
+  | 'anyoneHurt'
+>;
+
+/** A victim's fields, as a correction sets them. */
+export type VictimFields = Pick<
+  typeof victim.$inferInsert,
+  'sex' | 'ageMin' | 'ageMax' | 'medicalCondition'
+>;
+
+/** A victim as the detail and the history show it. */
+export type VictimRow = VictimFields & { id: string };
+
+/** One `report_edit` row to insert. */
+export interface NewReportEdit {
+  field: string;
+  oldValue: unknown;
+  newValue: unknown;
+}
+
 @Injectable()
 export class TriageRepository {
   constructor(@Inject(DB) private readonly db: Database) {}
@@ -76,16 +135,22 @@ export class TriageRepository {
       with: {
         ...reportRelations,
         resident: { columns: { id: true, name: true, contactNumber: true } },
-        // Ordered by ID so the list doesn't reshuffle between loads.
+        // Ordered by ID so the list doesn't reshuffle between loads; removed victims stay hidden.
         victims: {
+          columns: victimColumns,
+          where: (v) => isNull(v.removedAt),
+          orderBy: (v, { asc }) => asc(v.id),
+        },
+        edits: {
           columns: {
             id: true,
-            sex: true,
-            ageMin: true,
-            ageMax: true,
-            medicalCondition: true,
+            field: true,
+            oldValue: true,
+            newValue: true,
+            editedAt: true,
           },
-          orderBy: (v, { asc }) => asc(v.id),
+          with: { responder: { columns: { id: true, name: true } } },
+          orderBy: (e, { desc }) => desc(e.editedAt),
         },
         // senderId tells a responder's reply from the bot's; attachments flag location shares.
         messages: {
@@ -110,7 +175,182 @@ export class TriageRepository {
         ...m,
         attachments: checkAttachments(m.attachments),
       })),
+      edits: await this.withNames(row.edits),
+      intakeOpen: await this.isIntakeOpen(id),
     };
+  }
+
+  /** Stored edits keep IDs; the history shows incident type and barangay names instead. */
+  private async withNames(
+    edits: (Omit<ReportEdit, 'oldValue' | 'newValue'> & {
+      oldValue: unknown;
+      newValue: unknown;
+    })[],
+  ): Promise<ReportEdit[]> {
+    const idsOf = (field: string) =>
+      edits
+        .filter((e) => e.field === field)
+        .flatMap((e) => [e.oldValue, e.newValue])
+        .filter((v): v is string => typeof v === 'string');
+    const typeIds = idsOf('incidentTypeId');
+    const barangayIds = idsOf('barangayId');
+    const [types, barangays] = await Promise.all([
+      typeIds.length
+        ? this.db
+            .select({ id: incidentType.id, name: incidentType.name })
+            .from(incidentType)
+            .where(inArray(incidentType.id, typeIds))
+        : [],
+      barangayIds.length
+        ? this.db
+            .select({ id: barangay.id, name: barangay.name })
+            .from(barangay)
+            .where(inArray(barangay.id, barangayIds))
+        : [],
+    ]);
+    const names: Record<string, Map<string, string>> = {
+      incidentTypeId: new Map(types.map((t) => [t.id, t.name])),
+      barangayId: new Map(barangays.map((b) => [b.id, b.name])),
+    };
+    // jsonb is unchecked, so a value that isn't JSON-shaped becomes null.
+    const display = (field: string, value: unknown) =>
+      typeof value === 'string'
+        ? (names[field]?.get(value) ?? value)
+        : ((value ?? null) as ReportEdit['oldValue']);
+    return edits.map((e) => ({
+      ...e,
+      oldValue: display(e.field, e.oldValue),
+      newValue: display(e.field, e.newValue),
+    }));
+  }
+
+  /**
+   * Whether intake is still filling the report in: it's pending and the
+   * resident messaged about it within the open window, as intake decides.
+   */
+  async isIntakeOpen(id: string, tx: Executor = this.db): Promise<boolean> {
+    const [row] = await tx
+      .select({ id: message.id })
+      .from(message)
+      .innerJoin(report, eq(report.id, message.reportId))
+      .where(
+        and(
+          eq(message.reportId, id),
+          eq(message.direction, 'inbound'),
+          eq(report.status, 'pending'),
+          gt(
+            message.createdAt,
+            sql`now() - make_interval(mins => ${OPEN_REPORT_MINUTES})`,
+          ),
+        ),
+      )
+      .limit(1);
+    return Boolean(row);
+  }
+
+  transaction<T>(fn: (tx: Executor) => Promise<T>): Promise<T> {
+    return this.db.transaction(fn);
+  }
+
+  /**
+   * The report's editable fields, with its row locked (`FOR UPDATE`) until
+   * `tx` ends, so a second edit waits and then reads this one's result.
+   */
+  async lockForEdit(id: string, tx: Executor): Promise<EditableReport | null> {
+    const [row] = await tx
+      .select({
+        status: report.status,
+        updatedAt: report.updatedAt,
+        isProxy: report.isProxy,
+        incidentTypeId: report.incidentTypeId,
+        severity: report.severity,
+        barangayId: report.barangayId,
+        locationText: report.locationText,
+        location: report.location,
+        incidentAt: report.incidentAt,
+        anyoneHurt: report.anyoneHurt,
+      })
+      .from(report)
+      .where(eq(report.id, id))
+      .for('update');
+    return row ?? null;
+  }
+
+  /** Whether an incident type exists and isn't retired. */
+  async isActiveIncidentType(id: string, tx: Executor): Promise<boolean> {
+    const [row] = await tx
+      .select({ id: incidentType.id })
+      .from(incidentType)
+      .where(and(eq(incidentType.id, id), eq(incidentType.isActive, true)));
+    return Boolean(row);
+  }
+
+  async barangayExists(id: string, tx: Executor): Promise<boolean> {
+    const [row] = await tx
+      .select({ id: barangay.id })
+      .from(barangay)
+      .where(eq(barangay.id, id));
+    return Boolean(row);
+  }
+
+  /** Sets report fields; `updated_at` moves even when only victims changed. */
+  async updateReport(
+    id: string,
+    fields: Partial<typeof report.$inferInsert>,
+    tx: Executor,
+  ) {
+    await tx
+      .update(report)
+      .set({ ...fields, updatedAt: new Date() })
+      .where(eq(report.id, id));
+  }
+
+  /** The report's victims that aren't removed. */
+  findActiveVictims(reportId: string, tx: Executor): Promise<VictimRow[]> {
+    return tx
+      .select({
+        id: victim.id,
+        sex: victim.sex,
+        ageMin: victim.ageMin,
+        ageMax: victim.ageMax,
+        medicalCondition: victim.medicalCondition,
+      })
+      .from(victim)
+      .where(and(eq(victim.reportId, reportId), isNull(victim.removedAt)));
+  }
+
+  /** Adds a victim; resolves to its ID. */
+  async insertVictim(reportId: string, fields: VictimFields, tx: Executor) {
+    const [row] = await tx
+      .insert(victim)
+      .values({ ...fields, reportId })
+      .returning({ id: victim.id });
+    return row!.id;
+  }
+
+  async updateVictim(id: string, fields: VictimFields, tx: Executor) {
+    await tx.update(victim).set(fields).where(eq(victim.id, id));
+  }
+
+  /** Retires a victim; records are never deleted. */
+  async removeVictim(id: string, tx: Executor) {
+    await tx
+      .update(victim)
+      .set({ removedAt: new Date() })
+      .where(eq(victim.id, id));
+  }
+
+  /** Records corrections and status changes in the audit trail. */
+  async insertEdits(
+    reportId: string,
+    responderId: string,
+    edits: NewReportEdit[],
+    tx: Executor,
+  ) {
+    if (!edits.length) return;
+    await tx
+      .insert(reportEdit)
+      .values(edits.map((e) => ({ ...e, reportId, responderId })));
   }
 
   /** Report counts per status and severity, for reports in the given statuses. */
@@ -214,7 +454,7 @@ export class TriageRepository {
       with: {
         ...reportRelations,
         resident: { columns: { id: true, name: true } },
-        victims: { columns: { id: true } },
+        victims: { columns: { id: true }, where: (v) => isNull(v.removedAt) },
         // The card shows the message the report came from.
         messages: {
           columns: { body: true },

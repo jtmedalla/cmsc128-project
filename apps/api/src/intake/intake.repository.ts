@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  OPEN_REPORT_MINUTES,
   type ReportInput,
   reportInputSchema,
   type SourceChannel,
   type VictimInput,
 } from '@repo/shared';
-import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
 import {
@@ -16,12 +17,6 @@ import {
   victim,
 } from '../database/schema/index.js';
 import { advisoryLock, type Executor } from '../database/transaction.js';
-
-/**
- * How long a resident's report stays open after their last message.
- * Messages within it fill in the same report; later ones start a new one.
- */
-export const OPEN_REPORT_MINUTES = 30;
 
 export interface CreatedReport {
   id: string;
@@ -192,7 +187,11 @@ export class IntakeRepository {
       },
       with: {
         resident: { columns: { contactNumber: true } },
-        victims: { columns: { id: true }, limit: 1 },
+        victims: {
+          columns: { id: true },
+          where: (v) => isNull(v.removedAt),
+          limit: 1,
+        },
       },
     });
     if (!row) throw new Error(`Report ${id} not found`);

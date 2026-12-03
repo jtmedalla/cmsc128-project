@@ -119,6 +119,8 @@ export const victim = pgTable(
     /** Null for an open range like 60+. */
     ageMax: integer('age_max'),
     medicalCondition: text('medical_condition'),
+    /** Set when a responder removes the victim; removed victims stay for the record and are hidden everywhere else. */
+    removedAt: timestamp('removed_at'),
   },
   (table) => [
     check('victim_age_min_check', sql`${table.ageMin} >= 0`),
