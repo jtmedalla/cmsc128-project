@@ -26,6 +26,17 @@ export const broadcastQueries = {
           },
         ),
     }),
+
+  /** One sent advisory, or null when no advisory has that ID. */
+  detail: (id: string) =>
+    queryOptions({
+      queryKey: [...broadcastQueries.all(), 'detail', id],
+      queryFn: ({ signal }) =>
+        api.getOrNull(`/broadcasts/${id}`, broadcastSummarySchema, {
+          signal,
+          missing: [400, 404],
+        }),
+    }),
 };
 
 /** Sends an advisory and adds its persisted result to the recent list. */

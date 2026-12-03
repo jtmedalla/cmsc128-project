@@ -1,5 +1,16 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
-import { advisoryCreateSchema, broadcastSummarySchema } from '@repo/shared';
+import {
+  Body,
+  Controller,
+  Get,
+  NotFoundException,
+  Param,
+  Post,
+} from '@nestjs/common';
+import {
+  advisoryCreateSchema,
+  broadcastIdParamsSchema,
+  broadcastSummarySchema,
+} from '@repo/shared';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { createZodDto, ZodResponse } from 'nestjs-zod';
 import { Roles } from '../auth/roles.decorator.js';
@@ -9,6 +20,7 @@ class BroadcastSummaryDto extends createZodDto(broadcastSummarySchema, {
   codec: true,
 }) {}
 class AdvisoryCreateDto extends createZodDto(advisoryCreateSchema) {}
+class BroadcastIdParamsDto extends createZodDto(broadcastIdParamsSchema) {}
 
 @Roles(['responder', 'admin'])
 @Controller('broadcasts')
@@ -28,5 +40,13 @@ export class BroadcastsController {
   @ZodResponse({ type: [BroadcastSummaryDto] })
   findRecentAdvisories() {
     return this.broadcasts.findRecentAdvisories();
+  }
+
+  @Get(':id')
+  @ZodResponse({ type: BroadcastSummaryDto })
+  async findOne(@Param() { id }: BroadcastIdParamsDto) {
+    const summary = await this.broadcasts.findAdvisorySummary(id);
+    if (!summary) throw new NotFoundException('Broadcast not found');
+    return summary;
   }
 }

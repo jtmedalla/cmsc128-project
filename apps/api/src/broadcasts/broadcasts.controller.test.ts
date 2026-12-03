@@ -1,9 +1,9 @@
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
-import { APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import type { NextFunction, Request, Response } from 'express';
 import type { AdvisoryCreate, BroadcastSummary } from '@repo/shared';
-import { ZodSerializerInterceptor } from 'nestjs-zod';
+import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import request from 'supertest';
 import {
   afterAll,
@@ -36,6 +36,7 @@ describe('/broadcasts/advisories', () => {
   const broadcasts = {
     createAdvisory: vi.fn(),
     findRecentAdvisories: vi.fn(),
+    findAdvisorySummary: vi.fn(),
   };
 
   beforeAll(async () => {
@@ -44,6 +45,7 @@ describe('/broadcasts/advisories', () => {
       providers: [
         { provide: BroadcastsService, useValue: broadcasts },
         { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
+        { provide: APP_PIPE, useClass: ZodValidationPipe },
       ],
     }).compile();
     app = moduleRef.createNestApplication();
@@ -57,6 +59,7 @@ describe('/broadcasts/advisories', () => {
   beforeEach(() => {
     broadcasts.createAdvisory.mockReset();
     broadcasts.findRecentAdvisories.mockReset();
+    broadcasts.findAdvisorySummary.mockReset();
   });
 
   afterAll(async () => {
@@ -79,6 +82,31 @@ describe('/broadcasts/advisories', () => {
       ]);
     },
   );
+
+  it('returns a broadcast by ID', async () => {
+    broadcasts.findAdvisorySummary.mockResolvedValue(advisory);
+
+    const res = await request(app.getHttpServer()).get(`/broadcasts/${id}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ ...advisory, sentAt: at.toISOString() });
+    expect(broadcasts.findAdvisorySummary).toHaveBeenCalledWith(id);
+  });
+
+  it('returns 404 for an unknown broadcast', async () => {
+    broadcasts.findAdvisorySummary.mockResolvedValue(null);
+
+    const res = await request(app.getHttpServer()).get(`/broadcasts/${id}`);
+
+    expect(res.status).toBe(404);
+  });
+
+  it('returns 400 for a malformed broadcast ID', async () => {
+    const res = await request(app.getHttpServer()).get('/broadcasts/not-an-id');
+
+    expect(res.status).toBe(400);
+    expect(broadcasts.findAdvisorySummary).not.toHaveBeenCalled();
+  });
 
   it('creates an advisory and returns the persisted delivery counts', async () => {
     broadcasts.createAdvisory.mockResolvedValue(advisory);
