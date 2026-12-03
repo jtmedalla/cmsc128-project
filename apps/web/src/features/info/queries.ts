@@ -1,4 +1,4 @@
-import { hotlineSchema } from '@repo/shared';
+import { faqEntrySchema, hotlineSchema } from '@repo/shared';
 import { queryOptions } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
@@ -8,6 +8,14 @@ import { api } from '@/lib/api';
  */
 export const infoQueries = {
   all: () => ['info'] as const,
+
+  /** Active knowledge-base answers, by title. */
+  faq: () =>
+    queryOptions({
+      queryKey: [...infoQueries.all(), 'faq'],
+      queryFn: ({ signal }) =>
+        api.get('/info/faq', faqEntrySchema.array(), { signal }),
+    }),
 
   /** Public agencies' numbers, by name. */
   hotlines: () =>

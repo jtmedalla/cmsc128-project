@@ -1,8 +1,8 @@
 # Info
 
 Public office info, hotlines and the knowledge base (EP4). The office info
-page, hotlines and knowledge-base chat answers are built; the FAQ and the
-knowledge-base editor are not.
+page, hotlines, knowledge-base chat answers and FAQ are built; the
+knowledge-base editor is not.
 
 - API: `apps/api/src/info/`
 - Web: `apps/web/src/features/info/`
@@ -20,7 +20,9 @@ knowledge-base editor are not.
 - `/info/hotlines`: emergency numbers, each a tap-to-call link: 911, then the
   public agencies from `GET /info/hotlines`. 911 stays on the page even when
   the agency list fails to load.
-- `/faq`: stub; no plan yet. Chat links to it as a fallback.
+- `/faq`: knowledge-base answers grouped by language, in an accordion. Shows
+  the same active entries chat answers from; an empty base says no answers are
+  published yet.
 - `/privacy`, `/terms`: privacy policy (the FR41 notice) and terms of use,
   linked from the resident footer. Static text in `privacy-page.tsx` and
   `terms-page.tsx`; bump the "Last updated" date when it changes. Drafted by
@@ -45,6 +47,8 @@ knowledge:
   picked by the words the question and the entry share, weighting the title
   over the body. A title word the question itself uses is enough; otherwise
   the title and body together need two matches, so one loose word can't answer.
+  Question scaffolding ("where", "when", "open", ...) and the names every
+  entry shares (MIGO, MDRRMO, Miagao) don't count, so only topic words match.
   Synonyms are true equivalents only (English, Tagalog and Hiligaynon, so
   "oras" meets "hours" and "kawani" meets "staff"); the entry's `body` is the
   answer, unchanged. Entries come from the development seed until admins edit
@@ -58,9 +62,11 @@ knowledge:
 - anything else, or an unreadable knowledge base: 911 and a link to `/faq`,
   instead of guessing (FR17).
 
-Staff questions are answered from the seeded "Staff roles and contacts" entry.
-`/faq` is still a stub; #58 links the info pages from chat.
+Staff questions are answered from the seeded "Who are the staff at MDRRMO?" entry.
+`/faq` lists every active entry; #58 links the info pages from chat.
 
 ## API
+
+`GET /info/faq` (public, no session) lists every active knowledge-base entry as `{ id, title, body, language }`, by title, for `/faq`.
 
 `GET /info/hotlines` (public, no session) lists agencies that are public, active and have a contact number, by name, as `{ name, contactNumber }`. Admins manage them on `/dashboard/admin/agencies` (see [admin.md](admin.md)). The seeded numbers are placeholders until MDRRMO supplies the real ones.

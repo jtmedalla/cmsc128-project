@@ -1,15 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Hotline } from '@repo/shared';
+import type { FaqEntry, Hotline } from '@repo/shared';
 import { and, asc, eq, isNotNull } from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
 import { agency, knowledgeEntry } from '../database/schema/index.js';
-
-/** An active knowledge-base entry, as chat answers use it. */
-export interface KnowledgeAnswer {
-  title: string;
-  body: string;
-}
 
 @Injectable()
 export class InfoRepository {
@@ -31,10 +25,15 @@ export class InfoRepository {
     return rows.map((row) => ({ ...row, contactNumber: row.contactNumber! }));
   }
 
-  /** Active entries chat may answer from, by title so ties are stable. */
-  async findActiveKnowledgeEntries(): Promise<KnowledgeAnswer[]> {
+  /** Active entries `/faq` lists and chat answers from, by title for stable ties. */
+  async findActiveKnowledgeEntries(): Promise<FaqEntry[]> {
     return this.db
-      .select({ title: knowledgeEntry.title, body: knowledgeEntry.body })
+      .select({
+        id: knowledgeEntry.id,
+        title: knowledgeEntry.title,
+        body: knowledgeEntry.body,
+        language: knowledgeEntry.language,
+      })
       .from(knowledgeEntry)
       .where(eq(knowledgeEntry.isActive, true))
       .orderBy(asc(knowledgeEntry.title));

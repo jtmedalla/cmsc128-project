@@ -18,12 +18,12 @@ const hotlines: Record<string, { contactNumber: string; isPublic: boolean }> = {
 
 const entries = [
   {
-    title: 'Office hours and location',
+    title: 'Where is the office and when is it open?',
     body: `${officeInfo.name} is at ${officeInfo.address}. ${officeInfo.hours}`,
     language: 'eng' as const,
   },
   {
-    title: 'Staff roles and contacts',
+    title: 'Who are the staff at MDRRMO?',
     body: `${officeInfo.name}'s staff, by role — ${officeInfo.staff}. Office phone: ${officeInfo.phone}.`,
     language: 'eng' as const,
   },
