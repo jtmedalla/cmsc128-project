@@ -1,8 +1,8 @@
 # Info
 
 Public office info, hotlines and the knowledge base (EP4). The office info
-page, hotlines and chat answers are built; the FAQ and the knowledge base are
-not.
+page, hotlines and knowledge-base chat answers are built; the FAQ and the
+knowledge-base editor are not.
 
 - API: `apps/api/src/info/`
 - Web: `apps/web/src/features/info/`
@@ -20,8 +20,7 @@ not.
 - `/info/hotlines`: emergency numbers, each a tap-to-call link: 911, then the
   public agencies from `GET /info/hotlines`. 911 stays on the page even when
   the agency list fails to load.
-- `/faq`: stub until #57 fills it with knowledge-base entries; chat already
-  links to it as a fallback.
+- `/faq`: stub; no plan yet. Chat links to it as a fallback.
 - `/privacy`, `/terms`: privacy policy (the FR41 notice) and terms of use,
   linked from the resident footer. Static text in `privacy-page.tsx` and
   `terms-page.tsx`; bump the "Last updated" date when it changes. Drafted by
@@ -37,17 +36,24 @@ Info also owns the knowledge-base edit pages when they are built.
 instead of starting a report, with a "New report" quick reply in case the
 resident meant to report.
 
-`InfoService.answer` uses only what the info pages show:
+`InfoService.answer` answers from MDRRMO's content, never the model's own
+knowledge:
 
 - contact and hotline questions: 911 plus the public agencies from
   `GET /info/hotlines` (911 stays even when the query fails);
-- location and hours: `officeInfo` in `packages/shared/src/info/office.ts`, the
-  same text the knowledge-base seed uses;
-- anything else: 911 and a link to `/faq`, instead of guessing (FR16).
+- everything else: the best active entry from the knowledge base. The entry is
+  picked by the words the question and the entry share (weighting the title
+  over the body), with English, Tagalog and Hiligaynon synonyms so "oras" meets
+  "hours"; the entry's `body` is the answer, unchanged. Entries come from the
+  development seed until admins edit them (#70);
+- location and hours with no matching entry: `officeInfo` in
+  `packages/shared/src/info/office.ts`, the same text the seed uses, so a
+  database with no entries still answers;
+- anything else, or an unreadable knowledge base: 911 and a link to `/faq`,
+  instead of guessing (FR17).
 
-Staff questions are not answered yet: there is no public directory, so they
-fall through to the fallback. #57 grounds these answers in knowledge-base
-entries and fills `/faq`; #58 links the info pages from chat.
+Staff questions are answered from the seeded "Staff roles and contacts" entry.
+`/faq` is still a stub; #58 links the info pages from chat.
 
 ## API
 

@@ -23,6 +23,11 @@ const entries = [
     language: 'eng' as const,
   },
   {
+    title: 'Staff roles and contacts',
+    body: `${officeInfo.name}'s staff, by role — ${officeInfo.staff}. Office phone: ${officeInfo.phone}.`,
+    language: 'eng' as const,
+  },
+  {
     title: 'Ano ang dapat sulod sang go-bag?',
     body: 'Tubig para sa 3 ka adlaw, pagkaon nga indi madali madulot, flashlight, radyo, bulong, kopya sang ID kag mga dokumento, kag ekstra nga bayo.',
     language: 'hil' as const,
