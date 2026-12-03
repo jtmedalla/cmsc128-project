@@ -274,6 +274,23 @@ export class TriageRepository {
     return row ?? null;
   }
 
+  /** Whether an incident type exists and isn't retired. */
+  async isActiveIncidentType(id: string, tx: Executor): Promise<boolean> {
+    const [row] = await tx
+      .select({ id: incidentType.id })
+      .from(incidentType)
+      .where(and(eq(incidentType.id, id), eq(incidentType.isActive, true)));
+    return Boolean(row);
+  }
+
+  async barangayExists(id: string, tx: Executor): Promise<boolean> {
+    const [row] = await tx
+      .select({ id: barangay.id })
+      .from(barangay)
+      .where(eq(barangay.id, id));
+    return Boolean(row);
+  }
+
   /** Sets report fields; `updated_at` moves even when only victims changed. */
   async updateReport(
     id: string,

@@ -1,4 +1,8 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import type { ReportFeedItem } from '@repo/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RealtimeService } from '../realtime/realtime.service.js';
@@ -69,6 +73,8 @@ describe('ReportsService', () => {
     insertVictim: vi.fn(),
     updateVictim: vi.fn(),
     removeVictim: vi.fn(),
+    isActiveIncidentType: vi.fn(),
+    barangayExists: vi.fn(),
     findDetail: vi.fn(),
     findFeedItem: vi.fn(),
   };
@@ -82,6 +88,8 @@ describe('ReportsService', () => {
     vi.clearAllMocks();
     repository.lockForEdit.mockResolvedValue(current);
     repository.isIntakeOpen.mockResolvedValue(false);
+    repository.isActiveIncidentType.mockResolvedValue(true);
+    repository.barangayExists.mockResolvedValue(true);
     repository.findActiveVictims.mockResolvedValue([hurt]);
     repository.findDetail.mockResolvedValue({ id });
     repository.findFeedItem.mockResolvedValue(feedItem);
@@ -195,6 +203,22 @@ describe('ReportsService', () => {
         },
         { field: 'victim', oldValue: hurt, newValue: null },
       ]);
+    });
+
+    it('rejects a missing or retired incident type with a 400', async () => {
+      repository.isActiveIncidentType.mockResolvedValue(false);
+      await expect(
+        service.correct(id, { incidentTypeId: typeId }, responder),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.updateReport).not.toHaveBeenCalled();
+    });
+
+    it('rejects a missing barangay with a 400', async () => {
+      repository.barangayExists.mockResolvedValue(false);
+      await expect(
+        service.correct(id, { barangayId: typeId }, responder),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.updateReport).not.toHaveBeenCalled();
     });
 
     it('rejects a victim from another report', async () => {

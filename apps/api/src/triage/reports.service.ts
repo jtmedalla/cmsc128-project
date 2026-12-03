@@ -100,6 +100,7 @@ export class ReportsService {
           'The resident is still answering; edit the report once they finish',
         );
       }
+      await this.checkReferences(changes, current, tx);
 
       // Compare each sent field with the locked row; unchanged ones are skipped.
       const fields: Record<string, unknown> = {};
@@ -159,6 +160,32 @@ export class ReportsService {
     });
     await this.publishUpdate(id);
     return (await this.repository.findDetail(id))!;
+  }
+
+  /**
+   * A new incident type must exist and be active, and a new barangay must
+   * exist, so a bad ID is a 400 instead of a foreign key error.
+   */
+  private async checkReferences(
+    changes: ReportCorrection,
+    current: EditableReport,
+    tx: Executor,
+  ) {
+    const { incidentTypeId, barangayId } = changes;
+    if (
+      incidentTypeId &&
+      incidentTypeId !== current.incidentTypeId &&
+      !(await this.repository.isActiveIncidentType(incidentTypeId, tx))
+    ) {
+      throw new BadRequestException('Unknown or retired incident type');
+    }
+    if (
+      barangayId &&
+      barangayId !== current.barangayId &&
+      !(await this.repository.barangayExists(barangayId, tx))
+    ) {
+      throw new BadRequestException('Unknown barangay');
+    }
   }
 
   private async lockOrThrow(id: string, tx: Executor) {
