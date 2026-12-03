@@ -89,7 +89,7 @@ const reports: ReportSeed[] = [
     at: { minutes: 3 },
     isProxy: true,
     anyoneHurt: 'unknown',
-    confidence: { incidentType: 0.97, severity: 0.88, barangay: 0.95 },
+    confidence: { incidentType: 0.97, severity: 0.88, locationText: 0.95 },
     sharesLocation: true,
   },
   {
@@ -112,7 +112,7 @@ const reports: ReportSeed[] = [
     status: 'pending',
     at: { minutes: 12 },
     anyoneHurt: 'no',
-    confidence: { incidentType: 0.93, severity: 0.61, barangay: 0.9 },
+    confidence: { incidentType: 0.93, severity: 0.61, locationText: 0.9 },
   },
   {
     key: 'floodBaybayAgain',
@@ -124,7 +124,7 @@ const reports: ReportSeed[] = [
     status: 'invalid',
     at: { minutes: 9 },
     anyoneHurt: 'no',
-    confidence: { incidentType: 0.91, severity: 0.7, barangay: 0.93 },
+    confidence: { incidentType: 0.91, severity: 0.7, locationText: 0.93 },
     duplicateOf: 'floodBaybay',
   },
   {
@@ -137,7 +137,7 @@ const reports: ReportSeed[] = [
     status: 'pending',
     at: { hours: 2 },
     anyoneHurt: 'unknown',
-    confidence: { incidentType: 0.88, severity: 0.82, barangay: 0.9 },
+    confidence: { incidentType: 0.88, severity: 0.82, locationText: 0.9 },
     sharesLocation: true,
   },
   {
@@ -155,7 +155,7 @@ const reports: ReportSeed[] = [
       { sex: 'male', ageMin: 24, ageMax: 24, medicalCondition: 'Head injury' },
       { sex: 'male', ageMin: 18, ageMax: 59, medicalCondition: 'Bruises' },
     ],
-    confidence: { incidentType: 0.95, severity: 0.66, barangay: 0.86 },
+    confidence: { incidentType: 0.95, severity: 0.66, locationText: 0.86 },
     locationText: 'National highway, near the waiting shed',
     followUps: ['Ara pa sila sa dalan, wala pa ambulansya'],
     reply:
@@ -176,7 +176,7 @@ const reports: ReportSeed[] = [
     victims: [
       { sex: 'female', ageMin: 60, ageMax: null, medicalCondition: 'Asthma' },
     ],
-    confidence: { incidentType: 0.9, severity: 0.55, barangay: 0.4 },
+    confidence: { incidentType: 0.9, severity: 0.55, locationText: 0.4 },
     reply: 'Ari na ang rescue team. Ihanda ang iya bulong kag ID.',
   },
   {
@@ -201,7 +201,7 @@ const reports: ReportSeed[] = [
     status: 'dispatched',
     at: { days: 2 },
     anyoneHurt: 'no',
-    confidence: { incidentType: 0.86, severity: 0.79, barangay: 0.97 },
+    confidence: { incidentType: 0.86, severity: 0.79, locationText: 0.97 },
     locationText: 'Barangay hall',
     followUps: ['Kinahanglan namon tubig kag pagkaon para sa mga bata'],
     reply:
@@ -221,7 +221,7 @@ const reports: ReportSeed[] = [
     victims: [
       { sex: 'male', ageMin: 8, ageMax: 8, medicalCondition: 'Leg wound' },
     ],
-    confidence: { incidentType: 0.92, severity: 0.7, barangay: 0.95 },
+    confidence: { incidentType: 0.92, severity: 0.7, locationText: 0.95 },
     corrections: [{ field: 'barangayId', from: 'Dingle', to: 'Damilisan' }],
   },
   {
@@ -234,7 +234,7 @@ const reports: ReportSeed[] = [
     status: 'resolved',
     at: { days: 3 },
     anyoneHurt: 'no',
-    confidence: { incidentType: 0.84, severity: 0.5, barangay: 0.92 },
+    confidence: { incidentType: 0.84, severity: 0.5, locationText: 0.92 },
     sharesLocation: true,
   },
   {
@@ -247,7 +247,7 @@ const reports: ReportSeed[] = [
     status: 'closed',
     at: { days: 6 },
     anyoneHurt: 'no',
-    confidence: { incidentType: 0.89, severity: 0.7, barangay: 0.94 },
+    confidence: { incidentType: 0.89, severity: 0.7, locationText: 0.94 },
   },
   {
     key: 'medicalBolho',
@@ -273,7 +273,7 @@ const reports: ReportSeed[] = [
     status: 'resolved',
     at: { days: 9 },
     anyoneHurt: 'no',
-    confidence: { incidentType: 0.96, severity: 0.72, barangay: 0.81 },
+    confidence: { incidentType: 0.96, severity: 0.72, locationText: 0.81 },
   },
   {
     key: 'testMaty',
@@ -305,7 +305,7 @@ const reports: ReportSeed[] = [
         medicalCondition: 'Possible stroke',
       },
     ],
-    confidence: { incidentType: 0.87, severity: 0.9, barangay: 0.6 },
+    confidence: { incidentType: 0.87, severity: 0.9, locationText: 0.6 },
     reply: 'Ginpadala na ang ambulansya. Ipahigda siya kag indi pagpainuma.',
   },
   {
@@ -318,7 +318,7 @@ const reports: ReportSeed[] = [
     status: 'resolved',
     at: { days: 15 },
     anyoneHurt: 'no',
-    confidence: { incidentType: 0.94, severity: 0.68, barangay: 0.88 },
+    confidence: { incidentType: 0.94, severity: 0.68, locationText: 0.88 },
   },
   {
     key: 'fireIgbita',
@@ -338,7 +338,7 @@ const reports: ReportSeed[] = [
         medicalCondition: 'Burns on the arm',
       },
     ],
-    confidence: { incidentType: 0.98, severity: 0.84, barangay: 0.91 },
+    confidence: { incidentType: 0.98, severity: 0.84, locationText: 0.91 },
     corrections: [{ field: 'severity', from: 'critical', to: 'high' }],
   },
   {
@@ -351,7 +351,7 @@ const reports: ReportSeed[] = [
     status: 'closed',
     at: { days: 27 },
     anyoneHurt: 'no',
-    confidence: { incidentType: 0.62, severity: 0.66, barangay: 0.95 },
+    confidence: { incidentType: 0.62, severity: 0.66, locationText: 0.95 },
   },
 ];
 
@@ -409,7 +409,8 @@ function conversation(
       BOT.incidentType,
       r.type ? ctx.incidentTypes.get(r.type)!.name : null,
     ],
-    [sure('barangay'), BOT.barangay, r.barangay],
+    // Intake finds the barangay in the parsed place.
+    [sure('locationText'), BOT.barangay, r.barangay],
     [
       sure('severity'),
       BOT.severity,

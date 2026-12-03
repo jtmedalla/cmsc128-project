@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ExtractionSpecService, toClassified } from './extraction.js';
-import type { BarangayService } from '../geo/barangay.service.js';
 import type { IntakeService } from './intake.service.js';
 
 // IntakeService, a dependency of the spec, reads env on import.
@@ -24,12 +23,12 @@ describe('toClassified', () => {
   it("gives a missing value the model's confidence that the message doesn't say", () => {
     const { fields } = toClassified({
       // Clairic: a separate probability of absence.
-      barangay: { value: null, confidence: null, p_null: 0.95 },
+      locationText: { value: null, confidence: null, p_null: 0.95 },
       // An LLM: its confidence in the null.
       severity: { value: null, confidence: 0.8 },
     });
 
-    expect(fields.barangay).toEqual({ value: null, confidence: 0.95 });
+    expect(fields.locationText).toEqual({ value: null, confidence: 0.95 });
     expect(fields.severity).toEqual({ value: null, confidence: 0.8 });
   });
 
@@ -58,10 +57,9 @@ describe('toClassified', () => {
 
 describe('ExtractionSpecService', () => {
   it('gives incidentAt the Manila time to count back from, in its own instructions', async () => {
-    const service = new ExtractionSpecService(
-      { incidentTypes: () => Promise.resolve([]) } as unknown as IntakeService,
-      { list: () => Promise.resolve([]) } as unknown as BarangayService,
-    );
+    const service = new ExtractionSpecService({
+      incidentTypes: () => Promise.resolve([]),
+    } as unknown as IntakeService);
 
     const spec = await service.spec(new Date('2026-12-03T07:00:00Z'));
 
