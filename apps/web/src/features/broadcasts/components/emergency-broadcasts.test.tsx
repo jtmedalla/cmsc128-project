@@ -3,6 +3,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/testing/render';
 import { geoQueries } from '@/features/geo';
+import { intakeQueries } from '@/features/intake';
 import { broadcastQueries } from '../queries';
 import { EmergencyBroadcasts } from './emergency-broadcasts';
 
@@ -56,6 +57,18 @@ const barangays: Barangay[] = [
     hazards: [],
   },
 ];
+const incidentTypes = [
+  {
+    id: '00000000-0000-4000-8000-000000000003',
+    code: 'fire',
+    name: 'Fire',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000004',
+    code: 'flood',
+    name: 'Flood',
+  },
+];
 
 function renderWorkspace() {
   const queryClient = new QueryClient({
@@ -82,6 +95,10 @@ function renderWorkspace() {
     },
   ]);
   queryClient.setQueryData(geoQueries.barangays().queryKey, barangays);
+  queryClient.setQueryData(
+    intakeQueries.incidentTypes().queryKey,
+    incidentTypes,
+  );
 
   return renderWithProviders(<EmergencyBroadcasts />, { queryClient });
 }
@@ -144,5 +161,88 @@ describe('EmergencyBroadcasts', () => {
       screen.getByRole('checkbox', { name: 'Whole municipality' }),
     );
     expect(screen.getByText('No barangays selected')).toBeDefined();
+  });
+
+  it('sends the selected barangays and incident type and shows actual delivery results', async () => {
+    const sentAt = '2026-10-29T08:30:00.000Z';
+    const sentBroadcast = {
+      id: '2b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b',
+      kind: 'advisory',
+      messageBody: 'Gale warning\n\nStay clear of the shore.',
+      sentAt,
+      createdBy: { id: 'responder-1', name: 'Maria Santos' },
+      deliveries: { queued: 0, sent: 1, failed: 1, outside_window: 2 },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, request?: RequestInit) => {
+        const path = String(input);
+        const body =
+          request?.method === 'POST'
+            ? sentBroadcast
+            : path.includes('/geo/barangays')
+              ? barangays
+              : path.includes('/intake/incident-types')
+                ? incidentTypes
+                : [
+                    {
+                      id: '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b',
+                      kind: 'advisory',
+                      messageBody:
+                        'Residents in high-risk zones are advised to prepare for possible evacuation.',
+                      sentAt,
+                      createdBy: {
+                        id: 'responder-1',
+                        name: 'Maria Santos',
+                      },
+                      deliveries: {
+                        queued: 0,
+                        sent: 12,
+                        failed: 2,
+                        outside_window: 3,
+                      },
+                    },
+                  ];
+        return Promise.resolve(
+          new Response(JSON.stringify(body), {
+            status: request?.method === 'POST' ? 201 : 200,
+          }),
+        );
+      }),
+    );
+    renderWorkspace();
+
+    await screen.findByText(/Residents in high-risk zones/);
+    fireEvent.change(screen.getByLabelText('Title'), {
+      target: { value: 'Gale warning' },
+    });
+    fireEvent.change(screen.getByLabelText('Message'), {
+      target: { value: 'Stay clear of the shore.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Select Tacas' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Incident type' }));
+    const fire = await screen.findByRole('option', { name: 'Fire' });
+    fireEvent.pointerDown(fire);
+    fireEvent.click(fire);
+    expect(
+      screen.getByRole('combobox', { name: 'Incident type' }).textContent,
+    ).toContain('Fire');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(
+      await screen.findByText(
+        'Advisory saved. 1 sent · 1 failed · 2 outside window.',
+      ),
+    ).toBeDefined();
+    const [url, request] = vi
+      .mocked(fetch)
+      .mock.calls.find(([, options]) => options?.method === 'POST')!;
+    expect(url).toContain('/broadcasts/advisories');
+    expect(JSON.parse(String(request?.body))).toEqual({
+      title: 'Gale warning',
+      message: 'Stay clear of the shore.',
+      targetBarangayIds: [barangays[0]!.id],
+      targetIncidentTypeId: incidentTypes[0]!.id,
+    });
   });
 });

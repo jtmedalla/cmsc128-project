@@ -1,5 +1,13 @@
-import { broadcastSummarySchema } from '@repo/shared';
-import { queryOptions } from '@tanstack/react-query';
+import {
+  broadcastSummarySchema,
+  type AdvisoryCreate,
+  type BroadcastSummary,
+} from '@repo/shared';
+import {
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
 export const broadcastQueries = {
@@ -19,3 +27,22 @@ export const broadcastQueries = {
         ),
     }),
 };
+
+/** Sends an advisory and adds its persisted result to the recent list. */
+export function useCreateAdvisoryMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: AdvisoryCreate) =>
+      api.post('/broadcasts/advisories', input, broadcastSummarySchema),
+    onSuccess: (created) => {
+      queryClient.setQueryData<BroadcastSummary[]>(
+        broadcastQueries.recentAdvisories().queryKey,
+        (current = []) =>
+          [created, ...current.filter((item) => item.id !== created.id)].slice(
+            0,
+            5,
+          ),
+      );
+    },
+  });
+}

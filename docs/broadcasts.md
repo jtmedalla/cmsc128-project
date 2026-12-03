@@ -8,6 +8,7 @@ Lets responders send advisories to residents and track delivery (EP5).
 
 ## Endpoints
 
+- `POST /broadcasts/advisories` (responders and admins): creates and sends an advisory. Empty `targetBarangayIds` means the whole municipality; an optional `targetIncidentTypeId` includes residents with any non-invalid report of that type. Only opted-in Messenger residents with a recorded inbound message are eligible.
 - `GET /broadcasts/advisories` (alias `/broadcasts/advisories/recent`): the five most recently sent advisories, newest first, as `broadcastSummarySchema`. Each carries `deliveries`, its `BroadcastDelivery` count per status. Needs a responder or admin.
 
 ## Dashboard
