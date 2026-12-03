@@ -22,6 +22,10 @@ export class BroadcastsService {
     return this.repository.findRecentAdvisories();
   }
 
+  findAdvisorySummary(id: string): Promise<BroadcastSummary | null> {
+    return this.repository.findAdvisorySummary(id);
+  }
+
   async createAdvisory(
     input: AdvisoryCreate,
     responderId: string,

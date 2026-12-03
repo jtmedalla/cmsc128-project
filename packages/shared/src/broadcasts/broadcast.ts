@@ -22,6 +22,8 @@ export const advisoryCreateSchema = z
   });
 export type AdvisoryCreate = z.infer<typeof advisoryCreateSchema>;
 
+export const broadcastIdParamsSchema = z.object({ id: z.uuid() });
+
 /** A sent broadcast of any kind, as responder lists show it. */
 export const broadcastSummarySchema = z.object({
   id: z.uuid(),
