@@ -75,10 +75,11 @@ const victimColumns = {
   medicalCondition: true,
 } as const;
 
-/** The report fields a correction may change, plus the status. */
+/** The report fields a correction may change, plus the status and when it last changed. */
 export type EditableReport = Pick<
   typeof report.$inferSelect,
   | 'status'
+  | 'updatedAt'
   | 'isProxy'
   | 'incidentTypeId'
   | 'severity'
@@ -259,6 +260,7 @@ export class TriageRepository {
     const [row] = await tx
       .select({
         status: report.status,
+        updatedAt: report.updatedAt,
         isProxy: report.isProxy,
         incidentTypeId: report.incidentTypeId,
         severity: report.severity,

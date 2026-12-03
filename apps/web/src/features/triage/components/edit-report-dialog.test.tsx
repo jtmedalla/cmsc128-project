@@ -94,7 +94,10 @@ describe('EditReportDialog', () => {
     await waitFor(() => expect(patch()).toBeDefined());
     const [url, init] = patch()!;
     expect(String(url)).toMatch(new RegExp(`/triage/reports/${id}$`));
-    expect(JSON.parse(init!.body as string)).toEqual({ isProxy: false });
+    expect(JSON.parse(init!.body as string)).toEqual({
+      isProxy: false,
+      updatedAt: at,
+    });
   });
 
   it('sends nothing when nothing changed', async () => {
@@ -123,6 +126,7 @@ describe('EditReportDialog', () => {
         },
         { sex: null, ageMin: null, ageMax: null, medicalCondition: null },
       ],
+      updatedAt: at,
     });
   });
 
@@ -169,6 +173,7 @@ describe('EditReportDialog', () => {
     expect(JSON.parse(patch()![1]!.body as string)).toEqual({
       anyoneHurt: 'no',
       victims: [],
+      updatedAt: at,
     });
   });
 

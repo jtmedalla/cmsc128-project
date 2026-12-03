@@ -85,8 +85,9 @@ export class ReportsService {
   /**
    * Applies a responder's corrections (FR25). Only fields that really change
    * are saved, each with a `report_edit` row, in one transaction. Refused
-   * while the resident is still answering intake, so their next answer
-   * can't overwrite the correction.
+   * if the report changed since the form loaded it, so one responder can't
+   * undo another's edit, and while the resident is still answering intake,
+   * so their next answer can't overwrite the correction.
    */
   async correct(
     id: string,
@@ -95,6 +96,11 @@ export class ReportsService {
   ): Promise<ReportDetail> {
     const changed = await this.repository.transaction(async (tx) => {
       const current = await this.lockOrThrow(id, tx);
+      if (current.updatedAt.getTime() !== changes.updatedAt.getTime()) {
+        throw new ConflictException(
+          'The report changed since you opened it; reopen it to see the latest',
+        );
+      }
       if (await this.repository.isIntakeOpen(id, tx)) {
         throw new ConflictException(
           'The resident is still answering; edit the report once they finish',

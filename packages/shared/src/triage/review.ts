@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { stringToDate } from '../codecs.js';
 import { type ReportStatus, reportStatusSchema } from '../enums.js';
 import { dashboardReportInputSchema } from '../intake/report-input.js';
 import { victimInputSchema } from '../intake/victim.js';
@@ -33,12 +34,14 @@ export type VictimCorrection = z.input<typeof victimCorrectionSchema>;
 /**
  * `PATCH /triage/reports/:id`: only the fields sent change; null clears one.
  * `victims` is the whole list after the edit: a victim left out is removed.
+ * `updatedAt` is the report's as the form loaded it; a report changed since is a 409.
  */
 export const reportCorrectionSchema = dashboardReportInputSchema
   .omit({ victims: true })
   .extend({
     isProxy: z.boolean().optional(),
     victims: z.array(victimCorrectionSchema).optional(),
+    updatedAt: stringToDate,
   });
 export type ReportCorrectionInput = z.input<typeof reportCorrectionSchema>;
 export type ReportCorrection = z.output<typeof reportCorrectionSchema>;

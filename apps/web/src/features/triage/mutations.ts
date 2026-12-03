@@ -13,7 +13,7 @@ function useInvalidateReports() {
   return () => queryClient.invalidateQueries({ queryKey: reportQueries.all() });
 }
 
-/** Corrects a report's fields and victims; the API answers 409 while intake still has it. */
+/** Corrects a report's fields and victims; the API answers 409 if the report changed since it loaded, or while intake still has it. */
 export function useCorrectReportMutation(id: string) {
   const invalidate = useInvalidateReports();
   return useMutation({

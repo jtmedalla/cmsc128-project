@@ -20,8 +20,12 @@ const typeId = '1c2d3e4f-5a6b-4e2a-9f6b-0b9a3f4e8c1d';
 const responder = 'responder-1';
 const tx = {};
 
+/** When the report last changed, as the form loaded it. */
+const loadedAt = new Date('2026-12-01T08:10:00.000Z');
+
 const current: EditableReport = {
   status: 'pending',
+  updatedAt: loadedAt,
   isProxy: false,
   incidentTypeId: null,
   severity: 'moderate',
@@ -100,6 +104,7 @@ describe('ReportsService', () => {
       await service.correct(
         id,
         {
+          updatedAt: loadedAt,
           severity: 'high',
           locationText: 'Coastal road',
           incidentTypeId: typeId,
@@ -129,14 +134,22 @@ describe('ReportsService', () => {
     });
 
     it('records nothing and tells no one when nothing changed', async () => {
-      await service.correct(id, { severity: 'moderate' }, responder);
+      await service.correct(
+        id,
+        { updatedAt: loadedAt, severity: 'moderate' },
+        responder,
+      );
       expect(repository.updateReport).not.toHaveBeenCalled();
       expect(repository.insertEdits).not.toHaveBeenCalled();
       expect(realtime.toDashboard).not.toHaveBeenCalled();
     });
 
     it('records clearing a field as a change to null', async () => {
-      await service.correct(id, { locationText: null }, responder);
+      await service.correct(
+        id,
+        { updatedAt: loadedAt, locationText: null },
+        responder,
+      );
       expect(repository.insertEdits).toHaveBeenCalledWith(
         id,
         responder,
@@ -145,10 +158,29 @@ describe('ReportsService', () => {
       );
     });
 
+    it('refuses if the report changed since the form loaded it', async () => {
+      repository.lockForEdit.mockResolvedValue({
+        ...current,
+        updatedAt: new Date('2026-12-01T08:20:00.000Z'),
+      });
+      await expect(
+        service.correct(
+          id,
+          { updatedAt: loadedAt, severity: 'high' },
+          responder,
+        ),
+      ).rejects.toThrow('changed since you opened it');
+      expect(repository.updateReport).not.toHaveBeenCalled();
+    });
+
     it('refuses while the resident is still answering intake', async () => {
       repository.isIntakeOpen.mockResolvedValue(true);
       await expect(
-        service.correct(id, { severity: 'high' }, responder),
+        service.correct(
+          id,
+          { updatedAt: loadedAt, severity: 'high' },
+          responder,
+        ),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(repository.updateReport).not.toHaveBeenCalled();
     });
@@ -156,7 +188,11 @@ describe('ReportsService', () => {
     it('returns 404 for an unknown report', async () => {
       repository.lockForEdit.mockResolvedValue(null);
       await expect(
-        service.correct(id, { severity: 'high' }, responder),
+        service.correct(
+          id,
+          { updatedAt: loadedAt, severity: 'high' },
+          responder,
+        ),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
 
@@ -168,6 +204,7 @@ describe('ReportsService', () => {
       await service.correct(
         id,
         {
+          updatedAt: loadedAt,
           victims: [
             // `kept` changes its condition; `hurt` is left out; one is new.
             { ...kept, medicalCondition: 'Broken arm' },
@@ -208,7 +245,11 @@ describe('ReportsService', () => {
     it('rejects a missing or retired incident type with a 400', async () => {
       repository.isActiveIncidentType.mockResolvedValue(false);
       await expect(
-        service.correct(id, { incidentTypeId: typeId }, responder),
+        service.correct(
+          id,
+          { updatedAt: loadedAt, incidentTypeId: typeId },
+          responder,
+        ),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(repository.updateReport).not.toHaveBeenCalled();
     });
@@ -216,7 +257,11 @@ describe('ReportsService', () => {
     it('rejects a missing barangay with a 400', async () => {
       repository.barangayExists.mockResolvedValue(false);
       await expect(
-        service.correct(id, { barangayId: typeId }, responder),
+        service.correct(
+          id,
+          { updatedAt: loadedAt, barangayId: typeId },
+          responder,
+        ),
       ).rejects.toBeInstanceOf(BadRequestException);
       expect(repository.updateReport).not.toHaveBeenCalled();
     });
@@ -225,7 +270,10 @@ describe('ReportsService', () => {
       await expect(
         service.correct(
           id,
-          { victims: [{ id: '4f5a6b0b-9a3f-4e8c-9d2e-3f4a5b6c7d8e' }] },
+          {
+            updatedAt: loadedAt,
+            victims: [{ id: '4f5a6b0b-9a3f-4e8c-9d2e-3f4a5b6c7d8e' }],
+          },
           responder,
         ),
       ).rejects.toThrow("isn't on this report");

@@ -90,9 +90,9 @@ const same = (a: unknown, b: unknown) =>
 function toChanges(
   opened: ReportDetail,
   values: Values,
-): ReportCorrectionInput {
+): Omit<ReportCorrectionInput, 'updatedAt'> {
   const initial = toValues(opened);
-  const changes: ReportCorrectionInput = {};
+  const changes: Omit<ReportCorrectionInput, 'updatedAt'> = {};
   if (values.incidentTypeId !== initial.incidentTypeId) {
     changes.incidentTypeId = values.incidentTypeId;
   }
@@ -146,6 +146,13 @@ function toChanges(
   return changes;
 }
 
+/** The server's reason for a 409: the report changed since it opened, or intake still has it. */
+function conflictMessage(error: Error) {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  const body = error.body as { message?: unknown } | undefined;
+  return typeof body?.message === 'string' ? `${body.message}.` : null;
+}
+
 /**
  * The Details card's pencil: corrects the parsed fields and victims (FR25).
  * Disabled while the resident is still answering, since intake could overwrite the edit.
@@ -172,18 +179,20 @@ export function EditReportDialog({ report }: { report: ReportDetail }) {
       setOpen(false);
       return;
     }
-    mutate(changes, {
-      onSuccess: () => {
-        setOpen(false);
-        toast.success('Report updated.');
+    // The report as the form loaded it, so the server refuses if someone changed it since.
+    mutate(
+      { ...changes, updatedAt: opened.updatedAt.toISOString() },
+      {
+        onSuccess: () => {
+          setOpen(false);
+          toast.success('Report updated.');
+        },
+        onError: (error) =>
+          toast.error(
+            conflictMessage(error) ?? "Couldn't save the changes. Try again.",
+          ),
       },
-      onError: (error) =>
-        toast.error(
-          error instanceof ApiError && error.status === 409
-            ? 'The resident is still answering. Edit the report once they finish.'
-            : "Couldn't save the changes. Try again.",
-        ),
-    });
+    );
   };
 
   const blocked = report.intakeOpen;

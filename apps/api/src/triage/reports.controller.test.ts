@@ -261,13 +261,17 @@ describe('/triage/reports writes', () => {
     const res = await request(app.getHttpServer())
       .patch(`/triage/reports/${id}`)
       .set('Cookie', cookie)
-      .send({ severity: 'critical', incidentAt: at.toISOString() });
+      .send({
+        severity: 'critical',
+        incidentAt: at.toISOString(),
+        updatedAt: at.toISOString(),
+      });
 
     expect(res.status).toBe(200);
     expect(res.body.severity).toBe('critical');
     expect(reports.correct).toHaveBeenCalledWith(
       id,
-      { severity: 'critical', incidentAt: at },
+      { severity: 'critical', incidentAt: at, updatedAt: at },
       userId,
     );
   });
