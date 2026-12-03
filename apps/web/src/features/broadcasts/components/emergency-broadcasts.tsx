@@ -1,8 +1,8 @@
+import type { Barangay } from '@repo/shared';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Radio, SearchIcon, Send } from 'lucide-react';
 import { LoadError } from '@/components/load-error';
-import { Map as AppMap } from '@/components/map';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -39,6 +39,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { BarangayMap, geoQueries } from '@/features/geo';
 import { BroadcastCard } from './broadcast-card';
 import { broadcastQueries } from '../queries';
 
@@ -96,9 +97,33 @@ export function EmergencyBroadcasts() {
 
 /** The new-advisory form: target area, title, message and templates. */
 function ComposeCard() {
-  const [allResidents, setAllResidents] = useState(true);
+  const [selectedIds, setSelectedIds] = useState<string[] | null>(null);
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
+  const {
+    data: barangays,
+    isPending: barangaysPending,
+    isError: barangaysError,
+    refetch: refetchBarangays,
+  } = useQuery(geoQueries.barangays());
+  const selected =
+    selectedIds === null
+      ? barangays
+      : barangays?.filter((barangay) => selectedIds.includes(barangay.id));
+  const allSelected =
+    selectedIds === null ||
+    (barangays !== undefined &&
+      barangays.length > 0 &&
+      selectedIds.length === barangays.length);
+
+  function toggleBarangay(barangay: Barangay) {
+    setSelectedIds((current) => {
+      const currentIds = current ?? barangays?.map((item) => item.id) ?? [];
+      return currentIds.includes(barangay.id)
+        ? currentIds.filter((id) => id !== barangay.id)
+        : [...currentIds, barangay.id];
+    });
+  }
 
   return (
     <Card className="md:h-full md:min-h-0">
@@ -109,20 +134,51 @@ function ComposeCard() {
         <FieldGroup className="gap-5">
           <Field>
             <FieldLabel>Target</FieldLabel>
-            {/* TODO(#66): pick the target barangays on this map. */}
-            <div className="h-48 overflow-hidden rounded-lg border">
-              <AppMap className="size-full" />
-            </div>
+            {barangaysPending ? (
+              <Skeleton className="h-48" />
+            ) : barangaysError ? (
+              <LoadError
+                what="barangays"
+                onRetry={() => void refetchBarangays()}
+              />
+            ) : (
+              <BarangayMap
+                className="h-48"
+                barangays={barangays}
+                color={(barangay) =>
+                  selected?.some((item) => item.id === barangay.id)
+                    ? '#f97316'
+                    : '#a3a3a3'
+                }
+                onBarangayClick={toggleBarangay}
+              />
+            )}
             <div className="flex items-center gap-2">
               <Checkbox
                 id="all-residents"
-                checked={allResidents}
-                onCheckedChange={(checked) => setAllResidents(checked)}
+                checked={allSelected}
+                disabled={barangaysPending || barangaysError}
+                onCheckedChange={(checked) =>
+                  setSelectedIds(checked === true ? null : [])
+                }
               />
               <Label htmlFor="all-residents" className="font-normal">
                 Whole municipality
               </Label>
             </div>
+            {!barangaysPending && !barangaysError && (
+              <p
+                aria-live="polite"
+                aria-atomic="true"
+                className="text-xs text-muted-foreground"
+              >
+                {selected?.length === barangays.length
+                  ? `All ${barangays.length} barangays selected`
+                  : selected?.length === 0
+                    ? 'No barangays selected'
+                    : `${selected?.length ?? 0} of ${barangays.length} barangays selected`}
+              </p>
+            )}
           </Field>
           <Field>
             <FieldLabel htmlFor="broadcast-title">Title</FieldLabel>
