@@ -71,7 +71,7 @@ function toInput(values: Values): DashboardReportInput {
 }
 
 /** A calendar date picker beside reui's time picker. */
-function DateTimeField({
+export function DateTimeField({
   date,
   time,
   onDateChange,
