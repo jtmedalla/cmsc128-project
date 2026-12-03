@@ -47,9 +47,47 @@ interface CreateAdvisoryData {
   sentAt: Date;
 }
 
+export interface AdvisoryResendData {
+  messageBody: string;
+  targetBarangayIds: string[];
+  targetHazards: HazardType[];
+  targetLandTypes: BarangayLandType[];
+  targetHazard: HazardType | null;
+  targetIncidentTypeId: string | null;
+}
+
 @Injectable()
 export class BroadcastsRepository {
   constructor(@Inject(DB) private readonly db: Database) {}
+
+  /** Loads the immutable content and target of a sent advisory. */
+  async findAdvisoryForResend(id: string): Promise<AdvisoryResendData | null> {
+    const row = await this.db.query.broadcast.findFirst({
+      where: and(
+        eq(broadcast.id, id),
+        eq(broadcast.kind, 'advisory'),
+        isNotNull(broadcast.sentAt),
+      ),
+      columns: {
+        messageBody: true,
+        targetBarangayIds: true,
+        targetHazards: true,
+        targetLandTypes: true,
+        targetHazard: true,
+        targetIncidentTypeId: true,
+        sentAt: true,
+      },
+    });
+    if (!row?.sentAt) return null;
+    return {
+      messageBody: row.messageBody,
+      targetBarangayIds: row.targetBarangayIds,
+      targetHazards: row.targetHazards,
+      targetLandTypes: row.targetLandTypes,
+      targetHazard: row.targetHazard,
+      targetIncidentTypeId: row.targetIncidentTypeId,
+    };
+  }
 
   /** Saves an advisory and one queued delivery per targeted resident/channel. */
   async createAdvisory(input: CreateAdvisoryData): Promise<{

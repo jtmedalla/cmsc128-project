@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -30,14 +31,51 @@ export class BroadcastsService {
     input: AdvisoryCreate,
     responderId: string,
   ): Promise<BroadcastSummary> {
-    const sentAt = new Date();
-    const messageBody = `${input.title}\n\n${input.message}`;
-    const { id, recipients } = await this.repository.createAdvisory({
+    return this.deliverAdvisory({
       createdBy: responderId,
-      messageBody,
+      messageBody: `${input.title}\n\n${input.message}`,
       targetBarangayIds: input.targetBarangayIds,
       targetHazards: input.targetHazards,
       targetLandTypes: input.targetLandTypes,
+    });
+  }
+
+  async resendAdvisory(
+    id: string,
+    responderId: string,
+  ): Promise<BroadcastSummary | null> {
+    const advisory = await this.repository.findAdvisoryForResend(id);
+    if (!advisory) return null;
+    if (advisory.targetIncidentTypeId) {
+      throw new BadRequestException(
+        'This advisory uses a historical target and cannot be resent',
+      );
+    }
+
+    return this.deliverAdvisory({
+      createdBy: responderId,
+      messageBody: advisory.messageBody,
+      targetBarangayIds: advisory.targetBarangayIds,
+      targetHazards:
+        advisory.targetHazards.length > 0
+          ? advisory.targetHazards
+          : advisory.targetHazard
+            ? [advisory.targetHazard]
+            : [],
+      targetLandTypes: advisory.targetLandTypes,
+    });
+  }
+
+  private async deliverAdvisory(input: {
+    createdBy: string;
+    messageBody: string;
+    targetBarangayIds: string[];
+    targetHazards: AdvisoryCreate['targetHazards'];
+    targetLandTypes: AdvisoryCreate['targetLandTypes'];
+  }): Promise<BroadcastSummary> {
+    const sentAt = new Date();
+    const { id, recipients } = await this.repository.createAdvisory({
+      ...input,
       sentAt,
     });
 
@@ -59,7 +97,7 @@ export class BroadcastsService {
           await this.channels.send(
             recipient.residentId,
             recipient.channel,
-            messageBody,
+            input.messageBody,
           );
         } catch (error) {
           this.logger.error(
