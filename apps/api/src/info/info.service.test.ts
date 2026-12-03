@@ -14,7 +14,7 @@ const officeEntry = {
 
 const staffEntry = {
   title: 'Staff roles and contacts',
-  body: 'Head: MDRRM Officer · Operations · Admin. Office phone: (033) 315-0000.',
+  body: `${officeInfo.name}'s staff, by role — ${officeInfo.staff}. Office phone: ${officeInfo.phone}.`,
 };
 
 const goBagEntry = {
@@ -23,6 +23,30 @@ const goBagEntry = {
 };
 
 const entries = [officeEntry, staffEntry, goBagEntry];
+
+/** Mirrors the seeded entries, so fallback tests cover the real titles. */
+const seededEntries = [
+  {
+    title: 'Office hours and location',
+    body: `${officeInfo.name} is at ${officeInfo.address}. ${officeInfo.hours}`,
+  },
+  {
+    title: 'Staff roles and contacts',
+    body: `${officeInfo.name}'s staff, by role — ${officeInfo.staff}. Office phone: ${officeInfo.phone}.`,
+  },
+  {
+    title: 'Ano ang dapat sulod sang go-bag?',
+    body: 'Tubig para sa 3 ka adlaw, pagkaon nga indi madali madulot, flashlight, radyo, bulong, kopya sang ID kag mga dokumento, kag ekstra nga bayo.',
+  },
+  {
+    title: 'Paano malalaman ang status ng report ko?',
+    body: 'Pagkatapos mag-report, makakatanggap ka ng link. Buksan ito para makita kung pending, validated, dispatched o resolved na ang report mo. Hindi kailangang mag-login.',
+  },
+  {
+    title: 'Ano ang i-report sa MIGO?',
+    body: 'Sunog, baha, aksidente, guho, linog, kag sin-o man nga nagakinahanglan medikal nga bulig. Kon delikado gid, tawagi man ang hotline.',
+  },
+];
 
 describe('InfoService.answer', () => {
   const repository = {
@@ -133,6 +157,30 @@ describe('InfoService.answer', () => {
     const answer = await info.answer('What goes in my go-bag?');
 
     expect(answer).toContain('Water');
+  });
+
+  it.each([
+    'Where is the nearest evacuation center?',
+    'Is the bridge in Tigbauan open?',
+    'How does MIGO work?',
+    'What should I do if I hit my head?',
+    'Paano mag-apply ng scholarship?',
+    'Ano ang gagawin kapag may bagyo?',
+  ])('falls back instead of guessing for "%s"', async (question) => {
+    repository.findActiveKnowledgeEntries.mockResolvedValue(seededEntries);
+
+    const answer = await info.answer(question);
+
+    expect(answer).toContain("I don't have an answer for that yet");
+    expect(answer).toContain('911');
+    expect(answer).toContain('http://localhost:5173/faq');
+  });
+
+  it('answers whether the office is open from second-person wording', async () => {
+    const answer = await info.answer('Are you open today?');
+
+    expect(answer).toContain(officeInfo.address);
+    expect(answer).toContain(officeInfo.hours);
   });
 
   it('falls back when the knowledge base fails', async () => {

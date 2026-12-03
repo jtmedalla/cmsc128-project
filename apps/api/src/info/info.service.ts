@@ -24,45 +24,43 @@ const CONTACT_WORDS = [
   'mobile',
 ];
 
-/** Words that ask where the office is or when it is open. */
+/**
+ * Words that name the office or its address and hours. Only these answer with
+ * `officeInfo` on their own: "where" and "open" also describe bridges, roads
+ * and evacuation centers, so they need office context to mean the office.
+ */
 const OFFICE_WORDS = [
   'office',
   'opisina',
   'address',
   'location',
   'located',
-  'where',
-  'saan',
-  'nasaan',
-  'diin',
-  'open',
   'hour',
   'oras',
-  'bukas',
-  'abli',
-  'close',
-  'closed',
 ];
 
-/** Words that ask who works at the office. */
-const STAFF_WORDS = [
-  'staff',
-  'kawani',
-  'tauhan',
-  'empleyado',
-  'employee',
-  'role',
-  'tungkulin',
-  'head',
-  'officer',
-  'work',
-];
+/** Words that can ask when the office is open, or whether a bridge is. */
+const OPENING_WORDS = ['open', 'bukas', 'abli', 'close', 'closed'];
+
+/** Words that show a question is addressed to the office rather than a place. */
+const SECOND_PERSON_WORDS = ['you', 'kayo', 'kamo'];
 
 /**
- * Words residents use for the same thing in English, Tagalog and Hiligaynon,
- * so a question meets a knowledge-base entry whichever language it uses.
+ * True equivalents in English, Tagalog and Hiligaynon, so a question meets a
+ * knowledge-base entry whichever language it uses. Intent keywords (where,
+ * open, work, head) stay out: expanding them into "office" or "staff" made
+ * unrelated questions look like office or staff questions.
  */
-const SYNONYM_GROUPS = [CONTACT_WORDS, OFFICE_WORDS, STAFF_WORDS];
+const SYNONYM_GROUPS = [
+  ['hotline', 'telepono', 'tawag', 'numero', 'kontak', 'cellphone', 'mobile'],
+  ['office', 'opisina'],
+  ['address', 'location', 'located'],
+  ['open', 'bukas', 'abli'],
+  ['close', 'closed'],
+  ['hour', 'oras'],
+  ['staff', 'kawani', 'tauhan', 'empleyado', 'employee'],
+  ['role', 'tungkulin'],
+];
 
 /** Words too common to say what a question is about. */
 const STOP_WORDS = new Set([
@@ -158,6 +156,30 @@ const STOP_WORDS = new Set([
   'po',
   'paki',
   'pakiusap',
+  // Tagalog and Hiligaynon question words, so a shared "ano" or "paano"
+  // doesn't look like a shared topic with an entry title.
+  'ano',
+  'paano',
+  'sino',
+  'sin',
+  'kailan',
+  'san',
+  'saan',
+  'nasaan',
+  'diin',
+  'ngaa',
+  'kamusta',
+  'kumusta',
+  'gagawin',
+  'gawin',
+  'dapat',
+  'kapag',
+  'mag',
+  'nga',
+  // Names every entry shares, so they say nothing about the topic.
+  'migo',
+  'mdrmmo',
+  'miagao',
   'ang',
   'ng',
   'mga',
@@ -240,17 +262,23 @@ function entryTerms(text: string) {
   return terms;
 }
 
-/** The question's words plus every form and synonym each may stand for. */
-function expand(words: string[]) {
-  const expanded = new Set<string>();
+/** The question's own words in every plural and singular form. */
+function directTerms(words: string[]) {
+  const terms = new Set<string>();
   for (const word of words) {
-    for (const form of variants(word)) {
-      expanded.add(form);
-      for (const group of SYNONYM_GROUPS) {
-        if (!group.includes(form)) continue;
-        for (const synonym of group) {
-          for (const variant of variants(synonym)) expanded.add(variant);
-        }
+    for (const form of variants(word)) terms.add(form);
+  }
+  return terms;
+}
+
+/** The question's own terms plus every synonym each may stand for. */
+function withSynonyms(terms: Set<string>) {
+  const expanded = new Set(terms);
+  for (const term of terms) {
+    for (const group of SYNONYM_GROUPS) {
+      if (!group.includes(term)) continue;
+      for (const synonym of group) {
+        for (const form of variants(synonym)) expanded.add(form);
       }
     }
   }
@@ -258,17 +286,26 @@ function expand(words: string[]) {
 }
 
 /** How well an entry answers a question: a title term weighs more than a body term. */
-function score(entry: KnowledgeAnswer, asked: Set<string>) {
+function score(
+  entry: KnowledgeAnswer,
+  direct: Set<string>,
+  asked: Set<string>,
+) {
   const title = entryTerms(entry.title);
   const body = entryTerms(entry.body);
   let titleHits = 0;
   let bodyHits = 0;
+  let directTitleHits = 0;
   for (const term of asked) {
-    if (title.has(term)) titleHits += 1;
-    else if (body.has(term)) bodyHits += 1;
+    if (title.has(term)) {
+      titleHits += 1;
+      if (direct.has(term)) directTitleHits += 1;
+    }
+    if (body.has(term)) bodyHits += 1;
   }
-  // One shared title term says what the entry is about; in the body it takes two.
-  if (!titleHits && bodyHits < 2) return 0;
+  // A title word the question itself uses names the topic. Otherwise the entry
+  // needs a second match, so one synonym or body word can't answer alone.
+  if (!directTitleHits && titleHits + bodyHits < 2) return 0;
   return titleHits * 3 + bodyHits;
 }
 
@@ -301,7 +338,10 @@ export class InfoService {
     }
     const grounded = await this.answerFromKnowledge(text);
     if (grounded) return grounded;
-    if (mentions(text, OFFICE_WORDS)) {
+    const asksAboutOffice =
+      mentions(text, OFFICE_WORDS) ||
+      (mentions(text, OPENING_WORDS) && mentions(text, SECOND_PERSON_WORDS));
+    if (asksAboutOffice) {
       return `${officeInfo.name} is at ${officeInfo.address}. ${officeInfo.hours} For emergencies, call ${emergency}.`;
     }
     return `I don't have an answer for that yet. For emergencies, call ${emergency}, or check ${new URL('/faq', env.WEB_URL).toString()}.`;
@@ -319,10 +359,11 @@ export class InfoService {
       this.logger.warn(`Reading the knowledge base failed: ${String(error)}`);
       return null;
     }
-    const asked = expand(contentWords(text));
+    const direct = directTerms(contentWords(text));
+    const asked = withSynonyms(direct);
     let best: { entry: KnowledgeAnswer; score: number } | null = null;
     for (const entry of entries) {
-      const entryScore = score(entry, asked);
+      const entryScore = score(entry, direct, asked);
       if (entryScore > (best?.score ?? 0)) best = { entry, score: entryScore };
     }
     return best?.entry.body ?? null;

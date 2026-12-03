@@ -42,13 +42,19 @@ knowledge:
 - contact and hotline questions: 911 plus the public agencies from
   `GET /info/hotlines` (911 stays even when the query fails);
 - everything else: the best active entry from the knowledge base. The entry is
-  picked by the words the question and the entry share (weighting the title
-  over the body), with English, Tagalog and Hiligaynon synonyms so "oras" meets
-  "hours"; the entry's `body` is the answer, unchanged. Entries come from the
-  development seed until admins edit them (#70);
+  picked by the words the question and the entry share, weighting the title
+  over the body. A title word the question itself uses is enough; otherwise
+  the title and body together need two matches, so one loose word can't answer.
+  Synonyms are true equivalents only (English, Tagalog and Hiligaynon, so
+  "oras" meets "hours" and "kawani" meets "staff"); the entry's `body` is the
+  answer, unchanged. Entries come from the development seed until admins edit
+  them (#70);
 - location and hours with no matching entry: `officeInfo` in
   `packages/shared/src/info/office.ts`, the same text the seed uses, so a
-  database with no entries still answers;
+  database with no entries still answers. A question reaches this fallback only
+  when it names the office, its address or hours, or asks "you" whether you are
+  open; "where" and "open" alone don't, because they also describe bridges and
+  evacuation centers;
 - anything else, or an unreadable knowledge base: 911 and a link to `/faq`,
   instead of guessing (FR17).
 
