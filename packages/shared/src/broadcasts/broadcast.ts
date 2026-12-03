@@ -2,6 +2,19 @@ import { z } from 'zod';
 import { broadcastKindSchema, deliveryStatusSchema } from '../enums.js';
 import { stringToDate } from '../codecs.js';
 
+export const advisoryCreateSchema = z
+  .object({
+    title: z.string().trim().min(1).max(100),
+    message: z.string().trim().min(1).max(2000),
+    targetBarangayIds: z.array(z.uuid()).max(119).default([]),
+    targetIncidentTypeId: z.uuid().nullable().default(null),
+  })
+  .refine(({ title, message }) => title.length + message.length + 2 <= 2000, {
+    path: ['message'],
+    message: 'Title and message must be 2000 characters or fewer',
+  });
+export type AdvisoryCreate = z.infer<typeof advisoryCreateSchema>;
+
 /** A sent broadcast of any kind, as responder lists show it. */
 export const broadcastSummarySchema = z.object({
   id: z.uuid(),

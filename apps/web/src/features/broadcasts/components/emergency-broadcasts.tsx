@@ -32,6 +32,14 @@ import {
 } from '@/components/ui/input-group';
 import { Label } from '@/components/ui/label';
 import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
@@ -40,8 +48,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { BarangayMap, geoQueries } from '@/features/geo';
+import { intakeQueries } from '@/features/intake';
 import { BroadcastCard } from './broadcast-card';
-import { broadcastQueries } from '../queries';
+import { formatDeliverySummary } from '../lib/delivery-summary';
+import { broadcastQueries, useCreateAdvisoryMutation } from '../queries';
 
 /** Starting points that fill both the title and the message. */
 const quickTemplates = [
@@ -100,12 +110,22 @@ function ComposeCard() {
   const [selectedIds, setSelectedIds] = useState<string[] | null>(null);
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
+  const [targetIncidentTypeId, setTargetIncidentTypeId] = useState<
+    string | null
+  >(null);
+  const createAdvisory = useCreateAdvisoryMutation();
   const {
     data: barangays,
     isPending: barangaysPending,
     isError: barangaysError,
     refetch: refetchBarangays,
   } = useQuery(geoQueries.barangays());
+  const {
+    data: incidentTypes,
+    isPending: incidentTypesPending,
+    isError: incidentTypesError,
+    refetch: refetchIncidentTypes,
+  } = useQuery(intakeQueries.incidentTypes());
   const selected =
     selectedIds === null
       ? barangays
@@ -117,6 +137,7 @@ function ComposeCard() {
       selectedIds.length === barangays.length);
 
   function toggleBarangay(barangay: Barangay) {
+    createAdvisory.reset();
     setSelectedIds((current) => {
       const currentIds = current ?? barangays?.map((item) => item.id) ?? [];
       return currentIds.includes(barangay.id)
@@ -158,9 +179,10 @@ function ComposeCard() {
                 id="all-residents"
                 checked={allSelected}
                 disabled={barangaysPending || barangaysError}
-                onCheckedChange={(checked) =>
-                  setSelectedIds(checked === true ? null : [])
-                }
+                onCheckedChange={(checked) => {
+                  createAdvisory.reset();
+                  setSelectedIds(checked === true ? null : []);
+                }}
               />
               <Label htmlFor="all-residents" className="font-normal">
                 Whole municipality
@@ -181,11 +203,63 @@ function ComposeCard() {
             )}
           </Field>
           <Field>
+            <FieldLabel htmlFor="target-incident-type">
+              Incident type
+            </FieldLabel>
+            {incidentTypesPending ? (
+              <Skeleton className="h-10" />
+            ) : incidentTypesError ? (
+              <LoadError
+                what="incident types"
+                onRetry={() => void refetchIncidentTypes()}
+              />
+            ) : (
+              <Select
+                items={[
+                  { label: 'Any incident type', value: 'all' },
+                  ...incidentTypes.map((type) => ({
+                    label: type.name,
+                    value: type.id,
+                  })),
+                ]}
+                value={targetIncidentTypeId ?? 'all'}
+                onValueChange={(value) => {
+                  createAdvisory.reset();
+                  setTargetIncidentTypeId(
+                    incidentTypes.find((type) => type.id === value)?.id ?? null,
+                  );
+                }}
+              >
+                <SelectTrigger id="target-incident-type" className="w-full">
+                  <SelectValue placeholder="Any incident type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="all">Any incident type</SelectItem>
+                    {incidentTypes.map((type) => (
+                      <SelectItem key={type.id} value={type.id}>
+                        {type.name}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            )}
+            <FieldDescription>
+              Only residents with a non-invalid report of this type will be
+              included.
+            </FieldDescription>
+          </Field>
+          <Field>
             <FieldLabel htmlFor="broadcast-title">Title</FieldLabel>
             <Input
               id="broadcast-title"
               value={title}
-              onChange={(event) => setTitle(event.target.value)}
+              maxLength={100}
+              onChange={(event) => {
+                createAdvisory.reset();
+                setTitle(event.target.value);
+              }}
               placeholder="e.g. Heavy rainfall warning"
             />
           </Field>
@@ -194,7 +268,11 @@ function ComposeCard() {
             <Textarea
               id="broadcast-message"
               value={message}
-              onChange={(event) => setMessage(event.target.value)}
+              maxLength={2000}
+              onChange={(event) => {
+                createAdvisory.reset();
+                setMessage(event.target.value);
+              }}
               placeholder="e.g. Residents in high-risk zones are advised..."
               className="min-h-28"
             />
@@ -212,6 +290,7 @@ function ComposeCard() {
                   variant="outline"
                   size="xs"
                   onClick={() => {
+                    createAdvisory.reset();
                     setTitle(template.title);
                     setMessage(template.message);
                   }}
@@ -223,13 +302,40 @@ function ComposeCard() {
           </Field>
         </FieldGroup>
       </CardContent>
+      {createAdvisory.data && (
+        <p role="status" className="px-6 text-sm text-muted-foreground">
+          Advisory saved.{' '}
+          {formatDeliverySummary(createAdvisory.data.deliveries)}.
+        </p>
+      )}
+      {createAdvisory.error && (
+        <p role="alert" className="px-6 text-sm text-destructive">
+          Could not send advisory: {createAdvisory.error.message}
+        </p>
+      )}
       <CardFooter className="justify-end gap-2">
         <Button variant="outline" type="button">
           Save as template
         </Button>
-        <Button>
+        <Button
+          type="button"
+          disabled={
+            createAdvisory.isPending ||
+            !title.trim() ||
+            !message.trim() ||
+            (selectedIds !== null && selectedIds.length === 0)
+          }
+          onClick={() =>
+            createAdvisory.mutate({
+              title,
+              message,
+              targetBarangayIds: selectedIds ?? [],
+              targetIncidentTypeId,
+            })
+          }
+        >
           <Send data-icon="inline-start" />
-          Send
+          {createAdvisory.isPending ? 'Sending…' : 'Send'}
         </Button>
       </CardFooter>
     </Card>
@@ -289,6 +395,7 @@ function SentAdvisories() {
               sender={advisory.createdBy.name}
               sentAt={advisory.sentAt}
               message={advisory.messageBody}
+              deliveries={advisory.deliveries}
               onResend={() => {
                 // Send this advisory again.
               }}

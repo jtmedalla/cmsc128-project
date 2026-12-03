@@ -1,13 +1,16 @@
 import { Link } from '@tanstack/react-router';
-import { CircleCheck, RotateCw } from 'lucide-react';
+import { RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import type { BroadcastSummary } from '@repo/shared';
 import { formatTime } from '@/lib/format';
+import { formatDeliverySummary } from '../lib/delivery-summary';
 
 type BroadcastCardProps = {
   id: string;
   sender: string;
   sentAt: Date;
   message: string;
+  deliveries: BroadcastSummary['deliveries'];
   onResend: () => void;
 };
 
@@ -17,6 +20,7 @@ export function BroadcastCard({
   sender,
   sentAt,
   message,
+  deliveries,
   onResend,
 }: BroadcastCardProps) {
   return (
@@ -25,9 +29,8 @@ export function BroadcastCard({
         <p className="truncate text-xs text-muted-foreground">
           {sender} · {formatTime(sentAt)}
         </p>
-        <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-          <CircleCheck aria-hidden className="size-3.5" />
-          Sent
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {formatDeliverySummary(deliveries)}
         </span>
       </div>
       {/* The link's ::after stretches over the card, so the button stays a sibling, not nested in it. */}

@@ -1,17 +1,198 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { BroadcastSummary, DeliveryStatus } from '@repo/shared';
-import { and, count, eq, inArray, isNotNull } from 'drizzle-orm';
+import type {
+  BroadcastSummary,
+  DeliveryStatus,
+  SourceChannel,
+} from '@repo/shared';
+import {
+  and,
+  count,
+  desc,
+  eq,
+  exists,
+  inArray,
+  isNotNull,
+  ne,
+} from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
-import { broadcast, broadcastDelivery } from '../database/schema/index.js';
+import {
+  broadcast,
+  broadcastDelivery,
+  report,
+  resident,
+  residentChannel,
+} from '../database/schema/index.js';
 
 function emptyDeliveries(): Record<DeliveryStatus, number> {
   return { queued: 0, sent: 0, failed: 0, outside_window: 0 };
 }
 
+export interface BroadcastRecipient {
+  deliveryId: string;
+  residentId: string;
+  channel: SourceChannel;
+  lastInboundAt: Date;
+}
+
+interface CreateAdvisoryData {
+  createdBy: string;
+  messageBody: string;
+  targetBarangayIds: string[];
+  targetIncidentTypeId: string | null;
+  sentAt: Date;
+}
+
 @Injectable()
 export class BroadcastsRepository {
   constructor(@Inject(DB) private readonly db: Database) {}
+
+  /** Saves an advisory and one queued delivery per targeted resident/channel. */
+  async createAdvisory(input: CreateAdvisoryData): Promise<{
+    id: string;
+    recipients: BroadcastRecipient[];
+  }> {
+    return this.db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(broadcast)
+        .values({
+          createdBy: input.createdBy,
+          kind: 'advisory',
+          messageBody: input.messageBody,
+          targetBarangayIds: input.targetBarangayIds,
+          targetIncidentTypeId: input.targetIncidentTypeId,
+          sentAt: input.sentAt,
+        })
+        .returning({ id: broadcast.id });
+      if (!created) throw new Error('Failed to create broadcast');
+
+      const rows = await tx
+        .select({
+          residentId: resident.id,
+          channel: residentChannel.channel,
+          lastInboundAt: residentChannel.lastInboundAt,
+        })
+        .from(resident)
+        .innerJoin(residentChannel, eq(residentChannel.residentId, resident.id))
+        .where(
+          and(
+            eq(resident.broadcastsOptIn, true),
+            eq(residentChannel.channel, 'messenger'),
+            isNotNull(residentChannel.lastInboundAt),
+            input.targetBarangayIds.length
+              ? inArray(resident.barangayId, input.targetBarangayIds)
+              : undefined,
+            input.targetIncidentTypeId
+              ? exists(
+                  tx
+                    .select({ id: report.id })
+                    .from(report)
+                    .where(
+                      and(
+                        eq(report.residentId, resident.id),
+                        eq(report.incidentTypeId, input.targetIncidentTypeId),
+                        ne(report.status, 'invalid'),
+                      ),
+                    ),
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(desc(residentChannel.lastInboundAt));
+
+      const recipientsByResident = new Map<
+        string,
+        Omit<BroadcastRecipient, 'deliveryId'>
+      >();
+      for (const row of rows) {
+        if (
+          row.lastInboundAt !== null &&
+          !recipientsByResident.has(row.residentId)
+        ) {
+          recipientsByResident.set(row.residentId, {
+            residentId: row.residentId,
+            channel: row.channel,
+            lastInboundAt: row.lastInboundAt,
+          });
+        }
+      }
+
+      const targetRecipients = [...recipientsByResident.values()];
+      const deliveries = targetRecipients.length
+        ? await tx
+            .insert(broadcastDelivery)
+            .values(
+              targetRecipients.map((recipient) => ({
+                broadcastId: created.id,
+                residentId: recipient.residentId,
+                channel: recipient.channel,
+                status: 'queued' as const,
+              })),
+            )
+            .returning({
+              id: broadcastDelivery.id,
+              residentId: broadcastDelivery.residentId,
+            })
+        : [];
+      const deliveryIds = new Map(
+        deliveries.map((delivery) => [delivery.residentId, delivery.id]),
+      );
+
+      return {
+        id: created.id,
+        recipients: targetRecipients.map((recipient) => {
+          const deliveryId = deliveryIds.get(recipient.residentId);
+          if (!deliveryId) {
+            throw new Error('Failed to create broadcast delivery');
+          }
+          return { ...recipient, deliveryId };
+        }),
+      };
+    });
+  }
+
+  /** Persists the outcome of one delivery attempt. */
+  async updateDeliveryStatus(
+    deliveryId: string,
+    status: DeliveryStatus,
+    sentAt: Date | null,
+  ): Promise<void> {
+    await this.db
+      .update(broadcastDelivery)
+      .set({ status, sentAt })
+      .where(eq(broadcastDelivery.id, deliveryId));
+  }
+
+  /** One sent advisory with its creator and persisted delivery counts. */
+  async findAdvisorySummary(id: string): Promise<BroadcastSummary | null> {
+    const row = await this.db.query.broadcast.findFirst({
+      where: and(
+        eq(broadcast.id, id),
+        eq(broadcast.kind, 'advisory'),
+        isNotNull(broadcast.sentAt),
+      ),
+      columns: {
+        id: true,
+        kind: true,
+        messageBody: true,
+        sentAt: true,
+      },
+      with: {
+        creator: { columns: { id: true, name: true } },
+      },
+    });
+    if (!row?.sentAt) return null;
+
+    const deliveries = await this.countDeliveries([id]);
+    return {
+      id: row.id,
+      kind: row.kind,
+      messageBody: row.messageBody,
+      sentAt: row.sentAt,
+      createdBy: row.creator,
+      deliveries: deliveries.get(id) ?? emptyDeliveries(),
+    };
+  }
 
   /** The five most recently sent advisories, newest first, with their creator and delivery counts. */
   async findRecentAdvisories(): Promise<BroadcastSummary[]> {
