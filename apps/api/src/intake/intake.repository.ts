@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  OPEN_REPORT_MINUTES,
   type ReportInput,
   reportInputSchema,
   type SourceChannel,
@@ -16,12 +17,6 @@ import {
   victim,
 } from '../database/schema/index.js';
 import { advisoryLock, type Executor } from '../database/transaction.js';
-
-/**
- * How long a resident's report stays open after their last message.
- * Messages within it fill in the same report; later ones start a new one.
- */
-export const OPEN_REPORT_MINUTES = 30;
 
 export interface CreatedReport {
   id: string;
