@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { geoPoint, stringToDate } from '../codecs.js';
 import { messageAttachmentsSchema } from '../channels/message.js';
 import {
+  anyoneHurtSchema,
   directionSchema,
   reportStatusSchema,
   severityLevelSchema,
@@ -39,6 +40,22 @@ export const reportFeedItemSchema = z.object({
 export type ReportFeedItem = z.output<typeof reportFeedItemSchema>;
 
 /**
+ * One `ReportEdit` row as the history shows it. Values are stored as the
+ * column holds them; the API returns `incidentTypeId` and `barangayId` values
+ * as names. A `victim` edit holds the victim, null on the side it didn't exist.
+ */
+export const reportEditSchema = z.object({
+  id: z.uuid(),
+  /** A report column, `status`, or `victim`. */
+  field: z.string(),
+  oldValue: z.json().nullable(),
+  newValue: z.json().nullable(),
+  responder: z.object({ id: z.string(), name: z.string() }),
+  editedAt: stringToDate,
+});
+export type ReportEdit = z.output<typeof reportEditSchema>;
+
+/**
  * One report as a signed-in responder reviews it. Unlike the feed item, it
  * carries the resident's contact number, so it must never reach a public page.
  */
@@ -46,6 +63,8 @@ export type ReportFeedItem = z.output<typeof reportFeedItemSchema>;
 export const reportDetailSchema = reportFeedItemSchema
   .omit({ victimCount: true, firstMessage: true })
   .extend({
+    /** Null until the reporter says; `yes` with no victims means no details yet. */
+    anyoneHurt: anyoneHurtSchema.nullable(),
     resident: z
       .object({
         id: z.uuid(),
@@ -74,6 +93,10 @@ export const reportDetailSchema = reportFeedItemSchema
         createdAt: stringToDate,
       }),
     ),
+    /** Corrections and status changes, newest first. */
+    edits: z.array(reportEditSchema),
+    /** The resident is still answering intake's questions, so fields can't be edited yet. */
+    intakeOpen: z.boolean(),
   });
 export type ReportDetail = z.output<typeof reportDetailSchema>;
 

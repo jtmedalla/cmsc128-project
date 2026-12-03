@@ -1,0 +1,258 @@
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import type { ReportFeedItem } from '@repo/shared';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RealtimeService } from '../realtime/realtime.service.js';
+import { ReportsService } from './reports.service.js';
+import type {
+  EditableReport,
+  TriageRepository,
+  VictimRow,
+} from './triage.repository.js';
+
+vi.mock('../config/env.js', () => ({ env: {} }));
+
+const id = '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b';
+const typeId = '1c2d3e4f-5a6b-4e2a-9f6b-0b9a3f4e8c1d';
+const responder = 'responder-1';
+const tx = {};
+
+const current: EditableReport = {
+  status: 'pending',
+  isProxy: false,
+  incidentTypeId: null,
+  severity: 'moderate',
+  barangayId: null,
+  locationText: 'Coastal road',
+  location: null,
+  incidentAt: new Date('2026-12-01T08:00:00.000Z'),
+  anyoneHurt: 'yes',
+};
+
+const hurt: VictimRow = {
+  id: '2d3e4f5a-6b0b-4a3f-9e8c-1d2e3f4a5b6c',
+  sex: 'male',
+  ageMin: 8,
+  ageMax: 8,
+  medicalCondition: 'Leg wound',
+};
+
+const at = new Date('2026-12-01T08:30:00.000Z');
+const feedItem: ReportFeedItem = {
+  id,
+  status: 'pending',
+  isProxy: false,
+  incidentType: null,
+  severity: 'high',
+  barangay: null,
+  locationText: null,
+  location: null,
+  incidentAt: null,
+  sourceChannel: 'messenger',
+  parsedAutomatically: false,
+  parseConfidence: null,
+  resident: null,
+  creator: null,
+  victimCount: 0,
+  firstMessage: null,
+  createdAt: at,
+  updatedAt: at,
+};
+
+describe('ReportsService', () => {
+  const repository = {
+    transaction: vi.fn((fn: (t: unknown) => unknown) => fn(tx)),
+    lockForEdit: vi.fn(),
+    isIntakeOpen: vi.fn(),
+    updateReport: vi.fn(),
+    insertEdits: vi.fn(),
+    findActiveVictims: vi.fn(),
+    insertVictim: vi.fn(),
+    updateVictim: vi.fn(),
+    removeVictim: vi.fn(),
+    findDetail: vi.fn(),
+    findFeedItem: vi.fn(),
+  };
+  const realtime = { toDashboard: vi.fn() };
+  const service = new ReportsService(
+    repository as unknown as TriageRepository,
+    realtime as unknown as RealtimeService,
+  );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    repository.lockForEdit.mockResolvedValue(current);
+    repository.isIntakeOpen.mockResolvedValue(false);
+    repository.findActiveVictims.mockResolvedValue([hurt]);
+    repository.findDetail.mockResolvedValue({ id });
+    repository.findFeedItem.mockResolvedValue(feedItem);
+  });
+
+  describe('correct', () => {
+    it('saves and records only the fields that changed', async () => {
+      await service.correct(
+        id,
+        {
+          severity: 'high',
+          locationText: 'Coastal road',
+          incidentTypeId: typeId,
+          incidentAt: new Date('2026-12-01T08:00:00.000Z'),
+        },
+        responder,
+      );
+
+      expect(repository.updateReport).toHaveBeenCalledWith(
+        id,
+        { severity: 'high', incidentTypeId: typeId },
+        tx,
+      );
+      expect(repository.insertEdits).toHaveBeenCalledWith(
+        id,
+        responder,
+        [
+          { field: 'incidentTypeId', oldValue: null, newValue: typeId },
+          { field: 'severity', oldValue: 'moderate', newValue: 'high' },
+        ],
+        tx,
+      );
+      expect(realtime.toDashboard).toHaveBeenCalledWith(
+        'report:updated',
+        expect.objectContaining({ id, createdAt: at.toISOString() }),
+      );
+    });
+
+    it('records nothing and tells no one when nothing changed', async () => {
+      await service.correct(id, { severity: 'moderate' }, responder);
+      expect(repository.updateReport).not.toHaveBeenCalled();
+      expect(repository.insertEdits).not.toHaveBeenCalled();
+      expect(realtime.toDashboard).not.toHaveBeenCalled();
+    });
+
+    it('records clearing a field as a change to null', async () => {
+      await service.correct(id, { locationText: null }, responder);
+      expect(repository.insertEdits).toHaveBeenCalledWith(
+        id,
+        responder,
+        [{ field: 'locationText', oldValue: 'Coastal road', newValue: null }],
+        tx,
+      );
+    });
+
+    it('refuses while the resident is still answering intake', async () => {
+      repository.isIntakeOpen.mockResolvedValue(true);
+      await expect(
+        service.correct(id, { severity: 'high' }, responder),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(repository.updateReport).not.toHaveBeenCalled();
+    });
+
+    it('returns 404 for an unknown report', async () => {
+      repository.lockForEdit.mockResolvedValue(null);
+      await expect(
+        service.correct(id, { severity: 'high' }, responder),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('records each added, changed and removed victim on its own', async () => {
+      const kept = { ...hurt, id: '3e4f5a6b-0b9a-4f4e-8c1d-2e3f4a5b6c7d' };
+      repository.findActiveVictims.mockResolvedValue([hurt, kept]);
+      repository.insertVictim.mockResolvedValue('new-victim');
+
+      await service.correct(
+        id,
+        {
+          victims: [
+            // `kept` changes its condition; `hurt` is left out; one is new.
+            { ...kept, medicalCondition: 'Broken arm' },
+            { sex: 'female', ageMin: 60, ageMax: null },
+          ],
+        },
+        responder,
+      );
+
+      expect(repository.updateVictim).toHaveBeenCalledWith(
+        kept.id,
+        expect.objectContaining({ medicalCondition: 'Broken arm' }),
+        tx,
+      );
+      expect(repository.removeVictim).toHaveBeenCalledWith(hurt.id, tx);
+      const [, , edits] = repository.insertEdits.mock.calls[0]!;
+      expect(edits).toEqual([
+        {
+          field: 'victim',
+          oldValue: kept,
+          newValue: { ...kept, medicalCondition: 'Broken arm' },
+        },
+        {
+          field: 'victim',
+          oldValue: null,
+          newValue: {
+            id: 'new-victim',
+            sex: 'female',
+            ageMin: 60,
+            ageMax: null,
+            medicalCondition: null,
+          },
+        },
+        { field: 'victim', oldValue: hurt, newValue: null },
+      ]);
+    });
+
+    it('rejects a victim from another report', async () => {
+      await expect(
+        service.correct(
+          id,
+          { victims: [{ id: '4f5a6b0b-9a3f-4e8c-9d2e-3f4a5b6c7d8e' }] },
+          responder,
+        ),
+      ).rejects.toThrow("isn't on this report");
+    });
+  });
+
+  describe('changeStatus', () => {
+    it('validates a pending report and records who reviewed it', async () => {
+      await service.changeStatus(id, 'validated', responder);
+      expect(repository.updateReport).toHaveBeenCalledWith(
+        id,
+        { status: 'validated', reviewedBy: responder },
+        tx,
+      );
+      expect(repository.insertEdits).toHaveBeenCalledWith(
+        id,
+        responder,
+        [{ field: 'status', oldValue: 'pending', newValue: 'validated' }],
+        tx,
+      );
+    });
+
+    it('keeps the first reviewer on later moves', async () => {
+      repository.lockForEdit.mockResolvedValue({
+        ...current,
+        status: 'validated',
+      });
+      await service.changeStatus(id, 'dispatched', responder);
+      expect(repository.updateReport).toHaveBeenCalledWith(
+        id,
+        { status: 'dispatched' },
+        tx,
+      );
+    });
+
+    it('validates even while intake is still open', async () => {
+      repository.isIntakeOpen.mockResolvedValue(true);
+      await service.changeStatus(id, 'validated', responder);
+      expect(repository.updateReport).toHaveBeenCalled();
+    });
+
+    it.each([
+      ['pending', 'dispatched'],
+      ['dispatched', 'validated'],
+      ['invalid', 'validated'],
+    ] as const)('refuses %s to %s', async (from, to) => {
+      repository.lockForEdit.mockResolvedValue({ ...current, status: from });
+      await expect(
+        service.changeStatus(id, to, responder),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(repository.updateReport).not.toHaveBeenCalled();
+    });
+  });
+});
