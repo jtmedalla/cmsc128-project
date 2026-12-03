@@ -3,7 +3,6 @@ import { fireEvent, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/testing/render';
 import { geoQueries } from '@/features/geo';
-import { intakeQueries } from '@/features/intake';
 import { broadcastQueries } from '../queries';
 import { EmergencyBroadcasts } from './emergency-broadcasts';
 
@@ -43,9 +42,9 @@ const barangays: Barangay[] = [
     name: 'Mat-y',
     centroid: { lng: 122.23, lat: 10.64 },
     boundary: null,
-    isCoastal: false,
+    isCoastal: true,
     isUpland: false,
-    hazards: [],
+    hazards: ['flood'],
   },
   {
     id: '00000000-0000-4000-8000-000000000002',
@@ -53,20 +52,8 @@ const barangays: Barangay[] = [
     centroid: { lng: 122.23, lat: 10.64 },
     boundary: null,
     isCoastal: false,
-    isUpland: false,
-    hazards: [],
-  },
-];
-const incidentTypes = [
-  {
-    id: '00000000-0000-4000-8000-000000000003',
-    code: 'fire',
-    name: 'Fire',
-  },
-  {
-    id: '00000000-0000-4000-8000-000000000004',
-    code: 'flood',
-    name: 'Flood',
+    isUpland: true,
+    hazards: ['landslide'],
   },
 ];
 
@@ -95,10 +82,6 @@ function renderWorkspace() {
     },
   ]);
   queryClient.setQueryData(geoQueries.barangays().queryKey, barangays);
-  queryClient.setQueryData(
-    intakeQueries.incidentTypes().queryKey,
-    incidentTypes,
-  );
 
   return renderWithProviders(<EmergencyBroadcasts />, { queryClient });
 }
@@ -147,23 +130,40 @@ describe('EmergencyBroadcasts', () => {
     renderWorkspace();
     await screen.findByText(/Residents in high-risk zones/);
 
-    expect(screen.getByText('All 2 barangays selected')).toBeDefined();
+    expect(screen.getByText('All 2 barangays targeted')).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Select Mat-y' }));
-    expect(screen.getByText('1 of 2 barangays selected')).toBeDefined();
+    expect(screen.getByText('1 of 2 barangays targeted')).toBeDefined();
 
     fireEvent.click(
       screen.getByRole('checkbox', { name: 'Whole municipality' }),
     );
-    expect(screen.getByText('All 2 barangays selected')).toBeDefined();
+    expect(screen.getByText('All 2 barangays targeted')).toBeDefined();
 
     fireEvent.click(
       screen.getByRole('checkbox', { name: 'Whole municipality' }),
     );
-    expect(screen.getByText('No barangays selected')).toBeDefined();
+    expect(screen.getByText('No barangays match these targets')).toBeDefined();
   });
 
-  it('sends the selected barangays and incident type and shows actual delivery results', async () => {
+  it('intersects filter groups and matches any selected value within each group', async () => {
+    renderWorkspace();
+    await screen.findByText(/Residents in high-risk zones/);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Flood' }));
+    expect(screen.getByText('1 of 2 barangays targeted')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Landslide' }));
+    expect(screen.getByText('All 2 barangays targeted')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Coastal' }));
+    expect(screen.getByText('1 of 2 barangays targeted')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Upland' }));
+    expect(screen.getByText('All 2 barangays targeted')).toBeDefined();
+  });
+
+  it('sends the selected barangays, hazards, and land types with actual delivery results', async () => {
     const sentAt = '2026-10-29T08:30:00.000Z';
     const sentBroadcast = {
       id: '2b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b',
@@ -182,27 +182,25 @@ describe('EmergencyBroadcasts', () => {
             ? sentBroadcast
             : path.includes('/geo/barangays')
               ? barangays
-              : path.includes('/intake/incident-types')
-                ? incidentTypes
-                : [
-                    {
-                      id: '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b',
-                      kind: 'advisory',
-                      messageBody:
-                        'Residents in high-risk zones are advised to prepare for possible evacuation.',
-                      sentAt,
-                      createdBy: {
-                        id: 'responder-1',
-                        name: 'Maria Santos',
-                      },
-                      deliveries: {
-                        queued: 0,
-                        sent: 12,
-                        failed: 2,
-                        outside_window: 3,
-                      },
+              : [
+                  {
+                    id: '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b',
+                    kind: 'advisory',
+                    messageBody:
+                      'Residents in high-risk zones are advised to prepare for possible evacuation.',
+                    sentAt,
+                    createdBy: {
+                      id: 'responder-1',
+                      name: 'Maria Santos',
                     },
-                  ];
+                    deliveries: {
+                      queued: 0,
+                      sent: 12,
+                      failed: 2,
+                      outside_window: 3,
+                    },
+                  },
+                ];
         return Promise.resolve(
           new Response(JSON.stringify(body), {
             status: request?.method === 'POST' ? 201 : 200,
@@ -220,13 +218,9 @@ describe('EmergencyBroadcasts', () => {
       target: { value: 'Stay clear of the shore.' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Select Tacas' }));
-    fireEvent.click(screen.getByRole('combobox', { name: 'Incident type' }));
-    const fire = await screen.findByRole('option', { name: 'Fire' });
-    fireEvent.pointerDown(fire);
-    fireEvent.click(fire);
-    expect(
-      screen.getByRole('combobox', { name: 'Incident type' }).textContent,
-    ).toContain('Fire');
+    fireEvent.click(screen.getByRole('button', { name: 'Flood' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Coastal' }));
+    expect(screen.getByText('1 of 2 barangays targeted')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     expect(
@@ -242,7 +236,8 @@ describe('EmergencyBroadcasts', () => {
       title: 'Gale warning',
       message: 'Stay clear of the shore.',
       targetBarangayIds: [barangays[0]!.id],
-      targetIncidentTypeId: incidentTypes[0]!.id,
+      targetHazards: ['flood'],
+      targetLandTypes: ['coastal'],
     });
   });
 });

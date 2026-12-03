@@ -86,7 +86,8 @@ describe('/broadcasts/advisories', () => {
       title: 'Gale warning',
       message: 'Stay clear of the shore.',
       targetBarangayIds: [],
-      targetIncidentTypeId: '00000000-0000-4000-8000-000000000003',
+      targetHazards: ['storm_surge'],
+      targetLandTypes: ['coastal'],
     };
 
     const res = await request(app.getHttpServer())

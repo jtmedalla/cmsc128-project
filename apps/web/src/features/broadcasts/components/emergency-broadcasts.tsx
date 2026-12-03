@@ -1,4 +1,10 @@
-import type { Barangay } from '@repo/shared';
+import {
+  barangayLandTypeSchema,
+  hazardTypeSchema,
+  type Barangay,
+  type BarangayLandType,
+  type HazardType,
+} from '@repo/shared';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Radio, SearchIcon, Send } from 'lucide-react';
@@ -22,7 +28,9 @@ import {
   Field,
   FieldDescription,
   FieldGroup,
+  FieldLegend,
   FieldLabel,
+  FieldSet,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import {
@@ -32,23 +40,16 @@ import {
 } from '@/components/ui/input-group';
 import { Label } from '@/components/ui/label';
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
 } from '@/components/ui/resizable';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { BarangayMap, geoQueries } from '@/features/geo';
-import { intakeQueries } from '@/features/intake';
+import { label } from '@/lib/format';
 import { BroadcastCard } from './broadcast-card';
 import { formatDeliverySummary } from '../lib/delivery-summary';
 import { broadcastQueries, useCreateAdvisoryMutation } from '../queries';
@@ -110,9 +111,10 @@ function ComposeCard() {
   const [selectedIds, setSelectedIds] = useState<string[] | null>(null);
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
-  const [targetIncidentTypeId, setTargetIncidentTypeId] = useState<
-    string | null
-  >(null);
+  const [targetHazards, setTargetHazards] = useState<HazardType[]>([]);
+  const [targetLandTypes, setTargetLandTypes] = useState<BarangayLandType[]>(
+    [],
+  );
   const createAdvisory = useCreateAdvisoryMutation();
   const {
     data: barangays,
@@ -120,16 +122,16 @@ function ComposeCard() {
     isError: barangaysError,
     refetch: refetchBarangays,
   } = useQuery(geoQueries.barangays());
-  const {
-    data: incidentTypes,
-    isPending: incidentTypesPending,
-    isError: incidentTypesError,
-    refetch: refetchIncidentTypes,
-  } = useQuery(intakeQueries.incidentTypes());
-  const selected =
-    selectedIds === null
-      ? barangays
-      : barangays?.filter((barangay) => selectedIds.includes(barangay.id));
+  const targetBarangays = barangays?.filter(
+    (barangay) =>
+      (selectedIds === null || selectedIds.includes(barangay.id)) &&
+      (!targetHazards.length ||
+        targetHazards.some((hazard) => barangay.hazards.includes(hazard))) &&
+      (!targetLandTypes.length ||
+        targetLandTypes.some((landType) =>
+          landType === 'coastal' ? barangay.isCoastal : barangay.isUpland,
+        )),
+  );
   const allSelected =
     selectedIds === null ||
     (barangays !== undefined &&
@@ -167,7 +169,7 @@ function ComposeCard() {
                 className="h-48"
                 barangays={barangays}
                 color={(barangay) =>
-                  selected?.some((item) => item.id === barangay.id)
+                  targetBarangays?.some((item) => item.id === barangay.id)
                     ? '#f97316'
                     : '#a3a3a3'
                 }
@@ -194,62 +196,61 @@ function ComposeCard() {
                 aria-atomic="true"
                 className="text-xs text-muted-foreground"
               >
-                {selected?.length === barangays.length
-                  ? `All ${barangays.length} barangays selected`
-                  : selected?.length === 0
-                    ? 'No barangays selected'
-                    : `${selected?.length ?? 0} of ${barangays.length} barangays selected`}
+                {targetBarangays?.length === barangays.length
+                  ? `All ${barangays.length} barangays targeted`
+                  : targetBarangays?.length === 0
+                    ? 'No barangays match these targets'
+                    : `${targetBarangays?.length ?? 0} of ${barangays.length} barangays targeted`}
               </p>
             )}
           </Field>
-          <Field>
-            <FieldLabel htmlFor="target-incident-type">
-              Incident type
-            </FieldLabel>
-            {incidentTypesPending ? (
-              <Skeleton className="h-10" />
-            ) : incidentTypesError ? (
-              <LoadError
-                what="incident types"
-                onRetry={() => void refetchIncidentTypes()}
-              />
-            ) : (
-              <Select
-                items={[
-                  { label: 'Any incident type', value: 'all' },
-                  ...incidentTypes.map((type) => ({
-                    label: type.name,
-                    value: type.id,
-                  })),
-                ]}
-                value={targetIncidentTypeId ?? 'all'}
-                onValueChange={(value) => {
-                  createAdvisory.reset();
-                  setTargetIncidentTypeId(
-                    incidentTypes.find((type) => type.id === value)?.id ?? null,
-                  );
-                }}
-              >
-                <SelectTrigger id="target-incident-type" className="w-full">
-                  <SelectValue placeholder="Any incident type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value="all">Any incident type</SelectItem>
-                    {incidentTypes.map((type) => (
-                      <SelectItem key={type.id} value={type.id}>
-                        {type.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            )}
-            <FieldDescription>
-              Only residents with a non-invalid report of this type will be
-              included.
-            </FieldDescription>
-          </Field>
+          <FieldSet className="gap-2">
+            <FieldLegend variant="label">Hazard classification</FieldLegend>
+            <ToggleGroup
+              multiple
+              variant="outline"
+              size="sm"
+              aria-label="Hazard classifications"
+              value={targetHazards}
+              onValueChange={(values) => {
+                createAdvisory.reset();
+                setTargetHazards(hazardTypeSchema.array().parse(values));
+              }}
+            >
+              {hazardTypeSchema.options.map((hazard) => (
+                <ToggleGroupItem key={hazard} value={hazard}>
+                  {label(hazard)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </FieldSet>
+          <FieldSet className="gap-2">
+            <FieldLegend variant="label">Land type</FieldLegend>
+            <ToggleGroup
+              multiple
+              variant="outline"
+              size="sm"
+              aria-label="Land types"
+              value={targetLandTypes}
+              onValueChange={(values) => {
+                createAdvisory.reset();
+                setTargetLandTypes(
+                  barangayLandTypeSchema.array().parse(values),
+                );
+              }}
+            >
+              {barangayLandTypeSchema.options.map((landType) => (
+                <ToggleGroupItem key={landType} value={landType}>
+                  {label(landType)}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          </FieldSet>
+          <FieldDescription>
+            Map selection, hazard classifications, and land types are
+            intersected. Multiple selections within a filter match any selected
+            value. Leave all filters clear to target the municipality.
+          </FieldDescription>
           <Field>
             <FieldLabel htmlFor="broadcast-title">Title</FieldLabel>
             <Input
@@ -323,14 +324,16 @@ function ComposeCard() {
             createAdvisory.isPending ||
             !title.trim() ||
             !message.trim() ||
-            (selectedIds !== null && selectedIds.length === 0)
+            (selectedIds !== null && selectedIds.length === 0) ||
+            !targetBarangays?.length
           }
           onClick={() =>
             createAdvisory.mutate({
               title,
               message,
               targetBarangayIds: selectedIds ?? [],
-              targetIncidentTypeId,
+              targetHazards,
+              targetLandTypes,
             })
           }
         >

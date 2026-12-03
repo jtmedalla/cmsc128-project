@@ -14,7 +14,8 @@ const input: AdvisoryCreate = {
   title: 'Gale warning',
   message: 'Stay clear of the shore.',
   targetBarangayIds: [],
-  targetIncidentTypeId: '00000000-0000-4000-8000-000000000003',
+  targetHazards: ['storm_surge'],
+  targetLandTypes: ['coastal'],
 };
 
 describe('BroadcastsService.createAdvisory', () => {
@@ -83,7 +84,8 @@ describe('BroadcastsService.createAdvisory', () => {
         createdBy: responderId,
         messageBody: 'Gale warning\n\nStay clear of the shore.',
         targetBarangayIds: [],
-        targetIncidentTypeId: input.targetIncidentTypeId,
+        targetHazards: input.targetHazards,
+        targetLandTypes: input.targetLandTypes,
       }),
     );
     expect(channels.send).toHaveBeenCalledTimes(2);
