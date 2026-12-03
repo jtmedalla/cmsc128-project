@@ -1,7 +1,7 @@
 import { formatAgeRange, type ReportDetail } from '@repo/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { History, Pencil } from 'lucide-react';
+import { History } from 'lucide-react';
 import { CallButton, ContactNumber } from '@/components/contact-number';
 import { DetailItem } from '@/components/detail-item';
 import { IncidentTypeLabel } from '@/components/incident-type-label';
@@ -11,8 +11,11 @@ import { ResidentLabel } from '@/components/resident-label';
 import { SexLabel } from '@/components/sex-label';
 import { LocationLabel } from '@/components/location-label';
 import { SeverityBadge, StatusBadge } from '@/components/report-badges';
+import { EditReportDialog } from './edit-report-dialog';
+import { ReportEditHistory } from './report-edit-history';
 import { ReportNotFound } from './report-not-found';
 import { ReportMap } from './report-map';
+import { ReportStatusActions } from './report-status-actions';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -52,7 +55,7 @@ import { MessageComposer, MessageThread } from '@/features/messaging';
 import { reportQueries } from '../queries';
 import { reportTitle } from '../lib/report-title';
 
-/** `/dashboard/incidents/:reportId`: one report on its own page, read-only until #39. */
+/** `/dashboard/incidents/:reportId`: one report on its own page, where responders review and correct it (#39). */
 export function IncidentDetail({ reportId }: { reportId: string }) {
   const { data, isPending, isError, refetch } = useQuery(
     reportQueries.detail(reportId),
@@ -139,20 +142,14 @@ function PageHeader({ report }: { report: ReportDetail }) {
         <h1 className="sr-only">{reportTitle(report)}</h1>
         <ReportId id={report.id} className="px-2 py-1 text-sm" />
         <div className="flex items-center gap-2">
-          <EditHistorySheet />
+          <EditHistorySheet edits={report.edits} />
           {report.resident?.contactNumber && (
             <CallButton
               number={report.resident.contactNumber}
               variant="default"
             />
           )}
-          {/* TODO(#39): change the status and record it in ReportEdit. */}
-          <Button variant="outline" size="sm" disabled>
-            Mark invalid
-          </Button>
-          <Button size="sm" disabled>
-            Mark dispatched
-          </Button>
+          <ReportStatusActions reportId={report.id} status={report.status} />
         </div>
       </div>
     </div>
@@ -160,7 +157,7 @@ function PageHeader({ report }: { report: ReportDetail }) {
 }
 
 /** The report's corrections, opened from the header so they stay out of the way. */
-function EditHistorySheet() {
+function EditHistorySheet({ edits }: { edits: ReportDetail['edits'] }) {
   return (
     <Sheet>
       <SheetTrigger render={<Button variant="outline" size="sm" />}>
@@ -171,11 +168,10 @@ function EditHistorySheet() {
         <SheetHeader>
           <SheetTitle>Edit history</SheetTitle>
           <SheetDescription>
-            Every correction made to this report.
+            Every correction and status change made to this report.
           </SheetDescription>
         </SheetHeader>
-        {/* TODO(#39): list ReportEdit rows; the detail API doesn't return them yet. */}
-        <p className="px-4 text-sm text-muted-foreground">No edits yet</p>
+        <ReportEditHistory edits={edits} />
       </SheetContent>
     </Sheet>
   );
@@ -201,16 +197,7 @@ function DetailsCard({ report }: { report: ReportDetail }) {
       <CardHeader>
         <CardTitle>Details</CardTitle>
         <CardAction>
-          {/* TODO(#39): edit the parsed fields and record each change. */}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Edit details"
-            title="Edit details"
-            disabled
-          >
-            <Pencil />
-          </Button>
+          <EditReportDialog report={report} />
         </CardAction>
       </CardHeader>
       <CardContent className="grid gap-x-6 gap-y-3 @lg:grid-cols-2">
