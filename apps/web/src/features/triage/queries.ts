@@ -63,7 +63,11 @@ export const reportQueries = {
         }),
     }),
 
-  /** One report for responders, or null when no report has that ID. */
+  /**
+   * One report for responders, or null when no report has that ID. Refetched
+   * every minute while intake has it open, since the window closes without
+   * any report event and the report can be edited once it does.
+   */
   detail: (id: string) =>
     queryOptions({
       queryKey: [...reportQueries.all(), 'detail', id],
@@ -73,5 +77,7 @@ export const reportQueries = {
           // 400 is a malformed ID, which can't match any report either.
           missing: [400, 404],
         }),
+      refetchInterval: (query) =>
+        query.state.data?.intakeOpen ? 60_000 : false,
     }),
 };

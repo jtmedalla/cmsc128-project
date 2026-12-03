@@ -1,10 +1,70 @@
-import { Injectable } from '@nestjs/common';
-import type { ReportDetail, ReportFeedItem } from '@repo/shared';
-import { TriageRepository } from './triage.repository.js';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  canChangeStatus,
+  REPORT_EVENTS,
+  type ReportCorrection,
+  type ReportDetail,
+  type ReportFeedItem,
+  type ReportStatus,
+  reportUpdatedEventSchema,
+  type VictimCorrection,
+} from '@repo/shared';
+import { RealtimeService } from '../realtime/realtime.service.js';
+import {
+  type EditableReport,
+  type Executor,
+  type NewReportEdit,
+  TriageRepository,
+  type VictimFields,
+  type VictimRow,
+} from './triage.repository.js';
+
+/** Report fields a correction may change; `victims` is handled per victim. */
+const CORRECTABLE_FIELDS = [
+  'incidentTypeId',
+  'severity',
+  'barangayId',
+  'locationText',
+  'location',
+  'incidentAt',
+  'anyoneHurt',
+  'isProxy',
+] as const satisfies readonly (keyof ReportCorrection & keyof EditableReport)[];
+
+/** A value as `report_edit` stores it: dates as ISO strings, unknown as null. */
+function toStored(value: unknown) {
+  if (value instanceof Date) return value.toISOString();
+  return value ?? null;
+}
+
+function sameValue(a: unknown, b: unknown) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** A sent victim with blank details as null, in the column order the history stores. */
+function victimFields(v: VictimCorrection): VictimFields {
+  return {
+    sex: v.sex ?? null,
+    ageMin: v.ageMin ?? null,
+    ageMax: v.ageMax ?? null,
+    medicalCondition: v.medicalCondition ?? null,
+  };
+}
 
 @Injectable()
 export class ReportsService {
-  constructor(private readonly repository: TriageRepository) {}
+  private readonly logger = new Logger(ReportsService.name);
+
+  constructor(
+    private readonly repository: TriageRepository,
+    private readonly realtime: RealtimeService,
+  ) {}
 
   /** Every report for the feed list, newest first. */
   // TODO(#40): sort and filters.
@@ -20,5 +80,181 @@ export class ReportsService {
   /** One report with everything a responder reviews, or null if none. */
   findDetail(id: string): Promise<ReportDetail | null> {
     return this.repository.findDetail(id);
+  }
+
+  /**
+   * Applies a responder's corrections (FR25). Only fields that really change
+   * are saved, each with a `report_edit` row, in one transaction. Refused
+   * if the report changed since the form loaded it, so one responder can't
+   * undo another's edit, and while the resident is still answering intake,
+   * so their next answer can't overwrite the correction.
+   */
+  async correct(
+    id: string,
+    changes: ReportCorrection,
+    responderId: string,
+  ): Promise<ReportDetail> {
+    const changed = await this.repository.transaction(async (tx) => {
+      const current = await this.lockOrThrow(id, tx);
+      if (current.updatedAt.getTime() !== changes.updatedAt.getTime()) {
+        throw new ConflictException(
+          'The report changed since you opened it; reopen it to see the latest',
+        );
+      }
+      if (await this.repository.isIntakeOpen(id, tx)) {
+        throw new ConflictException(
+          'The resident is still answering; edit the report once they finish',
+        );
+      }
+      await this.checkReferences(changes, current, tx);
+
+      // Compare each sent field with the locked row; unchanged ones are skipped.
+      const fields: Record<string, unknown> = {};
+      const edits: NewReportEdit[] = [];
+      for (const field of CORRECTABLE_FIELDS) {
+        const value = changes[field];
+        if (value === undefined) continue;
+        const oldValue = toStored(current[field]);
+        const newValue = toStored(value);
+        if (sameValue(oldValue, newValue)) continue;
+        fields[field] = value;
+        edits.push({ field, oldValue, newValue });
+      }
+      if (changes.victims) {
+        edits.push(...(await this.correctVictims(id, changes.victims, tx)));
+      }
+
+      if (!edits.length) return false;
+      await this.repository.updateReport(id, fields, tx);
+      await this.repository.insertEdits(id, responderId, edits, tx);
+      return true;
+    });
+    if (changed) await this.publishUpdate(id);
+    return (await this.repository.findDetail(id))!;
+  }
+
+  /**
+   * Moves the report one step along its lifecycle and records it. Illegal
+   * moves are a 409. The first move out of `pending` records the reviewer.
+   */
+  async changeStatus(
+    id: string,
+    status: ReportStatus,
+    responderId: string,
+  ): Promise<ReportDetail> {
+    await this.repository.transaction(async (tx) => {
+      const current = await this.lockOrThrow(id, tx);
+      if (!canChangeStatus(current.status, status)) {
+        throw new ConflictException(
+          `A ${current.status} report can't be marked ${status}`,
+        );
+      }
+      await this.repository.updateReport(
+        id,
+        {
+          status,
+          ...(current.status === 'pending' && { reviewedBy: responderId }),
+        },
+        tx,
+      );
+      await this.repository.insertEdits(
+        id,
+        responderId,
+        [{ field: 'status', oldValue: current.status, newValue: status }],
+        tx,
+      );
+    });
+    await this.publishUpdate(id);
+    return (await this.repository.findDetail(id))!;
+  }
+
+  /**
+   * A new incident type must exist and be active, and a new barangay must
+   * exist, so a bad ID is a 400 instead of a foreign key error.
+   */
+  private async checkReferences(
+    changes: ReportCorrection,
+    current: EditableReport,
+    tx: Executor,
+  ) {
+    const { incidentTypeId, barangayId } = changes;
+    if (
+      incidentTypeId &&
+      incidentTypeId !== current.incidentTypeId &&
+      !(await this.repository.isActiveIncidentType(incidentTypeId, tx))
+    ) {
+      throw new BadRequestException('Unknown or retired incident type');
+    }
+    if (
+      barangayId &&
+      barangayId !== current.barangayId &&
+      !(await this.repository.barangayExists(barangayId, tx))
+    ) {
+      throw new BadRequestException('Unknown barangay');
+    }
+  }
+
+  private async lockOrThrow(id: string, tx: Executor) {
+    const current = await this.repository.lockForEdit(id, tx);
+    if (!current) throw new NotFoundException('Report not found');
+    return current;
+  }
+
+  /**
+   * Makes the victims match `sent`: one with an ID is updated if it changed,
+   * one without is added, and one left out is removed. Each change is one
+   * `victim` edit, null on the side where the victim didn't exist.
+   */
+  private async correctVictims(
+    reportId: string,
+    sent: VictimCorrection[],
+    tx: Executor,
+  ): Promise<NewReportEdit[]> {
+    const current = await this.repository.findActiveVictims(reportId, tx);
+    const byId = new Map(current.map((v) => [v.id, v]));
+    const kept = new Set<string>();
+    const edits: NewReportEdit[] = [];
+
+    for (const v of sent) {
+      const fields = victimFields(v);
+      if (!v.id) {
+        const id = await this.repository.insertVictim(reportId, fields, tx);
+        edits.push({
+          field: 'victim',
+          oldValue: null,
+          newValue: { id, ...fields },
+        });
+        continue;
+      }
+      const before = byId.get(v.id);
+      if (!before) {
+        throw new BadRequestException(`Victim ${v.id} isn't on this report`);
+      }
+      kept.add(v.id);
+      const after: VictimRow = { id: v.id, ...fields };
+      if (sameValue(before, after)) continue;
+      await this.repository.updateVictim(v.id, fields, tx);
+      edits.push({ field: 'victim', oldValue: before, newValue: after });
+    }
+
+    for (const before of current) {
+      if (kept.has(before.id)) continue;
+      await this.repository.removeVictim(before.id, tx);
+      edits.push({ field: 'victim', oldValue: before, newValue: null });
+    }
+    return edits;
+  }
+
+  /** Tells every dashboard the report changed; failures are logged, not thrown. */
+  private async publishUpdate(id: string) {
+    try {
+      const item = await this.repository.findFeedItem(id);
+      this.realtime.toDashboard(
+        REPORT_EVENTS.updated,
+        reportUpdatedEventSchema.encode(item!),
+      );
+    } catch (error) {
+      this.logger.error(`Failed to publish updated for report ${id}`, error);
+    }
   }
 }

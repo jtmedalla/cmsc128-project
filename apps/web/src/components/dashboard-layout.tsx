@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import {
   getRouteApi,
   Link,
@@ -37,7 +38,7 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Wordmark } from '@/components/wordmark';
 import { useRealtimeConnection } from '@/features/realtime';
-import { useReportLiveUpdates } from '@/features/triage';
+import { reportQueries, useReportLiveUpdates } from '@/features/triage';
 
 const route = getRouteApi('/dashboard/_app');
 
@@ -141,6 +142,7 @@ export function DashboardLayout() {
   useRealtimeConnection();
   // Every dashboard page that lists reports stays live without a refresh.
   useReportLiveUpdates();
+  const queryClient = useQueryClient();
 
   return (
     <TooltipProvider>
@@ -180,7 +182,14 @@ export function DashboardLayout() {
           <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
             <SidebarTrigger />
             <div className="ml-auto flex items-center gap-2">
-              <NewReportDialog />
+              {/* Refreshes the feed even when report:created can't arrive live. */}
+              <NewReportDialog
+                onCreated={() =>
+                  queryClient.invalidateQueries({
+                    queryKey: reportQueries.all(),
+                  })
+                }
+              />
               <ThemeToggle />
             </div>
           </header>

@@ -59,6 +59,34 @@ describe('NewReportDialog', () => {
     });
   });
 
+  it('tells the page once the report is created', async () => {
+    // Cached options aren't refetched, so the one mocked response is the POST's.
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity } },
+    });
+    queryClient.setQueryData(intakeQueries.incidentTypes().queryKey, [
+      { id, code: 'fire', name: 'Fire' },
+    ]);
+    queryClient.setQueryData(geoQueries.barangays().queryKey, []);
+    respondWith(201, { id });
+    const onCreated = vi.fn().mockResolvedValue(undefined);
+    renderWithProviders(<NewReportDialog onCreated={onCreated} />, {
+      queryClient,
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New report' }));
+    fireEvent.click(await screen.findByLabelText('Incident type'));
+    const fire = await screen.findByRole('option', { name: 'Fire' });
+    fireEvent.pointerDown(fire);
+    fireEvent.click(fire);
+    fireEvent.change(await screen.findByRole('slider', { hidden: true }), {
+      target: { value: 2 },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create report' }));
+
+    await waitFor(() => expect(onCreated).toHaveBeenCalledOnce());
+  });
+
   it('sends the people hurt after Yes', async () => {
     respondWith(201, { id });
     renderWithProviders(<NewReportDialog />);

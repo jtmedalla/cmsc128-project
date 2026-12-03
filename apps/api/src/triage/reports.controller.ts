@@ -1,20 +1,27 @@
 import {
+  Body,
   Controller,
   Get,
+  HttpCode,
   NotFoundException,
   Param,
+  Patch,
+  Post,
   Query,
 } from '@nestjs/common';
 import {
   attentionQueueSchema,
+  reportCorrectionSchema,
   reportDetailSchema,
   reportFeedItemSchema,
   reportIdParamsSchema,
+  reportStatusChangeSchema,
   reportSummarySchema,
   reportTrendsQuerySchema,
   reportTrendsSchema,
   responseTimesSchema,
 } from '@repo/shared';
+import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
 import { createZodDto, ZodResponse } from 'nestjs-zod';
 import { Roles } from '../auth/roles.decorator.js';
 import { ReportInsightsService } from './report-insights.service.js';
@@ -39,9 +46,10 @@ class AttentionQueueDto extends createZodDto(attentionQueueSchema, {
 
 // The global ZodValidationPipe rejects a non-UUID id with a 400.
 class ReportIdParamsDto extends createZodDto(reportIdParamsSchema) {}
+class ReportCorrectionDto extends createZodDto(reportCorrectionSchema) {}
+class ReportStatusChangeDto extends createZodDto(reportStatusChangeSchema) {}
 
-/** Read-only for now; editing arrives with #39. */
-// Both routes expose incident and resident data, so the role check runs on the API (#41).
+// Every route exposes incident and resident data, so the role check runs on the API (#41).
 @Roles(['responder', 'admin'])
 @Controller('triage/reports')
 export class ReportsController {
@@ -93,5 +101,28 @@ export class ReportsController {
     const detail = await this.reports.findDetail(id);
     if (!detail) throw new NotFoundException('Report not found');
     return detail;
+  }
+
+  /** Corrects fields and victims; the responder comes from the session, never the body. */
+  @Patch(':id')
+  @ZodResponse({ type: ReportDetailDto })
+  correct(
+    @Param() { id }: ReportIdParamsDto,
+    @Body() changes: ReportCorrectionDto,
+    @Session() session: UserSession,
+  ) {
+    return this.reports.correct(id, changes, session.user.id);
+  }
+
+  /** Moves the report to the next status; 409 when the lifecycle doesn't allow it. */
+  @Post(':id/status')
+  @HttpCode(200)
+  @ZodResponse({ type: ReportDetailDto })
+  changeStatus(
+    @Param() { id }: ReportIdParamsDto,
+    @Body() { status }: ReportStatusChangeDto,
+    @Session() session: UserSession,
+  ) {
+    return this.reports.changeStatus(id, status, session.user.id);
   }
 }
