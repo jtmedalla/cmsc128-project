@@ -6,7 +6,7 @@ import {
   type SourceChannel,
   type VictimInput,
 } from '@repo/shared';
-import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
 import {
@@ -187,7 +187,11 @@ export class IntakeRepository {
       },
       with: {
         resident: { columns: { contactNumber: true } },
-        victims: { columns: { id: true }, limit: 1 },
+        victims: {
+          columns: { id: true },
+          where: (v) => isNull(v.removedAt),
+          limit: 1,
+        },
       },
     });
     if (!row) throw new Error(`Report ${id} not found`);
