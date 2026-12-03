@@ -69,7 +69,7 @@ interface ReportSeed {
   /** A responder's reply in the chat. */
   reply?: string;
   duplicateOf?: string;
-  /** Fields a responder corrected, recorded in `report_edit`. */
+  /** Fields a responder corrected, recorded in `report_edit`; `barangayId` values are barangay names. */
   corrections?: { field: string; from: unknown; to: unknown }[];
 }
 
@@ -222,7 +222,7 @@ const reports: ReportSeed[] = [
       { sex: 'male', ageMin: 8, ageMax: 8, medicalCondition: 'Leg wound' },
     ],
     confidence: { incidentType: 0.92, severity: 0.7, barangay: 0.95 },
-    corrections: [{ field: 'barangay', from: 'Dingle', to: 'Damilisan' }],
+    corrections: [{ field: 'barangayId', from: 'Dingle', to: 'Damilisan' }],
   },
   {
     key: 'landslideIgtuba',
@@ -456,6 +456,11 @@ function conversation(
   return turns;
 }
 
+/** A seeded correction value as `report_edit` stores it. */
+function stored(ctx: SeedContext, field: string, value: unknown) {
+  return field === 'barangayId' ? barangayOf(ctx, value as string).id : value;
+}
+
 /** Inserts the reports with their conversations, history and referrals. */
 export async function seedReports(
   ctx: SeedContext,
@@ -561,8 +566,9 @@ export async function seedReports(
       reportId: id,
       responderId: handler,
       field: edit.field,
-      oldValue: edit.from,
-      newValue: edit.to,
+      // report_edit stores column values, so barangay names become their IDs.
+      oldValue: stored(ctx, edit.field, edit.from),
+      newValue: stored(ctx, edit.field, edit.to),
       editedAt: later(createdAt, 5 + n * 20),
     }));
     if (history.length) {
