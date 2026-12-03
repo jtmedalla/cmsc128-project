@@ -83,15 +83,15 @@ const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Only what the responder changed, so an untouched field is never sent and
- * can't be logged as an edit. Leaving "Anyone hurt?" as anything but Yes
- * sends no victims, which removes them.
+ * Only what the responder changed since `opened`, so an untouched field is
+ * never sent and can't be logged as an edit. Leaving "Anyone hurt?" as
+ * anything but Yes sends no victims, which removes them.
  */
 function toChanges(
-  initial: Values,
+  opened: ReportDetail,
   values: Values,
-  victimIds: Set<string>,
 ): ReportCorrectionInput {
+  const initial = toValues(opened);
   const changes: ReportCorrectionInput = {};
   if (values.incidentTypeId !== initial.incidentTypeId) {
     changes.incidentTypeId = values.incidentTypeId;
@@ -123,11 +123,24 @@ function toChanges(
   if (!same(values.victims, initial.victims)) {
     // Drafts keep their order, so each input lines up with its draft; existing ones keep their ID.
     const drafts = values.victims.victims;
+    const stored = new Map(opened.victims.map((v) => [v.id, v]));
     changes.victims = toVictimInputs(values.victims).map(
-      (input, i): VictimCorrection =>
-        victimIds.has(drafts[i]!.key)
-          ? { ...input, id: drafts[i]!.key }
-          : input,
+      (input, i): VictimCorrection => {
+        const before = stored.get(drafts[i]!.key);
+        if (!before) return input;
+        // An untouched age keeps its stored range, since the text doesn't always parse back to it.
+        const ageUntouched =
+          drafts[i]!.age ===
+          (formatAgeRange(before.ageMin, before.ageMax) ?? '');
+        return ageUntouched
+          ? {
+              ...input,
+              ageMin: before.ageMin,
+              ageMax: before.ageMax,
+              id: before.id,
+            }
+          : { ...input, id: before.id };
+      },
     );
   }
   return changes;
@@ -139,23 +152,22 @@ function toChanges(
  */
 export function EditReportDialog({ report }: { report: ReportDetail }) {
   const [open, setOpen] = useState(false);
-  const [initial, setInitial] = useState(() => toValues(report));
-  const [values, setValues] = useState(initial);
+  // The report as it was when the dialog opened; live refetches don't change what the form compares against.
+  const [opened, setOpened] = useState(report);
+  const [values, setValues] = useState(() => toValues(report));
   const { mutate, isPending } = useCorrectReportMutation(report.id);
-  const victimIds = new Set(report.victims.map((v) => v.id));
 
   // Each opening starts from the report as it is now, which may have changed live.
   const openWith = (next: boolean) => {
     if (next) {
-      const fresh = toValues(report);
-      setInitial(fresh);
-      setValues(fresh);
+      setOpened(report);
+      setValues(toValues(report));
     }
     setOpen(next);
   };
 
   const save = () => {
-    const changes = toChanges(initial, values, victimIds);
+    const changes = toChanges(opened, values);
     if (!Object.keys(changes).length) {
       setOpen(false);
       return;

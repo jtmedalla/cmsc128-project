@@ -1,6 +1,7 @@
 import { reportDetailSchema } from '@repo/shared';
 import { QueryClient } from '@tanstack/react-query';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, respondWith } from '@/testing/render';
 import { geoQueries } from '@/features/geo';
@@ -59,6 +60,17 @@ const report = (changes: Record<string, unknown> = {}) =>
 const patch = () =>
   vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === 'PATCH');
 
+/** Swaps the report prop, as a live refetch would. */
+let refetch: (next: ReturnType<typeof report>) => void;
+
+function Harness({ initial }: { initial: ReturnType<typeof report> }) {
+  const [detail, setDetail] = useState(initial);
+  useEffect(() => {
+    refetch = setDetail;
+  }, []);
+  return <EditReportDialog report={detail} />;
+}
+
 /** Opens the dialog over a cache that already has the form's options. */
 async function open(detail = report()) {
   const queryClient = new QueryClient();
@@ -67,7 +79,7 @@ async function open(detail = report()) {
   ]);
   queryClient.setQueryData(geoQueries.barangays().queryKey, []);
   respondWith(500, {});
-  renderWithProviders(<EditReportDialog report={detail} />, { queryClient });
+  renderWithProviders(<Harness initial={detail} />, { queryClient });
   fireEvent.click(await screen.findByRole('button', { name: 'Edit details' }));
 }
 
@@ -112,6 +124,40 @@ describe('EditReportDialog', () => {
         { sex: null, ageMin: null, ageMax: null, medicalCondition: null },
       ],
     });
+  });
+
+  it('keeps a stored age the responder left alone', async () => {
+    // "Under 18" parses back as 0-17, so re-sending the text would change it.
+    await open(
+      report({
+        victims: [
+          {
+            id: victimId,
+            sex: null,
+            ageMin: null,
+            ageMax: 17,
+            medicalCondition: null,
+          },
+        ],
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add person hurt' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(patch()).toBeDefined());
+    const [first] = JSON.parse(patch()![1]!.body as string).victims;
+    expect(first).toMatchObject({ id: victimId, ageMin: null, ageMax: 17 });
+  });
+
+  it('keeps victim IDs from when it opened after a live refetch', async () => {
+    await open();
+    act(() => refetch(report({ victims: [] })));
+    fireEvent.click(screen.getByRole('button', { name: 'Add person hurt' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(patch()).toBeDefined());
+    const [first] = JSON.parse(patch()![1]!.body as string).victims;
+    expect(first).toMatchObject({ id: victimId });
   });
 
   it('removes the victims when no one is hurt after all', async () => {
