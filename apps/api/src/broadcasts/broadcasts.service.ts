@@ -32,7 +32,8 @@ export class BroadcastsService {
       createdBy: responderId,
       messageBody,
       targetBarangayIds: input.targetBarangayIds,
-      targetIncidentTypeId: input.targetIncidentTypeId,
+      targetHazards: input.targetHazards,
+      targetLandTypes: input.targetLandTypes,
       sentAt,
     });
 

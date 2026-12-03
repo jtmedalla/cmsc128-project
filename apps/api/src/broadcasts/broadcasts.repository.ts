@@ -1,25 +1,28 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
+  BarangayLandType,
   BroadcastSummary,
   DeliveryStatus,
+  HazardType,
   SourceChannel,
 } from '@repo/shared';
 import {
   and,
+  arrayOverlaps,
   count,
   desc,
   eq,
   exists,
   inArray,
   isNotNull,
-  ne,
+  or,
 } from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
 import {
   broadcast,
   broadcastDelivery,
-  report,
+  barangay,
   resident,
   residentChannel,
 } from '../database/schema/index.js';
@@ -39,7 +42,8 @@ interface CreateAdvisoryData {
   createdBy: string;
   messageBody: string;
   targetBarangayIds: string[];
-  targetIncidentTypeId: string | null;
+  targetHazards: HazardType[];
+  targetLandTypes: BarangayLandType[];
   sentAt: Date;
 }
 
@@ -60,11 +64,39 @@ export class BroadcastsRepository {
           kind: 'advisory',
           messageBody: input.messageBody,
           targetBarangayIds: input.targetBarangayIds,
-          targetIncidentTypeId: input.targetIncidentTypeId,
+          targetHazards: input.targetHazards,
+          targetLandTypes: input.targetLandTypes,
           sentAt: input.sentAt,
         })
         .returning({ id: broadcast.id });
       if (!created) throw new Error('Failed to create broadcast');
+
+      const landTypeCondition = input.targetLandTypes.length
+        ? or(
+            ...input.targetLandTypes.map((landType) =>
+              landType === 'coastal'
+                ? eq(barangay.isCoastal, true)
+                : eq(barangay.isUpland, true),
+            ),
+          )
+        : undefined;
+      const barangayClassificationCondition =
+        input.targetHazards.length || input.targetLandTypes.length
+          ? exists(
+              tx
+                .select({ id: barangay.id })
+                .from(barangay)
+                .where(
+                  and(
+                    eq(barangay.id, resident.barangayId),
+                    input.targetHazards.length
+                      ? arrayOverlaps(barangay.hazards, input.targetHazards)
+                      : undefined,
+                    landTypeCondition,
+                  ),
+                ),
+            )
+          : undefined;
 
       const rows = await tx
         .select({
@@ -82,20 +114,7 @@ export class BroadcastsRepository {
             input.targetBarangayIds.length
               ? inArray(resident.barangayId, input.targetBarangayIds)
               : undefined,
-            input.targetIncidentTypeId
-              ? exists(
-                  tx
-                    .select({ id: report.id })
-                    .from(report)
-                    .where(
-                      and(
-                        eq(report.residentId, resident.id),
-                        eq(report.incidentTypeId, input.targetIncidentTypeId),
-                        ne(report.status, 'invalid'),
-                      ),
-                    ),
-                )
-              : undefined,
+            barangayClassificationCondition,
           ),
         )
         .orderBy(desc(residentChannel.lastInboundAt));

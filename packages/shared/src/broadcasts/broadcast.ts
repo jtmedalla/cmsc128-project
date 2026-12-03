@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { broadcastKindSchema, deliveryStatusSchema } from '../enums.js';
+import {
+  barangayLandTypeSchema,
+  broadcastKindSchema,
+  deliveryStatusSchema,
+  hazardTypeSchema,
+} from '../enums.js';
 import { stringToDate } from '../codecs.js';
 
 export const advisoryCreateSchema = z
@@ -7,8 +12,10 @@ export const advisoryCreateSchema = z
     title: z.string().trim().min(1).max(100),
     message: z.string().trim().min(1).max(2000),
     targetBarangayIds: z.array(z.uuid()).max(119).default([]),
-    targetIncidentTypeId: z.uuid().nullable().default(null),
+    targetHazards: z.array(hazardTypeSchema).max(5).default([]),
+    targetLandTypes: z.array(barangayLandTypeSchema).max(2).default([]),
   })
+  .strict()
   .refine(({ title, message }) => title.length + message.length + 2 <= 2000, {
     path: ['message'],
     message: 'Title and message must be 2000 characters or fewer',
