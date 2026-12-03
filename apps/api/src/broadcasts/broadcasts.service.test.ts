@@ -26,6 +26,7 @@ describe('BroadcastsService.createAdvisory', () => {
   it('sends only within the 24-hour window and records each delivery outcome', async () => {
     const repository = {
       createAdvisory: vi.fn(),
+      findAdvisoryForResend: vi.fn(),
       updateDeliveryStatus: vi.fn().mockResolvedValue(undefined),
       findAdvisorySummary: vi.fn(),
     };
@@ -98,5 +99,75 @@ describe('BroadcastsService.createAdvisory', () => {
       ]),
     );
     expect(repository.findAdvisorySummary).toHaveBeenCalledWith(broadcastId);
+  });
+
+  it('resends the saved message and target as a separate advisory', async () => {
+    const repository = {
+      createAdvisory: vi.fn().mockResolvedValue({
+        id: broadcastId,
+        recipients: [],
+      }),
+      findAdvisoryForResend: vi.fn().mockResolvedValue({
+        messageBody: 'Gale warning\n\nStay clear of the shore.',
+        targetBarangayIds: ['00000000-0000-4000-8000-000000000001'],
+        targetHazards: ['storm_surge'],
+        targetLandTypes: ['coastal'],
+        targetHazard: null,
+        targetIncidentTypeId: null,
+      }),
+      updateDeliveryStatus: vi.fn(),
+      findAdvisorySummary: vi.fn().mockResolvedValue({
+        id: broadcastId,
+        kind: 'advisory',
+        messageBody: 'Gale warning\n\nStay clear of the shore.',
+        sentAt: new Date('2026-10-29T08:30:00.000Z'),
+        createdBy: { id: responderId, name: 'Maria Santos' },
+        deliveries: { queued: 0, sent: 0, failed: 0, outside_window: 0 },
+      } satisfies BroadcastSummary),
+    };
+    const channels = { send: vi.fn() };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      channels as unknown as ChannelsService,
+    );
+
+    await service.resendAdvisory(broadcastId, responderId);
+
+    expect(repository.findAdvisoryForResend).toHaveBeenCalledWith(broadcastId);
+    expect(repository.createAdvisory).toHaveBeenCalledWith({
+      createdBy: responderId,
+      messageBody: 'Gale warning\n\nStay clear of the shore.',
+      targetBarangayIds: ['00000000-0000-4000-8000-000000000001'],
+      targetHazards: ['storm_surge'],
+      targetLandTypes: ['coastal'],
+      sentAt: expect.any(Date),
+    });
+    expect(repository.findAdvisorySummary).toHaveBeenCalledWith(broadcastId);
+    expect(channels.send).not.toHaveBeenCalled();
+  });
+
+  it('does not resend historical incident-type targets to a broader audience', async () => {
+    const repository = {
+      findAdvisoryForResend: vi.fn().mockResolvedValue({
+        messageBody: 'Historical advisory',
+        targetBarangayIds: [],
+        targetHazards: [],
+        targetLandTypes: [],
+        targetHazard: null,
+        targetIncidentTypeId: 'incident-type-1',
+      }),
+      createAdvisory: vi.fn(),
+    };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      {} as ChannelsService,
+    );
+
+    await expect(
+      service.resendAdvisory(broadcastId, responderId),
+    ).rejects.toThrow(
+      'This advisory uses a historical target and cannot be resent',
+    );
+    expect(repository.createAdvisory).not.toHaveBeenCalled();
   });
 });

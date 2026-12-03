@@ -52,7 +52,11 @@ import { BarangayMap, geoQueries } from '@/features/geo';
 import { label } from '@/lib/format';
 import { BroadcastCard } from './broadcast-card';
 import { formatDeliverySummary } from '../lib/delivery-summary';
-import { broadcastQueries, useCreateAdvisoryMutation } from '../queries';
+import {
+  broadcastQueries,
+  useCreateAdvisoryMutation,
+  useResendAdvisoryMutation,
+} from '../queries';
 
 /** Starting points that fill both the title and the message. */
 const quickTemplates = [
@@ -348,6 +352,7 @@ function ComposeCard() {
 /** Recently sent advisories, searchable, scrolling under a fixed header. */
 function SentAdvisories() {
   const [filter, setFilter] = useState('');
+  const resendAdvisory = useResendAdvisoryMutation();
   const { data, isPending, isError, refetch } = useQuery(
     broadcastQueries.recentAdvisories(),
   );
@@ -378,6 +383,18 @@ function SentAdvisories() {
         </InputGroup>
       </div>
 
+      {resendAdvisory.data && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Advisory resent.{' '}
+          {formatDeliverySummary(resendAdvisory.data.deliveries)}.
+        </p>
+      )}
+      {resendAdvisory.error && (
+        <p role="alert" className="text-sm text-destructive">
+          Could not resend advisory: {resendAdvisory.error.message}
+        </p>
+      )}
+
       <div className="flex flex-col gap-3 md:min-h-0 md:flex-1 md:overflow-y-auto">
         {isPending ? (
           <div
@@ -400,8 +417,13 @@ function SentAdvisories() {
               message={advisory.messageBody}
               deliveries={advisory.deliveries}
               onResend={() => {
-                // Send this advisory again.
+                resendAdvisory.reset();
+                resendAdvisory.mutate(advisory.id);
               }}
+              isResending={
+                resendAdvisory.isPending &&
+                resendAdvisory.variables === advisory.id
+              }
             />
           ))
         ) : (

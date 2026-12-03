@@ -12,6 +12,7 @@ type BroadcastCardProps = {
   message: string;
   deliveries: BroadcastSummary['deliveries'];
   onResend: () => void;
+  isResending?: boolean;
 };
 
 /** One sent broadcast; the whole card opens its page, and Resend sits above the link. */
@@ -22,6 +23,7 @@ export function BroadcastCard({
   message,
   deliveries,
   onResend,
+  isResending = false,
 }: BroadcastCardProps) {
   return (
     <article className="relative flex flex-col gap-2 rounded-xl border bg-card p-4 transition-colors hover:bg-muted/50">
@@ -47,10 +49,11 @@ export function BroadcastCard({
           variant="secondary"
           size="sm"
           className="relative z-10"
+          disabled={isResending}
           onClick={onResend}
         >
           <RotateCw data-icon="inline-start" />
-          Resend
+          {isResending ? 'Resending…' : 'Resend'}
         </Button>
       </div>
     </article>
