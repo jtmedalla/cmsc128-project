@@ -31,10 +31,12 @@ Every write runs in one transaction that first locks the report row (`SELECT …
 
 - **Fields** (`PATCH`): only fields sent change; `null` clears one. Each changed field is one `report_edit` row with the column name and the column's old and new values (IDs, enum values, ISO dates, `{ lng, lat }`). Unchanged fields write nothing, so saving twice logs once. The detail returns `incidentTypeId` and `barangayId` edits as names.
 - **Victims**: `victims` is the whole list after the edit. A victim with an `id` is updated if it changed, one without is added, and one left out is retired through `victim.removed_at`, never deleted. Each is one `field: 'victim'` row holding the victim, `null` on the side where it didn't exist. An ID from another report is a 400.
+- **Changed since loaded**: every `PATCH` carries the `updatedAt` the form loaded. If the locked row's `updatedAt` differs, another responder, a status change or intake wrote since, and the save gets a 409 instead of replacing their work.
+- **References**: a new `incidentTypeId` must be an active type and a new `barangayId` must exist; otherwise 400.
 - **Intake still open**: while the report is `pending` and the resident messaged about it within `OPEN_REPORT_MINUTES`, field edits get a 409 so intake's next answer can't overwrite them (`intakeOpen` in the detail).
 - **Status** (`POST …/status`): `REPORT_STATUS_TRANSITIONS` is the data model's lifecycle; no step is skipped and none goes back. The first move out of `pending` sets `reviewed_by`. Validating is allowed while intake is open; intake only continues `pending` reports, so the resident's next message then starts a new report.
 
-On the full report page, the Details card's pencil opens `EditReportDialog`, the same fields as New report (reused from `@/features/intake`), and sends only what the responder changed. It is disabled while `intakeOpen`. Changing "Anyone hurt?" away from Yes removes the victims. `ReportStatusActions` shows a button per legal next move; Validate and Mark invalid ask first in an alert dialog. The History sheet lists `edits` in words.
+On the full report page, the Details card's pencil opens `EditReportDialog`, the same fields as New report (reused from `@/features/intake`), and sends only what the responder changed, compared with the report as it was when the dialog opened. It is disabled while `intakeOpen`; the detail refetches every minute while it is, so the pencil enables once the window closes. Changing "Anyone hurt?" away from Yes removes the victims. `ReportStatusActions` shows a button per legal next move; Validate and Mark invalid ask first in an alert dialog. The History sheet lists `edits` in words.
 
 ## Dashboard home widgets
 
