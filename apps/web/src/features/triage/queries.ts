@@ -15,7 +15,6 @@ export const reportQueries = {
   all: () => ['reports'] as const,
 
   /** Every report for the incidents list, newest first. */
-  // TODO(#38): invalidate on report:created / report:updated for live updates.
   feed: () =>
     queryOptions({
       queryKey: [...reportQueries.all(), 'feed'],

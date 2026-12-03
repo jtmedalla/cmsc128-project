@@ -32,11 +32,11 @@ Triage exports these widgets for `/dashboard`:
 - `ResponseTimes`: the typical (median) time from report to confirmed, confirmed to help sent and report to help sent, with the change from last week.
 - `ReportTrends`: the Trends section (#64): reports over time stacked by severity, and by severity, incident type and barangay, as shadcn charts colored with the report state tokens. The caller owns the range; the home keeps it in `?range=` (7 days when absent), and the last range's charts stay up while the next loads.
 
-Each has its own loading, empty and error state. `useReportLiveUpdates()` refetches every report query on `report:created` and `report:updated`, and after the socket reconnects, so a page that calls it stays current.
+Each has its own loading, empty and error state. `useReportLiveUpdates()` refetches every report query on `report:created` and `report:updated`, and after the socket reconnects. `DashboardLayout` calls it once, so every dashboard page that shows reports (home, incidents, full report, map) stays current without a refresh.
 
 ## Incidents workspace
 
-`/dashboard/incidents` follows the wireframe's Incident Feed: report cards on the left, and a quick view of the selected report's chat and details beside them. Selecting a card sets `?report=<id>` and stays on the same route, as the sitemap asks; a refresh or shared link keeps the selection. With none selected, both panes prompt to select a report. The Table and Kanban tabs, Sort and the message box are shown disabled until their features exist.
+`/dashboard/incidents` follows the wireframe's Incident Feed: report cards on the left, and a quick view of the selected report's chat and details beside them. Selecting a card sets `?report=<id>` and stays on the same route, as the sitemap asks; a refresh or shared link keeps the selection. With none selected, both panes prompt to select a report. The Table and Kanban tabs, Sort and the message box are shown disabled until their features exist. A `<LiveStatus />` badge in the toolbar says whether the feed updates by itself, and a card for a report under five minutes old reads New (`isNewReport`, the same rule as `ReportQueue`).
 
 The quick view's header links to `/dashboard/incidents/:reportId`, the full report page (responders and admins): details, victims, location, messages, edit history and referrals. It is read-only; the status actions, Edit details and Edit history (#39), replies (#12), the map (#66) and referrals (#63) are shown disabled or as placeholders. A breadcrumb leads back to the feed.
 

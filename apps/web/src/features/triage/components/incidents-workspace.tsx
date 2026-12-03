@@ -7,8 +7,10 @@ import { IncidentTypeLabel } from '@/components/incident-type-label';
 import { LoadError } from '@/components/load-error';
 import { ResidentLabel } from '@/components/resident-label';
 import { LocationLabel } from '@/components/location-label';
+import { LiveStatus } from '@/features/realtime';
 import { SeverityBadge, StatusBadge } from '@/components/report-badges';
 import { ReportDetails, SelectReportPrompt } from './report-details';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   InputGroup,
@@ -24,6 +26,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { formatLocation, formatTimeAgo, label } from '@/lib/format';
+import { useNow } from '../hooks/use-now';
+import { isNewReport } from '../lib/is-new-report';
 import { reportQueries } from '../queries';
 
 /**
@@ -71,10 +75,11 @@ export function IncidentsWorkspace({ selectedId }: { selectedId?: string }) {
             onChange={(event) => setSearch(event.target.value)}
           />
         </InputGroup>
-        {/* TODO(#38): sorting. */}
+        {/* TODO(#40): sorting. */}
         <Button variant="outline" disabled>
           <ArrowDownUp /> Sort
         </Button>
+        <LiveStatus className="ml-auto" />
       </div>
       <div className="min-h-0 flex-1 overflow-hidden rounded-xl border bg-card">
         {isMobile ? (
@@ -114,6 +119,8 @@ function matches(report: ReportFeedItem, search: string) {
 /** The feed; each item opens its report's quick view beside the list. */
 function ReportList({ search }: { search: string }) {
   const { data, isPending, isError, refetch } = useQuery(reportQueries.feed());
+  // Rerender every minute so "New" and "5 minutes ago" stay true.
+  const now = useNow();
 
   if (isPending) {
     return (
@@ -150,7 +157,7 @@ function ReportList({ search }: { search: string }) {
     <ul className="divide-y">
       {shown.map((report) => (
         <li key={report.id}>
-          <ReportItem report={report} />
+          <ReportItem report={report} now={now} />
         </li>
       ))}
     </ul>
@@ -164,7 +171,7 @@ function victimsText(count: number) {
 }
 
 /** One feed item: type and badges, the first message, then place, reporter and time. */
-function ReportItem({ report }: { report: ReportFeedItem }) {
+function ReportItem({ report, now }: { report: ReportFeedItem; now: Date }) {
   const location = formatLocation(report.locationText, report.barangay?.name);
 
   return (
@@ -181,6 +188,7 @@ function ReportItem({ report }: { report: ReportFeedItem }) {
           <IncidentTypeLabel type={report.incidentType} />
         </h3>
         <div className="flex shrink-0 gap-1">
+          {isNewReport(report.createdAt, now) && <Badge>New</Badge>}
           {report.severity && <SeverityBadge severity={report.severity} />}
           <StatusBadge status={report.status} />
         </div>

@@ -37,6 +37,7 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Wordmark } from '@/components/wordmark';
 import { useRealtimeConnection } from '@/features/realtime';
+import { useReportLiveUpdates } from '@/features/triage';
 
 const route = getRouteApi('/dashboard/_app');
 
@@ -138,6 +139,8 @@ function NavGroup({ label, items }: { label?: string; items: NavItem[] }) {
 export function DashboardLayout() {
   const { session } = route.useRouteContext();
   useRealtimeConnection();
+  // Every dashboard page that lists reports stays live without a refresh.
+  useReportLiveUpdates();
 
   return (
     <TooltipProvider>

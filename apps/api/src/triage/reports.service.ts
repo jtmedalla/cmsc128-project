@@ -7,7 +7,7 @@ export class ReportsService {
   constructor(private readonly repository: TriageRepository) {}
 
   /** Every report for the feed list, newest first. */
-  // TODO(#38): sort, filters and live updates.
+  // TODO(#40): sort and filters.
   findFeed(): Promise<ReportFeedItem[]> {
     return this.repository.findFeed();
   }

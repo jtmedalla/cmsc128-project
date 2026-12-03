@@ -114,7 +114,6 @@ export function IncidentsMap({ focusId }: { focusId?: string }) {
   );
 
   /* Reports that pass the filters; the linked report stays even when they'd hide it. */
-  // TODO(#38): pins follow live updates once the feed query refetches on report events.
   const pinned = useMemo(() => {
     if (!data) return [];
     const shown = applyFilters(data, filters);
