@@ -64,6 +64,20 @@
       "when": 1795258871606,
       "tag": "0008_report_anyone_hurt",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796314894120,
+      "tag": "0009_broadcast_incident_type_target",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796332245380,
+      "tag": "0010_broadcast_barangay_classification_targets",
+      "breakpoints": true
     }
   ]
 }

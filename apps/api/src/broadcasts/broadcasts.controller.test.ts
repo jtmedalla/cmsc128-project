@@ -1,7 +1,8 @@
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
-import type { BroadcastSummary } from '@repo/shared';
+import type { NextFunction, Request, Response } from 'express';
+import type { AdvisoryCreate, BroadcastSummary } from '@repo/shared';
 import { ZodSerializerInterceptor } from 'nestjs-zod';
 import request from 'supertest';
 import {
@@ -32,7 +33,10 @@ const advisory: BroadcastSummary = {
 
 describe('/broadcasts/advisories', () => {
   let app: INestApplication;
-  const broadcasts = { findRecentAdvisories: vi.fn() };
+  const broadcasts = {
+    createAdvisory: vi.fn(),
+    findRecentAdvisories: vi.fn(),
+  };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -43,10 +47,15 @@ describe('/broadcasts/advisories', () => {
       ],
     }).compile();
     app = moduleRef.createNestApplication();
+    app.use((req: Request, _res: Response, next: NextFunction) => {
+      Object.assign(req, { session: { user: { id: 'responder-1' } } });
+      next();
+    });
     await app.init();
   });
 
   beforeEach(() => {
+    broadcasts.createAdvisory.mockReset();
     broadcasts.findRecentAdvisories.mockReset();
   });
 
@@ -70,4 +79,26 @@ describe('/broadcasts/advisories', () => {
       ]);
     },
   );
+
+  it('creates an advisory and returns the persisted delivery counts', async () => {
+    broadcasts.createAdvisory.mockResolvedValue(advisory);
+    const input: AdvisoryCreate = {
+      title: 'Gale warning',
+      message: 'Stay clear of the shore.',
+      targetBarangayIds: [],
+      targetHazards: ['storm_surge'],
+      targetLandTypes: ['coastal'],
+    };
+
+    const res = await request(app.getHttpServer())
+      .post('/broadcasts/advisories')
+      .send(input);
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ ...advisory, sentAt: at.toISOString() });
+    expect(broadcasts.createAdvisory).toHaveBeenCalledWith(
+      input,
+      'responder-1',
+    );
+  });
 });
