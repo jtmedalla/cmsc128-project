@@ -3,7 +3,7 @@ import {
   type DashboardReportInput,
   type SeverityLevel,
 } from '@repo/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { format, parseISO } from 'date-fns';
 import { ChevronDown, Plus } from 'lucide-react';
@@ -35,7 +35,6 @@ import {
   PopoverTrigger,
 } from '@/components/ui/popover';
 import { emptyLocation, LocationPicker } from '@/features/geo';
-import { reportQueries } from '@/features/triage';
 import { api } from '@/lib/api';
 import { toVictimInputs, type VictimsValue, victimsValid } from '../victims';
 import { IncidentTypeSelect } from './incident-type-select';
@@ -169,7 +168,6 @@ function DateTimeField({
 export function NewReportDialog() {
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState(empty);
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const set =
     (
@@ -185,7 +183,6 @@ export function NewReportDialog() {
     mutationFn: (input: DashboardReportInput) =>
       api.post('/intake/reports', input, createdReportSchema),
     onSuccess: async ({ id }) => {
-      await queryClient.invalidateQueries({ queryKey: reportQueries.all() });
       setOpen(false);
       setValues(empty);
       toast.success('Report created');
