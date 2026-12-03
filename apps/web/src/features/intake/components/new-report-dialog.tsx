@@ -165,7 +165,12 @@ export function DateTimeField({
  * The header's New report button: logs a phone or radio report with the
  * signed-in responder as its creator (FR38), then opens it in the feed.
  */
-export function NewReportDialog() {
+/** `onCreated` lets the page refresh what lists reports, without intake importing it. */
+export function NewReportDialog({
+  onCreated,
+}: {
+  onCreated?: () => Promise<unknown>;
+}) {
   const [open, setOpen] = useState(false);
   const [values, setValues] = useState(empty);
   const navigate = useNavigate();
@@ -183,6 +188,7 @@ export function NewReportDialog() {
     mutationFn: (input: DashboardReportInput) =>
       api.post('/intake/reports', input, createdReportSchema),
     onSuccess: async ({ id }) => {
+      await onCreated?.();
       setOpen(false);
       setValues(empty);
       toast.success('Report created');
