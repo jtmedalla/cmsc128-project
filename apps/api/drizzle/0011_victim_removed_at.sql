@@ -1,1 +1,1 @@
-ALTER TABLE "victim" ADD COLUMN "removed_at" timestamp;
+ALTER TABLE "victim" ADD COLUMN IF NOT EXISTS "removed_at" timestamp;

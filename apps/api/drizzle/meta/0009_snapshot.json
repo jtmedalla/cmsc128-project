@@ -2070,12 +2070,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
