@@ -240,4 +240,42 @@ describe('EmergencyBroadcasts', () => {
       targetLandTypes: ['coastal'],
     });
   });
+
+  it('resends an advisory and shows the new delivery counts', async () => {
+    const resentBroadcast = {
+      id: '2b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b',
+      kind: 'advisory',
+      messageBody: 'Gale warning\n\nStay clear of the shore.',
+      sentAt: '2026-10-29T09:30:00.000Z',
+      createdBy: { id: 'responder-1', name: 'Maria Santos' },
+      deliveries: { queued: 0, sent: 1, failed: 0, outside_window: 2 },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, request?: RequestInit) => {
+        if (request?.method !== 'POST') {
+          return Promise.resolve(
+            new Response(JSON.stringify(barangays), { status: 200 }),
+          );
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify(resentBroadcast), { status: 201 }),
+        );
+      }),
+    );
+    renderWorkspace();
+
+    await screen.findByText(/Residents in high-risk zones/);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Resend' })[0]!);
+
+    expect(
+      await screen.findByText('Advisory resent. 1 sent · 2 outside window.'),
+    ).toBeDefined();
+    const [url] = vi
+      .mocked(fetch)
+      .mock.calls.find(([, request]) => request?.method === 'POST')!;
+    expect(url).toContain(
+      '/broadcasts/0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b/resend',
+    );
+  });
 });

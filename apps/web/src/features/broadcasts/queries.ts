@@ -57,3 +57,22 @@ export function useCreateAdvisoryMutation() {
     },
   });
 }
+
+/** Resends a sent advisory to its saved target and adds the new send to recent. */
+export function useResendAdvisoryMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post(`/broadcasts/${id}/resend`, undefined, broadcastSummarySchema),
+    onSuccess: (created) => {
+      queryClient.setQueryData<BroadcastSummary[]>(
+        broadcastQueries.recentAdvisories().queryKey,
+        (current = []) =>
+          [created, ...current.filter((item) => item.id !== created.id)].slice(
+            0,
+            5,
+          ),
+      );
+    },
+  });
+}
