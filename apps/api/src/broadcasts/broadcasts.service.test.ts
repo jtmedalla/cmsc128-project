@@ -22,7 +22,7 @@ describe('BroadcastsService.createAdvisory', () => {
     vi.restoreAllMocks();
   });
 
-  it('sends within the 24-hour window and records sent, failed and outside-window outcomes', async () => {
+  it('sends only within the 24-hour window and records each delivery outcome', async () => {
     const repository = {
       createAdvisory: vi.fn(),
       updateDeliveryStatus: vi.fn().mockResolvedValue(undefined),
@@ -46,7 +46,7 @@ describe('BroadcastsService.createAdvisory', () => {
       messageBody: 'Gale warning\n\nStay clear of the shore.',
       sentAt: new Date('2026-10-29T08:30:00.000Z'),
       createdBy: { id: responderId, name: 'Maria Santos' },
-      deliveries: { queued: 0, sent: 1, failed: 1, outside_window: 1 },
+      deliveries: { queued: 0, sent: 1, failed: 1, outside_window: 2 },
     };
     repository.createAdvisory.mockImplementation(
       async ({ sentAt }: { sentAt: Date }) => {
@@ -63,8 +63,9 @@ describe('BroadcastsService.createAdvisory', () => {
         return {
           id: broadcastId,
           recipients: [
-            recipient('sent', new Date(sentAt.getTime() - 24 * hour)),
+            recipient('sent', new Date(sentAt.getTime() - 24 * hour + 1)),
             recipient('failed', new Date(sentAt.getTime() - 1 * hour)),
+            recipient('boundary', new Date(sentAt.getTime() - 24 * hour)),
             recipient('outside', new Date(sentAt.getTime() - 24 * hour - 1)),
           ],
         };
@@ -90,6 +91,7 @@ describe('BroadcastsService.createAdvisory', () => {
       expect.arrayContaining([
         ['delivery-sent', 'sent', expect.any(Date)],
         ['delivery-failed', 'failed', null],
+        ['delivery-boundary', 'outside_window', null],
         ['delivery-outside', 'outside_window', null],
       ]),
     );

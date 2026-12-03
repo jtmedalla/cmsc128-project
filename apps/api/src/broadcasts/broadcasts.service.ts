@@ -39,7 +39,7 @@ export class BroadcastsService {
     await Promise.all(
       recipients.map(async (recipient) => {
         if (
-          sentAt.getTime() - recipient.lastInboundAt.getTime() >
+          sentAt.getTime() - recipient.lastInboundAt.getTime() >=
           MESSAGING_WINDOW_MS
         ) {
           await this.repository.updateDeliveryStatus(
