@@ -13,6 +13,7 @@ Both need a signed-in responder or admin (`@Roles` on the controller); any other
 - `GET /residents`: every resident as a `residentListItemSchema`, ordered by name. Carries the barangay name, report count and last messaged time.
 - `GET /residents/:id`: one resident as `residentProfileSchema`, the list item plus `age`, `sex` and `locationText`. 400 for a malformed ID, 404 when no resident has it. Keep it off public pages as it carries the contact number.
 - `PUT /residents/:id`: replaces a resident's editable details and returns the saved profile as `residentProfileSchema`. 400 for a malformed ID or invalid body, 404 when no resident has that ID. Any signed-in responder or admin can edit (`@Roles` on the controller).
+- `GET /residents/:id/edits`: every edit on the profile as `residentEditSchema` with new field value and old field value, user that did the edit, and date of editing, sorted by newest edit. 400 for a malformed ID or invalid body, 404 when no resident has that ID.
 
 `ResidentsService` keeps the shared columns in `listColumns` so the list and the profile don't drift.
 
@@ -34,7 +35,7 @@ The profile page's **Edit profile** button opens a dialog (`apps/web/src/feature
 - `useUpdateResident` (`features/residents/mutations.ts`) sends the request, then invalidates `residentQueries.all()`. That refreshes the directory and the profile.
 - The form mounts only while the dialog is open, so each edit starts from current data and cancelled edits are discarded.
 - Contact numbers go through `contactNumberSchema`, so `+63 909-992-3581` is saved as `09099923581`, the same as in chat. The saved number is what the next report reuses.
-- Edits are not audited. `ReportEdit` covers reports only.
+- Edits are audited with one row per changed field, written in the update transaction, no-op saves record nothing.
 
 ## Contracts
 

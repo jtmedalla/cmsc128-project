@@ -16,6 +16,7 @@ erDiagram
     VICTIM["Victim"]
     MESSAGE["Message"]
     REPORT_EDIT["ReportEdit"]
+    RESIDENT_EDIT["ResidentEdit"]
     BROADCAST["Broadcast"]
     BROADCAST_OPTION["BroadcastOption"]
     BROADCAST_DELIVERY["BroadcastDelivery"]
@@ -38,6 +39,9 @@ erDiagram
     REPORT |o--o{ MESSAGE : "is discussed in"
     USER |o--o{ REPORT : "creates, reviews"
     USER |o--o{ MESSAGE : "sends"
+
+    USER ||--o{ RESIDENT_EDIT : "makes"
+    RESIDENT ||--o{ RESIDENT_EDIT : "is corrected by"
 
     REPORT ||--o{ REPORT_EDIT : "is corrected by"
     USER ||--o{ REPORT_EDIT : "makes"
@@ -70,6 +74,7 @@ erDiagram
 | Victim            | A person hurt in a report, without a name                           |
 | Message           | One inbound or outbound chat message                                |
 | ReportEdit        | One correction or status change to a report                         |
+| ResidentEdit      | One correction or change to a resident                              |
 | Broadcast         | An advisory or survey sent to many residents                        |
 | BroadcastOption   | An answer a survey offers                                           |
 | BroadcastDelivery | One send of a broadcast to one resident on one channel              |
