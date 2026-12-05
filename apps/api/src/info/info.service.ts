@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { type Hotline, officeInfo } from '@repo/shared';
+import { type FaqEntry, type Hotline, officeInfo } from '@repo/shared';
 import { env } from '../config/env.js';
-import { InfoRepository, type KnowledgeAnswer } from './info.repository.js';
+import { InfoRepository } from './info.repository.js';
 
 /** Always first, as on `/info/hotlines`, even when the agency list fails. */
 export const NATIONAL_HOTLINE: Hotline = {
@@ -111,6 +111,7 @@ const STOP_WORDS = new Set([
   'whom',
   'whose',
   'when',
+  'where',
   'why',
   'how',
   'this',
@@ -176,9 +177,16 @@ const STOP_WORDS = new Set([
   'kapag',
   'mag',
   'nga',
+  // Words for opening times that also describe bridges and centers, so they
+  // don't name a topic on their own. The office fallback still sees them.
+  'open',
+  'bukas',
+  'abli',
+  'close',
+  'closed',
   // Names every entry shares, so they say nothing about the topic.
   'migo',
-  'mdrmmo',
+  'mdrrmo',
   'miagao',
   'ang',
   'ng',
@@ -286,11 +294,7 @@ function withSynonyms(terms: Set<string>) {
 }
 
 /** How well an entry answers a question: a title term weighs more than a body term. */
-function score(
-  entry: KnowledgeAnswer,
-  direct: Set<string>,
-  asked: Set<string>,
-) {
+function score(entry: FaqEntry, direct: Set<string>, asked: Set<string>) {
   const title = entryTerms(entry.title);
   const body = entryTerms(entry.body);
   let titleHits = 0;
@@ -318,6 +322,11 @@ export class InfoService {
   /** Public, active agencies with a number, by name. */
   hotlines(): Promise<Hotline[]> {
     return this.repository.findHotlines();
+  }
+
+  /** Every active entry `/faq` lists, by title. */
+  faq(): Promise<FaqEntry[]> {
+    return this.repository.findActiveKnowledgeEntries();
   }
 
   /**
@@ -352,7 +361,7 @@ export class InfoService {
    * be read. Ties go to the entry listed first (by title).
    */
   private async answerFromKnowledge(text: string): Promise<string | null> {
-    let entries: KnowledgeAnswer[];
+    let entries: FaqEntry[];
     try {
       entries = await this.repository.findActiveKnowledgeEntries();
     } catch (error) {
@@ -361,7 +370,7 @@ export class InfoService {
     }
     const direct = directTerms(contentWords(text));
     const asked = withSynonyms(direct);
-    let best: { entry: KnowledgeAnswer; score: number } | null = null;
+    let best: { entry: FaqEntry; score: number } | null = null;
     for (const entry of entries) {
       const entryScore = score(entry, direct, asked);
       if (entryScore > (best?.score ?? 0)) best = { entry, score: entryScore };

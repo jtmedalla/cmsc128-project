@@ -8,18 +8,24 @@ vi.mock('../config/env.js', () => ({
 }));
 
 const officeEntry = {
-  title: 'Office hours and location',
+  id: '00000000-0000-4000-8000-000000000001',
+  title: 'Where is the office and when is it open?',
   body: 'The office is at the Municipal Hall and open every day.',
+  language: 'eng' as const,
 };
 
 const staffEntry = {
-  title: 'Staff roles and contacts',
+  id: '00000000-0000-4000-8000-000000000002',
+  title: 'Who are the staff at MDRRMO?',
   body: `${officeInfo.name}'s staff, by role — ${officeInfo.staff}. Office phone: ${officeInfo.phone}.`,
+  language: 'eng' as const,
 };
 
 const goBagEntry = {
+  id: '00000000-0000-4000-8000-000000000003',
   title: 'Ano ang dapat sulod sang go-bag?',
   body: 'Tubig, pagkaon, flashlight, radyo, bulong, kopya sang ID kag mga dokumento.',
+  language: 'hil' as const,
 };
 
 const entries = [officeEntry, staffEntry, goBagEntry];
@@ -27,11 +33,11 @@ const entries = [officeEntry, staffEntry, goBagEntry];
 /** Mirrors the seeded entries, so fallback tests cover the real titles. */
 const seededEntries = [
   {
-    title: 'Office hours and location',
+    title: 'Where is the office and when is it open?',
     body: `${officeInfo.name} is at ${officeInfo.address}. ${officeInfo.hours}`,
   },
   {
-    title: 'Staff roles and contacts',
+    title: 'Who are the staff at MDRRMO?',
     body: `${officeInfo.name}'s staff, by role — ${officeInfo.staff}. Office phone: ${officeInfo.phone}.`,
   },
   {
@@ -145,12 +151,16 @@ describe('InfoService.answer', () => {
   it('prefers the entry whose title names the topic', async () => {
     repository.findActiveKnowledgeEntries.mockResolvedValue([
       {
+        id: '00000000-0000-4000-8000-000000000004',
         title: 'Go-bag contents',
         body: 'Water, food and a flashlight for three days.',
+        language: 'eng',
       },
       {
+        id: '00000000-0000-4000-8000-000000000005',
         title: 'Evacuation centers',
         body: 'Bring your go-bag to the barangay hall.',
+        language: 'eng',
       },
     ]);
 
@@ -163,6 +173,7 @@ describe('InfoService.answer', () => {
     'Where is the nearest evacuation center?',
     'Is the bridge in Tigbauan open?',
     'How does MIGO work?',
+    'Does MDRRMO give relief goods?',
     'What should I do if I hit my head?',
     'Paano mag-apply ng scholarship?',
     'Ano ang gagawin kapag may bagyo?',
