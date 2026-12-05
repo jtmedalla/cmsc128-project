@@ -4,7 +4,7 @@ import { DetailItem } from '@/components/detail-item';
 import { LoadError } from '@/components/load-error';
 import { SexLabel } from '@/components/sex-label';
 import { LocationLabel } from '@/components/location-label';
-import { formatLocation, LANGUAGE_LABELS } from '@/lib/format';
+import { LANGUAGE_LABELS } from '@/lib/format';
 import {
   Breadcrumb,
   BreadcrumbItem,
