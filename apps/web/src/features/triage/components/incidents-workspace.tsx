@@ -62,8 +62,8 @@ const SORT_OPTIONS: { label: string; sort: ReportSort; dir: SortDir }[] = [
 /**
  * `/dashboard/incidents`: the reports as a feed, a table or a board (`?view=`),
  * sorted by `?sort=` and `?dir=`. The quick view of `selectedId` (from
- * `?report=`) always sits beside the feed, opens in a sheet over the table, and
- * sits beside the board once a report is picked.
+ * `?report=`) always sits beside the feed, and opens in a sheet over the table
+ * or board once a report is picked.
  */
 export function IncidentsWorkspace({
   selectedId,
@@ -176,10 +176,10 @@ export function IncidentsWorkspace({
         <LiveStatus className="ml-auto" />
       </div>
       <div className="min-h-0 flex-1 overflow-hidden rounded-xl border bg-card">
-        {view === 'table' ? (
+        {view !== 'feed' ? (
           <>
-            {table}
-            {/* On a phone a row opens the full report page instead. */}
+            {view === 'table' ? table : board}
+            {/* On a phone a row or card opens the full report page instead. */}
             {selectedId && !isMobile && (
               <QuickViewSheet
                 reportId={selectedId}
@@ -187,25 +187,6 @@ export function IncidentsWorkspace({
               />
             )}
           </>
-        ) : view === 'board' ? (
-          // The pane opens only once a card is picked, and never on a phone.
-          selectedId && !isMobile ? (
-            // Keyed apart from the feed's group, so it doesn't inherit the feed's 30/70.
-            <ResizablePanelGroup key="board" orientation="horizontal">
-              <ResizablePanel defaultSize="40" minSize="40">
-                {board}
-              </ResizablePanel>
-              <ResizableHandle withHandle />
-              <ResizablePanel defaultSize="60" minSize="25" maxSize="60">
-                <ReportDetails
-                  reportId={selectedId}
-                  onClose={() => setSearchParams({ report: undefined })}
-                />
-              </ResizablePanel>
-            </ResizablePanelGroup>
-          ) : (
-            board
-          )
         ) : isMobile ? (
           <div className="flex flex-col divide-y">
             {list}

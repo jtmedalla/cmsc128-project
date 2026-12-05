@@ -195,6 +195,19 @@ describe('IncidentsWorkspace', () => {
     expect(within(dispatched).getByText('1')).toBeDefined();
   });
 
+  it('opens the quick view in a sheet over the board', async () => {
+    // A fresh response per request: the board and the quick view both fetch.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify([item])))),
+    );
+    renderWithProviders(<IncidentsWorkspace view="board" selectedId={id} />, {
+      path: '/dashboard/incidents',
+    });
+    await screen.findByRole('region', { name: 'Pending reports' });
+    expect(screen.getByRole('dialog', { name: 'Quick view' })).toBeDefined();
+  });
+
   it('shows the table alone until a report is picked, then the sheet', async () => {
     respondWith(200, [item]);
     const { unmount } = renderWithProviders(
