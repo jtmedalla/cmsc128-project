@@ -10,6 +10,7 @@ import { ResidentLabel } from '@/components/resident-label';
 import { LocationLabel } from '@/components/location-label';
 import { LiveStatus } from '@/features/realtime';
 import { SeverityBadge, StatusBadge } from '@/components/report-badges';
+import { QuickViewSheet } from './quick-view-sheet';
 import { ReportDetails, SelectReportPrompt } from './report-details';
 import { ReportTable } from './report-table';
 import { Badge } from '@/components/ui/badge';
@@ -60,7 +61,8 @@ const SORT_OPTIONS: { label: string; sort: ReportSort; dir: SortDir }[] = [
 /**
  * `/dashboard/incidents`: the reports as a feed or a table (`?view=`), sorted
  * by `?sort=` and `?dir=`. The quick view of `selectedId` (from `?report=`)
- * always sits beside the feed, and beside the table once a row is picked.
+ * always sits beside the feed, and opens in a sheet over the table once a row
+ * is picked.
  */
 export function IncidentsWorkspace({
   selectedId,
@@ -170,25 +172,16 @@ export function IncidentsWorkspace({
       </div>
       <div className="min-h-0 flex-1 overflow-hidden rounded-xl border bg-card">
         {view === 'table' ? (
-          // The pane opens only once a row is picked, and never on a phone.
-          selectedId && !isMobile ? (
-            // Keyed apart from the feed's group, so it doesn't inherit the feed's 30/70.
-            <ResizablePanelGroup key="table" orientation="horizontal">
-              <ResizablePanel defaultSize="40" minSize="40">
-                {table}
-              </ResizablePanel>
-              <ResizableHandle withHandle />
-              {/* Opens at its widest, 60%, so the table shows up to Barangay. */}
-              <ResizablePanel defaultSize="60" minSize="25" maxSize="60">
-                <ReportDetails
-                  reportId={selectedId}
-                  onClose={() => setSearchParams({ report: undefined })}
-                />
-              </ResizablePanel>
-            </ResizablePanelGroup>
-          ) : (
-            table
-          )
+          <>
+            {table}
+            {/* On a phone a row opens the full report page instead. */}
+            {selectedId && !isMobile && (
+              <QuickViewSheet
+                reportId={selectedId}
+                onClose={() => setSearchParams({ report: undefined })}
+              />
+            )}
+          </>
         ) : isMobile ? (
           <div className="flex flex-col divide-y">
             {list}

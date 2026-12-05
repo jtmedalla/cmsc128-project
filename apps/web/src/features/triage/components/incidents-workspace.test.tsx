@@ -131,7 +131,7 @@ describe('IncidentsWorkspace', () => {
     expect(rows[1]?.textContent).toContain('Fire');
   });
 
-  it('opens the quick view beside the table when a row is clicked', async () => {
+  it('opens the quick view when a table row is clicked', async () => {
     respondWith(200, [item]);
     renderWithProviders(
       <>
@@ -148,7 +148,7 @@ describe('IncidentsWorkspace', () => {
     );
   });
 
-  it('shows the table alone until a report is picked, then the pane', async () => {
+  it('shows the table alone until a report is picked, then the sheet', async () => {
     respondWith(200, [item]);
     const { unmount } = renderWithProviders(
       <IncidentsWorkspace view="table" />,
@@ -167,6 +167,7 @@ describe('IncidentsWorkspace', () => {
       path: '/dashboard/incidents',
     });
     await screen.findByRole('table');
+    expect(screen.getByRole('dialog', { name: 'Quick view' })).toBeDefined();
     expect(screen.getByRole('region', { name: 'Details' })).toBeDefined();
   });
 });
