@@ -34,4 +34,9 @@ export class ResidentsController {
   edits(@Param() { id }: ResidentIdParamsDto) {
     return this.residents.edits(id);
   }
+
+  @Get(':id/reports')
+  listReports(@Param() { id }: ResidentIdParamsDto) {
+    return this.residents.listReports(id);
+  }
 }

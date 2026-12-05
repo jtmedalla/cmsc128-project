@@ -124,4 +124,16 @@ export class ResidentsRepository {
       newValue: checkValue(row.newValue),
     }));
   }
+  findReports(residentId: string) {
+    return this.db
+      .select({
+        id: report.id,
+        status: report.status,
+        severity: report.severity,
+        createdAt: report.createdAt,
+      })
+      .from(report)
+      .where(eq(report.residentId, residentId))
+      .orderBy(desc(report.createdAt));
+  }
 }

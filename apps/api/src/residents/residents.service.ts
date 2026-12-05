@@ -4,6 +4,7 @@ import {
   residentEditSchema,
   residentListItemSchema,
   residentProfileSchema,
+  residentReportSchema,
 } from '@repo/shared';
 import { ResidentsRepository } from './residents.repository.js';
 
@@ -33,5 +34,10 @@ export class ResidentsService {
     await this.get(id); // 404 for an unknown resident
     const rows = await this.repository.findEdits(id);
     return rows.map((row) => residentEditSchema.encode(row));
+  }
+
+  async listReports(id: string) {
+    const rows = await this.repository.findReports(id);
+    return rows.map((row) => residentReportSchema.encode(row));
   }
 }

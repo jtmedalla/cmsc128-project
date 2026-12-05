@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { stringToDate } from '../codecs.js';
-import { languageSchema, sexSchema } from '../enums.js';
+import {
+  languageSchema,
+  sexSchema,
+  reportStatusSchema,
+  severityLevelSchema,
+} from '../enums.js';
 import { contactNumberSchema } from '../index.js';
 
 export const residentListItemSchema = z.object({
@@ -40,7 +45,6 @@ export const residentEditValueSchema = z
   .union([z.string(), z.number(), z.boolean()])
   .nullable();
 
-/** One changed field of a resident's profile, with who changed it and when. */
 export const residentEditSchema = z.object({
   id: z.uuid(),
   responder: z.object({ id: z.string(), name: z.string() }),
@@ -50,6 +54,16 @@ export const residentEditSchema = z.object({
   newValue: residentEditValueSchema,
   editedAt: stringToDate,
 });
+/** One report a resident sent, as their profile lists it. */
+export const residentReportSchema = z.object({
+  id: z.uuid(),
+  status: reportStatusSchema,
+  /** Null until a responder or the classifier rates it. */
+  severity: severityLevelSchema.nullable(),
+  createdAt: stringToDate,
+});
+export const residentReportListSchema = z.array(residentReportSchema);
+export type ResidentReport = z.infer<typeof residentReportSchema>;
 
 export type ResidentEdit = z.output<typeof residentEditSchema>;
 export type ResidentUpdate = z.infer<typeof residentUpdateSchema>;
