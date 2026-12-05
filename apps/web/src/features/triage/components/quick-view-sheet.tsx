@@ -32,7 +32,7 @@ export function QuickViewSheet({
           ref={popupRef}
           initialFocus={popupRef}
           aria-label="Quick view"
-          className="fixed inset-y-0 right-0 z-50 flex h-full w-3/5 flex-col border-l bg-popover text-sm text-popover-foreground shadow-lg transition duration-200 ease-in-out data-ending-style:translate-x-[2.5rem] data-ending-style:opacity-0 data-starting-style:translate-x-[2.5rem] data-starting-style:opacity-0"
+          className="fixed inset-y-0 right-0 z-50 flex h-full w-3/5 flex-col border-l bg-popover text-sm outline-none text-popover-foreground shadow-lg transition duration-200 ease-in-out data-ending-style:translate-x-[2.5rem] data-ending-style:opacity-0 data-starting-style:translate-x-[2.5rem] data-starting-style:opacity-0"
         >
           <ReportDetails reportId={reportId} onClose={onClose} />
         </SheetPrimitive.Popup>
