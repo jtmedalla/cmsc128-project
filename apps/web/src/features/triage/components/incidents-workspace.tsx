@@ -12,6 +12,7 @@ import { LiveStatus } from '@/features/realtime';
 import { SeverityBadge, StatusBadge } from '@/components/report-badges';
 import { QuickViewSheet } from './quick-view-sheet';
 import { ReportDetails, SelectReportPrompt } from './report-details';
+import { ReportBoard } from './report-board';
 import { ReportTable } from './report-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -59,10 +60,10 @@ const SORT_OPTIONS: { label: string; sort: ReportSort; dir: SortDir }[] = [
 ];
 
 /**
- * `/dashboard/incidents`: the reports as a feed or a table (`?view=`), sorted
- * by `?sort=` and `?dir=`. The quick view of `selectedId` (from `?report=`)
- * always sits beside the feed, and opens in a sheet over the table once a row
- * is picked.
+ * `/dashboard/incidents`: the reports as a feed, a table or a board (`?view=`),
+ * sorted by `?sort=` and `?dir=`. The quick view of `selectedId` (from
+ * `?report=`) always sits beside the feed, opens in a sheet over the table, and
+ * sits beside the board once a report is picked.
  */
 export function IncidentsWorkspace({
   selectedId,
@@ -111,6 +112,13 @@ export function IncidentsWorkspace({
       </Reports>
     </section>
   );
+  const board = (
+    <section aria-label="Reports" className="h-full overflow-hidden">
+      <Reports search={search} sort={sort} dir={dir}>
+        {(reports) => <ReportBoard reports={reports} selectedId={selectedId} />}
+      </Reports>
+    </section>
+  );
   const quickView = selectedId ? (
     <ReportDetails reportId={selectedId} />
   ) : (
@@ -121,7 +129,6 @@ export function IncidentsWorkspace({
     // Fills main on wide screens so only the panes scroll, never the page.
     <div className="flex flex-col gap-4 md:h-full">
       <div className="flex flex-wrap items-center gap-2">
-        {/* TODO(#155): enable the board once it exists. */}
         <Tabs
           value={view}
           onValueChange={(value) =>
@@ -131,9 +138,7 @@ export function IncidentsWorkspace({
           <TabsList>
             <TabsTrigger value="feed">Feed</TabsTrigger>
             <TabsTrigger value="table">Table</TabsTrigger>
-            <TabsTrigger value="board" disabled>
-              Board
-            </TabsTrigger>
+            <TabsTrigger value="board">Board</TabsTrigger>
           </TabsList>
         </Tabs>
         <InputGroup className="w-full sm:w-72">
@@ -182,6 +187,25 @@ export function IncidentsWorkspace({
               />
             )}
           </>
+        ) : view === 'board' ? (
+          // The pane opens only once a card is picked, and never on a phone.
+          selectedId && !isMobile ? (
+            // Keyed apart from the feed's group, so it doesn't inherit the feed's 30/70.
+            <ResizablePanelGroup key="board" orientation="horizontal">
+              <ResizablePanel defaultSize="40" minSize="40">
+                {board}
+              </ResizablePanel>
+              <ResizableHandle withHandle />
+              <ResizablePanel defaultSize="60" minSize="25" maxSize="60">
+                <ReportDetails
+                  reportId={selectedId}
+                  onClose={() => setSearchParams({ report: undefined })}
+                />
+              </ResizablePanel>
+            </ResizablePanelGroup>
+          ) : (
+            board
+          )
         ) : isMobile ? (
           <div className="flex flex-col divide-y">
             {list}
