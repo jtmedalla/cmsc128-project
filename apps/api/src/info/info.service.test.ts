@@ -7,13 +7,58 @@ vi.mock('../config/env.js', () => ({
   env: { WEB_URL: 'http://localhost:5173' },
 }));
 
+const officeEntry = {
+  title: 'Office hours and location',
+  body: 'The office is at the Municipal Hall and open every day.',
+};
+
+const staffEntry = {
+  title: 'Staff roles and contacts',
+  body: `${officeInfo.name}'s staff, by role — ${officeInfo.staff}. Office phone: ${officeInfo.phone}.`,
+};
+
+const goBagEntry = {
+  title: 'Ano ang dapat sulod sang go-bag?',
+  body: 'Tubig, pagkaon, flashlight, radyo, bulong, kopya sang ID kag mga dokumento.',
+};
+
+const entries = [officeEntry, staffEntry, goBagEntry];
+
+/** Mirrors the seeded entries, so fallback tests cover the real titles. */
+const seededEntries = [
+  {
+    title: 'Office hours and location',
+    body: `${officeInfo.name} is at ${officeInfo.address}. ${officeInfo.hours}`,
+  },
+  {
+    title: 'Staff roles and contacts',
+    body: `${officeInfo.name}'s staff, by role — ${officeInfo.staff}. Office phone: ${officeInfo.phone}.`,
+  },
+  {
+    title: 'Ano ang dapat sulod sang go-bag?',
+    body: 'Tubig para sa 3 ka adlaw, pagkaon nga indi madali madulot, flashlight, radyo, bulong, kopya sang ID kag mga dokumento, kag ekstra nga bayo.',
+  },
+  {
+    title: 'Paano malalaman ang status ng report ko?',
+    body: 'Pagkatapos mag-report, makakatanggap ka ng link. Buksan ito para makita kung pending, validated, dispatched o resolved na ang report mo. Hindi kailangang mag-login.',
+  },
+  {
+    title: 'Ano ang i-report sa MIGO?',
+    body: 'Sunog, baha, aksidente, guho, linog, kag sin-o man nga nagakinahanglan medikal nga bulig. Kon delikado gid, tawagi man ang hotline.',
+  },
+];
+
 describe('InfoService.answer', () => {
-  const repository = { findHotlines: vi.fn() };
+  const repository = {
+    findHotlines: vi.fn(),
+    findActiveKnowledgeEntries: vi.fn(),
+  };
   const info = new InfoService(repository as unknown as InfoRepository);
 
   beforeEach(() => {
     vi.resetAllMocks();
     repository.findHotlines.mockResolvedValue([]);
+    repository.findActiveKnowledgeEntries.mockResolvedValue([]);
   });
 
   it('answers a contact question with 911 and the public hotlines', async () => {
@@ -62,6 +107,91 @@ describe('InfoService.answer', () => {
 
     expect(answer).toContain(officeInfo.address);
     expect(answer).toContain(officeInfo.hours);
+  });
+
+  it('answers from a matching knowledge-base entry', async () => {
+    repository.findActiveKnowledgeEntries.mockResolvedValue(entries);
+
+    const answer = await info.answer('What should be in my go-bag?');
+
+    expect(answer).toContain('Tubig');
+    expect(answer).toContain('flashlight');
+  });
+
+  it('answers office questions from the entry, not the code', async () => {
+    repository.findActiveKnowledgeEntries.mockResolvedValue(entries);
+
+    const answer = await info.answer('Where is the office?');
+
+    expect(answer).toBe(officeEntry.body);
+  });
+
+  it('answers a staff question from the staff entry', async () => {
+    repository.findActiveKnowledgeEntries.mockResolvedValue(entries);
+
+    const answer = await info.answer('Who are the staff?');
+
+    expect(answer).toBe(staffEntry.body);
+  });
+
+  it('matches a Hiligaynon question through its synonyms', async () => {
+    repository.findActiveKnowledgeEntries.mockResolvedValue(entries);
+
+    const answer = await info.answer('Sin-o ang mga kawani sa MDRRMO?');
+
+    expect(answer).toBe(staffEntry.body);
+  });
+
+  it('prefers the entry whose title names the topic', async () => {
+    repository.findActiveKnowledgeEntries.mockResolvedValue([
+      {
+        title: 'Go-bag contents',
+        body: 'Water, food and a flashlight for three days.',
+      },
+      {
+        title: 'Evacuation centers',
+        body: 'Bring your go-bag to the barangay hall.',
+      },
+    ]);
+
+    const answer = await info.answer('What goes in my go-bag?');
+
+    expect(answer).toContain('Water');
+  });
+
+  it.each([
+    'Where is the nearest evacuation center?',
+    'Is the bridge in Tigbauan open?',
+    'How does MIGO work?',
+    'What should I do if I hit my head?',
+    'Paano mag-apply ng scholarship?',
+    'Ano ang gagawin kapag may bagyo?',
+  ])('falls back instead of guessing for "%s"', async (question) => {
+    repository.findActiveKnowledgeEntries.mockResolvedValue(seededEntries);
+
+    const answer = await info.answer(question);
+
+    expect(answer).toContain("I don't have an answer for that yet");
+    expect(answer).toContain('911');
+    expect(answer).toContain('http://localhost:5173/faq');
+  });
+
+  it('answers whether the office is open from second-person wording', async () => {
+    const answer = await info.answer('Are you open today?');
+
+    expect(answer).toContain(officeInfo.address);
+    expect(answer).toContain(officeInfo.hours);
+  });
+
+  it('falls back when the knowledge base fails', async () => {
+    repository.findActiveKnowledgeEntries.mockRejectedValue(
+      new Error('db down'),
+    );
+
+    const answer = await info.answer('Do you have a rescue dog?');
+
+    expect(answer).toContain('911');
+    expect(answer).toContain('http://localhost:5173/faq');
   });
 
   it('points a question it cannot answer to the hotline and FAQ', async () => {
