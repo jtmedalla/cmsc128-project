@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Pencil, History } from 'lucide-react';
 import { EditResidentDialog } from './edit-resident-dialog';
 import { ResidentEditHistoryDialog } from './resident-edit-history-dialog';
+import { ResidentReportsCard } from './resident-reports-card';
 
 const route = getRouteApi('/dashboard/_app/residents/$residentId');
 
@@ -103,6 +104,7 @@ export function ResidentProfilePage() {
           </dl>
         </CardContent>
       </Card>
+      <ResidentReportsCard residentId={data.id} />
       <EditResidentDialog
         resident={data}
         open={editing}

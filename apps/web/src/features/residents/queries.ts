@@ -2,6 +2,7 @@ import {
   residentEditSchema,
   residentListSchema,
   residentProfileSchema,
+  residentReportListSchema,
 } from '@repo/shared';
 import { queryOptions } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -35,6 +36,15 @@ export const residentQueries = {
       queryKey: [...residentQueries.all(), 'edits', id],
       queryFn: ({ signal }) =>
         api.get(`/residents/${id}/edits`, residentEditSchema.array(), {
+          signal,
+        }),
+    }),
+  /** The reports one resident sent, newest first. */
+  reports: (id: string) =>
+    queryOptions({
+      queryKey: [...residentQueries.all(), 'reports', id],
+      queryFn: ({ signal }) =>
+        api.get(`/residents/${id}/reports`, residentReportListSchema, {
           signal,
         }),
     }),
