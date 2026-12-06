@@ -8,6 +8,7 @@ const id = '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b';
 const advisory = {
   id,
   kind: 'advisory',
+  title: null,
   messageBody: 'Prepare for possible evacuation.',
   sentAt: '2026-10-29T08:30:00.000Z',
   createdBy: { id: 'responder-1', name: 'Maria Santos' },

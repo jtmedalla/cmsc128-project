@@ -8,7 +8,8 @@ const id = '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b';
 const advisory = {
   id,
   kind: 'advisory',
-  messageBody: 'Gale warning\n\nStay clear of the shore.',
+  title: 'Gale warning',
+  messageBody: 'Stay clear of the shore.',
   sentAt: '2026-10-29T08:30:00.000Z',
   createdBy: { id: 'responder-1', name: 'Maria Santos' },
   deliveries: { queued: 1, sent: 12, failed: 2, outside_window: 3 },

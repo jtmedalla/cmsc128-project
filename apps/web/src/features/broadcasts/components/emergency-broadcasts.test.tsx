@@ -65,6 +65,7 @@ function renderWorkspace() {
     {
       id: '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b',
       kind: 'advisory',
+      title: null,
       messageBody:
         'Residents in high-risk zones are advised to prepare for possible evacuation.',
       sentAt: new Date('2026-09-03T06:09:00.000Z'),
@@ -74,6 +75,7 @@ function renderWorkspace() {
     {
       id: '1b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b',
       kind: 'advisory',
+      title: null,
       messageBody:
         'Road monitoring in progress. Expect rerouting along main thoroughfares.',
       sentAt: new Date('2026-04-04T04:58:00.000Z'),
@@ -168,7 +170,8 @@ describe('EmergencyBroadcasts', () => {
     const sentBroadcast = {
       id: '2b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b',
       kind: 'advisory',
-      messageBody: 'Gale warning\n\nStay clear of the shore.',
+      title: 'Gale warning',
+      messageBody: 'Stay clear of the shore.',
       sentAt,
       createdBy: { id: 'responder-1', name: 'Maria Santos' },
       deliveries: { queued: 0, sent: 1, failed: 1, outside_window: 2 },
@@ -186,6 +189,7 @@ describe('EmergencyBroadcasts', () => {
                   {
                     id: '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b',
                     kind: 'advisory',
+                    title: null,
                     messageBody:
                       'Residents in high-risk zones are advised to prepare for possible evacuation.',
                     sentAt,
@@ -245,7 +249,8 @@ describe('EmergencyBroadcasts', () => {
     const resentBroadcast = {
       id: '2b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b',
       kind: 'advisory',
-      messageBody: 'Gale warning\n\nStay clear of the shore.',
+      title: 'Gale warning',
+      messageBody: 'Stay clear of the shore.',
       sentAt: '2026-10-29T09:30:00.000Z',
       createdBy: { id: 'responder-1', name: 'Maria Santos' },
       deliveries: { queued: 0, sent: 1, failed: 0, outside_window: 2 },

@@ -62,26 +62,26 @@ erDiagram
     USER ||--o{ KNOWLEDGE_ENTRY : "maintains"
 ```
 
-| Entity            | Is                                                                  |
-| ----------------- | ------------------------------------------------------------------- |
-| User              | A dashboard account (Better Auth), with role `admin` or `responder` |
-| Invite            | An emailed invitation to create an account                          |
-| Barangay          | One of Miagao's 119 barangays, with its boundary and hazard flags   |
-| Resident          | A person who has messaged MIGO, with an optional profile            |
-| ResidentChannel   | A resident's identity on one platform (Messenger PSID, web session) |
-| Report            | An incident report                                                  |
-| IncidentType      | A kind of incident a report can have                                |
-| Victim            | A person hurt in a report, without a name                           |
-| Message           | One inbound or outbound chat message                                |
-| ReportEdit        | One correction or status change to a report                         |
-| ResidentEdit      | One correction or change to a resident                              |
-| Broadcast         | An advisory or survey sent to many residents                        |
-| BroadcastOption   | An answer a survey offers                                           |
-| BroadcastDelivery | One send of a broadcast to one resident on one channel              |
-| BroadcastResponse | A resident's survey answer                                          |
-| Agency            | A partner agency for referrals and hotlines                         |
-| AgencyReferral    | A report handed to an agency                                        |
-| KnowledgeEntry    | MDRRMO's maintained content for chatbot answers                     |
+| Entity            | Is                                                                   |
+| ----------------- | -------------------------------------------------------------------- |
+| User              | A dashboard account (Better Auth), with role `admin` or `responder`  |
+| Invite            | An emailed invitation to create an account                           |
+| Barangay          | One of Miagao's 119 barangays, with its boundary and hazard flags    |
+| Resident          | A person who has messaged MIGO, with an optional profile             |
+| ResidentChannel   | A resident's identity on one platform (Messenger PSID, web session)  |
+| Report            | An incident report                                                   |
+| IncidentType      | A kind of incident a report can have                                 |
+| Victim            | A person hurt in a report, without a name                            |
+| Message           | One inbound or outbound chat message                                 |
+| ReportEdit        | One correction or status change to a report                          |
+| ResidentEdit      | One correction or change to a resident                               |
+| Broadcast         | An advisory or survey sent to many residents, with an optional title |
+| BroadcastOption   | An answer a survey offers                                            |
+| BroadcastDelivery | One send of a broadcast to one resident on one channel               |
+| BroadcastResponse | A resident's survey answer                                           |
+| Agency            | A partner agency for referrals and hotlines                          |
+| AgencyReferral    | A report handed to an agency                                         |
+| KnowledgeEntry    | MDRRMO's maintained content for chatbot answers                      |
 
 The schema includes the Stretch entities (surveys, referrals, invites, knowledge base, duplicates, responder-created reports) so later features need few migrations.
 

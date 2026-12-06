@@ -15,11 +15,7 @@ export const advisoryCreateSchema = z
     targetHazards: z.array(hazardTypeSchema).max(5).default([]),
     targetLandTypes: z.array(barangayLandTypeSchema).max(2).default([]),
   })
-  .strict()
-  .refine(({ title, message }) => title.length + message.length + 2 <= 2000, {
-    path: ['message'],
-    message: 'Title and message must be 2000 characters or fewer',
-  });
+  .strict();
 export type AdvisoryCreate = z.infer<typeof advisoryCreateSchema>;
 
 export const broadcastIdParamsSchema = z.object({ id: z.uuid() });
@@ -28,6 +24,7 @@ export const broadcastIdParamsSchema = z.object({ id: z.uuid() });
 export const broadcastSummarySchema = z.object({
   id: z.uuid(),
   kind: broadcastKindSchema,
+  title: z.string().nullable(),
   messageBody: z.string(),
   sentAt: stringToDate,
   createdBy: z.object({

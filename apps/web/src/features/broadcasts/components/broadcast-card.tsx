@@ -9,6 +9,7 @@ type BroadcastCardProps = {
   id: string;
   sender: string;
   sentAt: Date;
+  title: string | null;
   message: string;
   deliveries: BroadcastSummary['deliveries'];
   onResend: () => void;
@@ -20,6 +21,7 @@ export function BroadcastCard({
   id,
   sender,
   sentAt,
+  title,
   message,
   deliveries,
   onResend,
@@ -41,7 +43,14 @@ export function BroadcastCard({
         params={{ broadcastId: id }}
         className="text-sm whitespace-pre-wrap after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
       >
-        {message}
+        {title ? (
+          <>
+            <span className="block font-medium">{title}</span>
+            <span className="block text-muted-foreground">{message}</span>
+          </>
+        ) : (
+          message
+        )}
       </Link>
       <div className="flex justify-end">
         <Button

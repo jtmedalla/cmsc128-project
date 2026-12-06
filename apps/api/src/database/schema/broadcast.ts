@@ -29,6 +29,7 @@ export const broadcast = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'restrict' }),
     kind: broadcastKind('kind').notNull(),
+    title: text('title'),
     messageBody: text('message_body').notNull(),
     /** Empty means no exact-barangay restriction. */
     targetBarangayIds: uuid('target_barangay_ids')

@@ -358,7 +358,9 @@ function SentAdvisories() {
   );
 
   const visible = (data ?? []).filter((advisory) =>
-    advisory.messageBody.toLowerCase().includes(filter.toLowerCase()),
+    `${advisory.title ?? ''} ${advisory.messageBody}`
+      .toLowerCase()
+      .includes(filter.toLowerCase()),
   );
 
   return (
@@ -414,6 +416,7 @@ function SentAdvisories() {
               id={advisory.id}
               sender={advisory.createdBy.name}
               sentAt={advisory.sentAt}
+              title={advisory.title}
               message={advisory.messageBody}
               deliveries={advisory.deliveries}
               onResend={() => {

@@ -25,6 +25,7 @@ const at = new Date('2026-10-29T08:30:00.000Z');
 const advisory: BroadcastSummary = {
   id,
   kind: 'advisory',
+  title: null,
   messageBody: 'Prepare for possible evacuation.',
   sentAt: at,
   createdBy: { id: 'responder-1', name: 'Maria Santos' },

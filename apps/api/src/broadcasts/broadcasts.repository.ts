@@ -40,6 +40,7 @@ export interface BroadcastRecipient {
 
 interface CreateAdvisoryData {
   createdBy: string;
+  title: string | null;
   messageBody: string;
   targetBarangayIds: string[];
   targetHazards: HazardType[];
@@ -48,6 +49,7 @@ interface CreateAdvisoryData {
 }
 
 export interface AdvisoryResendData {
+  title: string | null;
   messageBody: string;
   targetBarangayIds: string[];
   targetHazards: HazardType[];
@@ -68,6 +70,7 @@ export class BroadcastsRepository {
         isNotNull(broadcast.sentAt),
       ),
       columns: {
+        title: true,
         messageBody: true,
         targetBarangayIds: true,
         targetHazards: true,
@@ -78,6 +81,7 @@ export class BroadcastsRepository {
     });
     if (!row?.sentAt) return null;
     return {
+      title: row.title,
       messageBody: row.messageBody,
       targetBarangayIds: row.targetBarangayIds,
       targetHazards: row.targetHazards,
@@ -97,6 +101,7 @@ export class BroadcastsRepository {
         .values({
           createdBy: input.createdBy,
           kind: 'advisory',
+          title: input.title,
           messageBody: input.messageBody,
           targetBarangayIds: input.targetBarangayIds,
           targetHazards: input.targetHazards,
@@ -228,6 +233,7 @@ export class BroadcastsRepository {
       columns: {
         id: true,
         kind: true,
+        title: true,
         messageBody: true,
         sentAt: true,
       },
@@ -241,6 +247,7 @@ export class BroadcastsRepository {
     return {
       id: row.id,
       kind: row.kind,
+      title: row.title,
       messageBody: row.messageBody,
       sentAt: row.sentAt,
       createdBy: row.creator,
@@ -257,6 +264,7 @@ export class BroadcastsRepository {
       columns: {
         id: true,
         kind: true,
+        title: true,
         messageBody: true,
         sentAt: true,
       },
@@ -274,6 +282,7 @@ export class BroadcastsRepository {
       .map((row) => ({
         id: row.id,
         kind: row.kind,
+        title: row.title,
         messageBody: row.messageBody,
         sentAt: row.sentAt!,
         createdBy: row.creator,

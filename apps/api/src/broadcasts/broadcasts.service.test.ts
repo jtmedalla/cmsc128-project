@@ -45,7 +45,8 @@ describe('BroadcastsService.createAdvisory', () => {
     const summary: BroadcastSummary = {
       id: broadcastId,
       kind: 'advisory',
-      messageBody: 'Gale warning\n\nStay clear of the shore.',
+      title: 'Gale warning',
+      messageBody: 'Stay clear of the shore.',
       sentAt: new Date('2026-10-29T08:30:00.000Z'),
       createdBy: { id: responderId, name: 'Maria Santos' },
       deliveries: { queued: 0, sent: 1, failed: 1, outside_window: 2 },
@@ -83,13 +84,19 @@ describe('BroadcastsService.createAdvisory', () => {
     expect(repository.createAdvisory).toHaveBeenCalledWith(
       expect.objectContaining({
         createdBy: responderId,
-        messageBody: 'Gale warning\n\nStay clear of the shore.',
+        title: input.title,
+        messageBody: input.message,
         targetBarangayIds: [],
         targetHazards: input.targetHazards,
         targetLandTypes: input.targetLandTypes,
       }),
     );
     expect(channels.send).toHaveBeenCalledTimes(2);
+    expect(channels.send).toHaveBeenCalledWith(
+      'resident-sent',
+      'messenger',
+      input.message,
+    );
     expect(repository.updateDeliveryStatus.mock.calls).toEqual(
       expect.arrayContaining([
         ['delivery-sent', 'sent', expect.any(Date)],
@@ -108,7 +115,8 @@ describe('BroadcastsService.createAdvisory', () => {
         recipients: [],
       }),
       findAdvisoryForResend: vi.fn().mockResolvedValue({
-        messageBody: 'Gale warning\n\nStay clear of the shore.',
+        title: 'Gale warning',
+        messageBody: 'Stay clear of the shore.',
         targetBarangayIds: ['00000000-0000-4000-8000-000000000001'],
         targetHazards: ['storm_surge'],
         targetLandTypes: ['coastal'],
@@ -118,7 +126,8 @@ describe('BroadcastsService.createAdvisory', () => {
       findAdvisorySummary: vi.fn().mockResolvedValue({
         id: broadcastId,
         kind: 'advisory',
-        messageBody: 'Gale warning\n\nStay clear of the shore.',
+        title: 'Gale warning',
+        messageBody: 'Stay clear of the shore.',
         sentAt: new Date('2026-10-29T08:30:00.000Z'),
         createdBy: { id: responderId, name: 'Maria Santos' },
         deliveries: { queued: 0, sent: 0, failed: 0, outside_window: 0 },
@@ -135,7 +144,8 @@ describe('BroadcastsService.createAdvisory', () => {
     expect(repository.findAdvisoryForResend).toHaveBeenCalledWith(broadcastId);
     expect(repository.createAdvisory).toHaveBeenCalledWith({
       createdBy: responderId,
-      messageBody: 'Gale warning\n\nStay clear of the shore.',
+      title: 'Gale warning',
+      messageBody: 'Stay clear of the shore.',
       targetBarangayIds: ['00000000-0000-4000-8000-000000000001'],
       targetHazards: ['storm_surge'],
       targetLandTypes: ['coastal'],

@@ -95,7 +95,7 @@ export function RecentBroadcasts({
               >
                 <ItemContent className="min-w-0">
                   <ItemTitle className="line-clamp-2 font-normal">
-                    {advisory.messageBody}
+                    {advisory.title ?? advisory.messageBody}
                   </ItemTitle>
                   {/* Who and when on the left, reach on the right; stacked on phones. */}
                   <ItemDescription className="flex flex-col gap-x-3 sm:flex-row sm:justify-between">

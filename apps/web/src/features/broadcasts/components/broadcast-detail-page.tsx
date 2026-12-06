@@ -84,7 +84,6 @@ export function BroadcastDetailContent({
 
   if (!data) return <BroadcastNotFound />;
 
-  const { title, message } = splitMessage(data.messageBody);
   const deliveryCount = Object.values(data.deliveries).reduce(
     (total, count) => total + count,
     0,
@@ -108,7 +107,9 @@ export function BroadcastDetailContent({
         </Breadcrumb>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {data.title ?? 'Advisory'}
+            </h1>
             <p className="text-sm text-muted-foreground">
               Sent by {data.createdBy.name} · {formatTime(data.sentAt)}
             </p>
@@ -126,7 +127,7 @@ export function BroadcastDetailContent({
         </CardHeader>
         <CardContent>
           <p className="whitespace-pre-wrap text-sm leading-relaxed">
-            {message}
+            {data.messageBody}
           </p>
         </CardContent>
       </Card>
@@ -199,13 +200,4 @@ function BroadcastNotFound() {
       </EmptyContent>
     </Empty>
   );
-}
-
-function splitMessage(messageBody: string) {
-  const separator = messageBody.indexOf('\n\n');
-  if (separator === -1) return { title: 'Advisory', message: messageBody };
-
-  const title = messageBody.slice(0, separator).trim() || 'Advisory';
-  const message = messageBody.slice(separator + 2).trim() || messageBody;
-  return { title, message };
 }

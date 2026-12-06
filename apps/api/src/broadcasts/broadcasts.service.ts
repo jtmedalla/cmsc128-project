@@ -32,7 +32,8 @@ export class BroadcastsService {
   ): Promise<BroadcastSummary> {
     return this.deliverAdvisory({
       createdBy: responderId,
-      messageBody: `${input.title}\n\n${input.message}`,
+      title: input.title,
+      messageBody: input.message,
       targetBarangayIds: input.targetBarangayIds,
       targetHazards: input.targetHazards,
       targetLandTypes: input.targetLandTypes,
@@ -48,6 +49,7 @@ export class BroadcastsService {
 
     return this.deliverAdvisory({
       createdBy: responderId,
+      title: advisory.title,
       messageBody: advisory.messageBody,
       targetBarangayIds: advisory.targetBarangayIds,
       targetHazards:
@@ -62,6 +64,7 @@ export class BroadcastsService {
 
   private async deliverAdvisory(input: {
     createdBy: string;
+    title: string | null;
     messageBody: string;
     targetBarangayIds: string[];
     targetHazards: AdvisoryCreate['targetHazards'];
