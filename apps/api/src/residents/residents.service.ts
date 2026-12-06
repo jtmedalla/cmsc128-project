@@ -1,5 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { residentListItemSchema, residentProfileSchema } from '@repo/shared';
+import {
+  type ResidentUpdate,
+  residentEditSchema,
+  residentListItemSchema,
+  residentProfileSchema,
+  residentReportSchema,
+} from '@repo/shared';
 import { ResidentsRepository } from './residents.repository.js';
 
 @Injectable()
@@ -15,5 +21,24 @@ export class ResidentsService {
     const row = await this.repository.findProfile(id);
     if (!row) throw new NotFoundException('Resident not found');
     return residentProfileSchema.encode(row);
+  }
+
+  async update(id: string, values: ResidentUpdate, responderId: string) {
+    if (!(await this.repository.update(id, values, responderId))) {
+      throw new NotFoundException('Resident not found');
+    }
+    return this.get(id);
+  }
+
+  async edits(id: string) {
+    await this.get(id); // 404 for an unknown resident
+    const rows = await this.repository.findEdits(id);
+    return rows.map((row) => residentEditSchema.encode(row));
+  }
+
+  async listReports(id: string) {
+    await this.get(id); // 404 for an unknown resident
+    const rows = await this.repository.findReports(id);
+    return rows.map((row) => residentReportSchema.encode(row));
   }
 }

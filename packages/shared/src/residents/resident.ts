@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { stringToDate } from '../codecs.js';
-import { languageSchema, sexSchema } from '../enums.js';
+import {
+  languageSchema,
+  sexSchema,
+  reportStatusSchema,
+  severityLevelSchema,
+} from '../enums.js';
+import { contactNumberSchema } from '../intake/index.js';
 
 export const residentListItemSchema = z.object({
   id: z.uuid(),
@@ -25,4 +31,40 @@ export const residentProfileSchema = residentListItemSchema.extend({
 
 export const residentIdParamsSchema = z.object({ id: z.uuid() });
 
+export const residentUpdateSchema = z.object({
+  name: z.string().trim().max(100).nullable(),
+  contactNumber: contactNumberSchema.nullable(),
+  age: z.number().int().min(0).max(120).nullable(),
+  sex: sexSchema.nullable(),
+  locationText: z.string().trim().max(200).nullable(),
+  languagePreference: languageSchema,
+  broadcastsOptIn: z.boolean(),
+});
+
+export const residentEditValueSchema = z
+  .union([z.string(), z.number(), z.boolean()])
+  .nullable();
+
+export const residentEditSchema = z.object({
+  id: z.uuid(),
+  responder: z.object({ id: z.string(), name: z.string() }),
+  /** A `residentUpdateSchema` key; a string so old rows survive a rename. */
+  field: z.string(),
+  oldValue: residentEditValueSchema,
+  newValue: residentEditValueSchema,
+  editedAt: stringToDate,
+});
+/** One report a resident sent, as their profile lists it. */
+export const residentReportSchema = z.object({
+  id: z.uuid(),
+  status: reportStatusSchema,
+  /** Null until a responder or the classifier rates it. */
+  severity: severityLevelSchema.nullable(),
+  createdAt: stringToDate,
+});
+export const residentReportListSchema = z.array(residentReportSchema);
+export type ResidentReport = z.infer<typeof residentReportSchema>;
+
+export type ResidentEdit = z.output<typeof residentEditSchema>;
+export type ResidentUpdate = z.infer<typeof residentUpdateSchema>;
 export type ResidentProfile = z.infer<typeof residentProfileSchema>;
