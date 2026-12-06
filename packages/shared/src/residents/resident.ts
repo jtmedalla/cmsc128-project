@@ -6,7 +6,7 @@ import {
   reportStatusSchema,
   severityLevelSchema,
 } from '../enums.js';
-import { contactNumberSchema } from '../index.js';
+import { contactNumberSchema } from '../intake/index.js';
 
 export const residentListItemSchema = z.object({
   id: z.uuid(),
