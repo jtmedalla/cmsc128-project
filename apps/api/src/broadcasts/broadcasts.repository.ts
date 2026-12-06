@@ -1,15 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
   BarangayLandType,
+  BroadcastDetail,
   BroadcastSummary,
   DeliveryStatus,
   HazardType,
   SourceChannel,
 } from '@repo/shared';
-import { and, count, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
 import {
+  barangay,
   broadcast,
   broadcastDelivery,
   resident,
@@ -175,6 +177,97 @@ export class BroadcastsRepository {
       sentAt: row.sentAt,
       createdBy: row.creator,
       deliveries: deliveries.get(id) ?? emptyDeliveries(),
+    };
+  }
+
+  /** One sent advisory with its resolved target and resident-level deliveries. */
+  async findAdvisoryDetails(id: string): Promise<BroadcastDetail | null> {
+    const row = await this.db.query.broadcast.findFirst({
+      where: and(
+        eq(broadcast.id, id),
+        eq(broadcast.kind, 'advisory'),
+        isNotNull(broadcast.sentAt),
+      ),
+      columns: {
+        id: true,
+        kind: true,
+        title: true,
+        messageBody: true,
+        sentAt: true,
+        targetBarangayIds: true,
+        targetHazard: true,
+        targetHazards: true,
+        targetLandTypes: true,
+      },
+      with: {
+        creator: { columns: { id: true, name: true } },
+        deliveries: {
+          columns: {
+            id: true,
+            channel: true,
+            status: true,
+            sentAt: true,
+          },
+          with: {
+            resident: {
+              columns: { id: true, name: true },
+              with: {
+                barangay: {
+                  columns: { id: true, name: true },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+    if (!row?.sentAt) return null;
+
+    const targetBarangayRows = row.targetBarangayIds.length
+      ? await this.db
+          .select({ id: barangay.id, name: barangay.name })
+          .from(barangay)
+          .where(inArray(barangay.id, row.targetBarangayIds))
+          .orderBy(asc(barangay.name))
+      : [];
+    const targetBarangayNames = new Map(
+      targetBarangayRows.map(({ id, name }) => [id, name]),
+    );
+    const deliveryCounts = emptyDeliveries();
+    const deliveries = row.deliveries.map((delivery) => {
+      deliveryCounts[delivery.status] += 1;
+      return {
+        id: delivery.id,
+        resident: delivery.resident,
+        barangay: delivery.resident.barangay,
+        channel: delivery.channel,
+        status: delivery.status,
+        sentAt: delivery.sentAt,
+      };
+    });
+
+    return {
+      id: row.id,
+      kind: row.kind,
+      title: row.title,
+      messageBody: row.messageBody,
+      sentAt: row.sentAt,
+      createdBy: row.creator,
+      target: {
+        barangays: row.targetBarangayIds.map((id) => ({
+          id,
+          name: targetBarangayNames.get(id) ?? null,
+        })),
+        hazards: [
+          ...new Set([
+            ...(row.targetHazard ? [row.targetHazard] : []),
+            ...row.targetHazards,
+          ]),
+        ],
+        landTypes: row.targetLandTypes,
+      },
+      deliveries,
+      deliveryCounts,
     };
   }
 

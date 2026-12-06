@@ -3,7 +3,11 @@ import {
   InternalServerErrorException,
   Logger,
 } from '@nestjs/common';
-import type { AdvisoryCreate, BroadcastSummary } from '@repo/shared';
+import type {
+  AdvisoryCreate,
+  BroadcastDetail,
+  BroadcastSummary,
+} from '@repo/shared';
 import { ChannelsService } from '../channels/channels.service.js';
 import {
   BroadcastsRepository,
@@ -30,6 +34,10 @@ export class BroadcastsService {
 
   findAdvisorySummary(id: string): Promise<BroadcastSummary | null> {
     return this.repository.findAdvisorySummary(id);
+  }
+
+  findAdvisoryDetails(id: string): Promise<BroadcastDetail | null> {
+    return this.repository.findAdvisoryDetails(id);
   }
 
   async createAdvisory(

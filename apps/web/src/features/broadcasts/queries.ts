@@ -1,4 +1,5 @@
 import {
+  broadcastDetailSchema,
   broadcastSummarySchema,
   type AdvisoryCreate,
   type BroadcastSummary,
@@ -32,7 +33,7 @@ export const broadcastQueries = {
     queryOptions({
       queryKey: [...broadcastQueries.all(), 'detail', id],
       queryFn: ({ signal }) =>
-        api.getOrNull(`/broadcasts/${id}`, broadcastSummarySchema, {
+        api.getOrNull(`/broadcasts/${id}`, broadcastDetailSchema, {
           signal,
           missing: [400, 404],
         }),

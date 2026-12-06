@@ -4,8 +4,11 @@ import {
   broadcastKindSchema,
   deliveryStatusSchema,
   hazardTypeSchema,
+  sourceChannelSchema,
 } from '../enums.js';
 import { stringToDate } from '../codecs.js';
+
+const deliveryCountsSchema = z.record(deliveryStatusSchema, z.int().min(0));
 
 export const advisoryCreateSchema = z
   .object({
@@ -32,6 +35,41 @@ export const broadcastSummarySchema = z.object({
     name: z.string(),
   }),
   /** Deliveries per status; their total is how many sends were attempted. */
-  deliveries: z.record(deliveryStatusSchema, z.int().min(0)),
+  deliveries: deliveryCountsSchema,
 });
 export type BroadcastSummary = z.output<typeof broadcastSummarySchema>;
+
+export const broadcastDetailSchema = broadcastSummarySchema
+  .omit({ deliveries: true })
+  .extend({
+    target: z.object({
+      barangays: z.array(
+        z.object({
+          id: z.uuid(),
+          name: z.string().nullable(),
+        }),
+      ),
+      hazards: z.array(hazardTypeSchema),
+      landTypes: z.array(barangayLandTypeSchema),
+    }),
+    deliveries: z.array(
+      z.object({
+        id: z.uuid(),
+        resident: z.object({
+          id: z.uuid(),
+          name: z.string().nullable(),
+        }),
+        barangay: z
+          .object({
+            id: z.uuid(),
+            name: z.string(),
+          })
+          .nullable(),
+        channel: sourceChannelSchema,
+        status: deliveryStatusSchema,
+        sentAt: stringToDate.nullable(),
+      }),
+    ),
+    deliveryCounts: deliveryCountsSchema,
+  });
+export type BroadcastDetail = z.output<typeof broadcastDetailSchema>;

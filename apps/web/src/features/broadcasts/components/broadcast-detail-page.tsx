@@ -1,10 +1,12 @@
-import type { BroadcastSummary } from '@repo/shared';
+import type { DeliveryStatus } from '@repo/shared';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { ArrowLeft, FileQuestionMark } from 'lucide-react';
 import { LoadError } from '@/components/load-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   Card,
   CardContent,
@@ -28,25 +30,49 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatTime } from '@/lib/format';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { formatTime, label } from '@/lib/format';
 import { broadcastQueries } from '../queries';
 
 const route = getRouteApi('/dashboard/_app/broadcasts/$broadcastId');
 
-const deliveryStatuses = [
-  { key: 'sent', label: 'Sent', variant: 'default' },
-  { key: 'queued', label: 'Queued', variant: 'secondary' },
-  { key: 'failed', label: 'Failed', variant: 'destructive' },
-  {
-    key: 'outside_window',
+const deliveryStatuses: DeliveryStatus[] = [
+  'sent',
+  'queued',
+  'failed',
+  'outside_window',
+];
+
+const deliveryStatusDetails = {
+  sent: { label: 'Sent', variant: 'default' },
+  queued: { label: 'Queued', variant: 'secondary' },
+  failed: { label: 'Failed', variant: 'destructive' },
+  outside_window: {
     label: 'Outside messaging window',
     variant: 'outline',
   },
-] as const satisfies ReadonlyArray<{
-  key: keyof BroadcastSummary['deliveries'];
-  label: string;
-  variant: 'default' | 'secondary' | 'destructive' | 'outline';
-}>;
+} satisfies Record<
+  DeliveryStatus,
+  {
+    label: string;
+    variant: 'default' | 'secondary' | 'destructive' | 'outline';
+  }
+>;
 
 /** `/dashboard/broadcasts/:broadcastId`: one advisory and its delivery outcomes. */
 export function BroadcastDetailPage() {
@@ -59,6 +85,8 @@ export function BroadcastDetailContent({
 }: {
   broadcastId: string;
 }) {
+  const [residentSearch, setResidentSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const { data, isPending, isError, refetch } = useQuery(
     broadcastQueries.detail(broadcastId),
   );
@@ -84,10 +112,20 @@ export function BroadcastDetailContent({
 
   if (!data) return <BroadcastNotFound />;
 
-  const deliveryCount = Object.values(data.deliveries).reduce(
+  const deliveryCount = Object.values(data.deliveryCounts).reduce(
     (total, count) => total + count,
     0,
   );
+  const normalizedSearch = residentSearch.trim().toLowerCase();
+  const visibleDeliveries = data.deliveries.filter((delivery) => {
+    const residentName = delivery.resident.name ?? 'Unnamed resident';
+    const matchesResident = residentName
+      .toLowerCase()
+      .includes(normalizedSearch);
+    const matchesStatus =
+      statusFilter === 'all' || delivery.status === statusFilter;
+    return matchesResident && matchesStatus;
+  });
 
   return (
     <div className="flex flex-col gap-6">
@@ -142,16 +180,158 @@ export function BroadcastDetailContent({
         </CardHeader>
         <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <DeliveryCount label="Total deliveries" count={deliveryCount} />
-          {deliveryStatuses.map(({ key, label, variant }) => (
+          {deliveryStatuses.map((status) => (
             <DeliveryCount
-              key={key}
-              label={label}
-              count={data.deliveries[key]}
-              variant={variant}
+              key={status}
+              label={deliveryStatusDetails[status].label}
+              count={data.deliveryCounts[status]}
+              variant={deliveryStatusDetails[status].variant}
             />
           ))}
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Target audience</CardTitle>
+          <CardDescription>
+            The barangays and classifications selected for this advisory.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-3">
+          <TargetValues
+            title="Barangays"
+            values={data.target.barangays.map(
+              (barangay) => barangay.name ?? 'Unlisted barangay',
+            )}
+            empty="All Miagao barangays"
+          />
+          <TargetValues
+            title="Hazards"
+            values={data.target.hazards.map(label)}
+            empty="No hazard filter"
+          />
+          <TargetValues
+            title="Land types"
+            values={data.target.landTypes.map(label)}
+            empty="No land-type filter"
+          />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Deliveries</CardTitle>
+          <CardDescription>
+            Search by resident and filter by delivery status.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              aria-label="Search deliveries by resident"
+              className="sm:max-w-sm"
+              onChange={(event) => setResidentSearch(event.target.value)}
+              placeholder="Search residents"
+              value={residentSearch}
+            />
+            <Select
+              value={statusFilter}
+              onValueChange={(value) => setStatusFilter(value ?? 'all')}
+            >
+              <SelectTrigger
+                aria-label="Filter deliveries by status"
+                className="w-full sm:w-56"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="all">All statuses</SelectItem>
+                  {deliveryStatuses.map((status) => (
+                    <SelectItem key={status} value={status}>
+                      {deliveryStatusDetails[status].label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="overflow-hidden rounded-md border">
+            <Table>
+              <TableHeader className="bg-muted/50">
+                <TableRow>
+                  <TableHead>Resident</TableHead>
+                  <TableHead>Barangay</TableHead>
+                  <TableHead>Channel</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Sent time</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visibleDeliveries.length ? (
+                  visibleDeliveries.map((delivery) => (
+                    <TableRow key={delivery.id}>
+                      <TableCell className="font-medium">
+                        {delivery.resident.name ?? 'Unnamed resident'}
+                      </TableCell>
+                      <TableCell>
+                        {delivery.barangay?.name ?? 'Unknown barangay'}
+                      </TableCell>
+                      <TableCell>{label(delivery.channel)}</TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={
+                            deliveryStatusDetails[delivery.status].variant
+                          }
+                        >
+                          {deliveryStatusDetails[delivery.status].label}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        {delivery.sentAt ? formatTime(delivery.sentAt) : '—'}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={5} className="h-24 text-center">
+                      No deliveries match the current filters.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function TargetValues({
+  title,
+  values,
+  empty,
+}: {
+  title: string;
+  values: string[];
+  empty: string;
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-sm font-medium">{title}</h3>
+      <div className="flex flex-wrap gap-2">
+        {values.length ? (
+          values.map((value) => (
+            <Badge key={value} variant="outline">
+              {value}
+            </Badge>
+          ))
+        ) : (
+          <span className="text-sm text-muted-foreground">{empty}</span>
+        )}
+      </div>
     </div>
   );
 }

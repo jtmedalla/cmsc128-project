@@ -2,7 +2,11 @@ import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import type { NextFunction, Request, Response } from 'express';
-import type { AdvisoryCreate, BroadcastSummary } from '@repo/shared';
+import type {
+  AdvisoryCreate,
+  BroadcastDetail,
+  BroadcastSummary,
+} from '@repo/shared';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import request from 'supertest';
 import {
@@ -31,13 +35,43 @@ const advisory: BroadcastSummary = {
   createdBy: { id: 'responder-1', name: 'Maria Santos' },
   deliveries: { queued: 1, sent: 12, failed: 2, outside_window: 0 },
 };
+const details: BroadcastDetail = {
+  ...advisory,
+  target: {
+    barangays: [
+      {
+        id: '18a6d8d4-8e2c-4c77-a39a-9e90ed21b381',
+        name: 'Baybay Norte',
+      },
+    ],
+    hazards: ['storm_surge'],
+    landTypes: ['coastal'],
+  },
+  deliveries: [
+    {
+      id: 'e237cfe4-c57f-4ad0-9c3e-179ca1a646b6',
+      resident: {
+        id: 'e5db072e-d874-488f-937a-a1cd6f8b05f8',
+        name: 'Juan Dela Cruz',
+      },
+      barangay: {
+        id: '18a6d8d4-8e2c-4c77-a39a-9e90ed21b381',
+        name: 'Baybay Norte',
+      },
+      channel: 'messenger',
+      status: 'sent',
+      sentAt: at,
+    },
+  ],
+  deliveryCounts: { queued: 0, sent: 1, failed: 0, outside_window: 0 },
+};
 
 describe('/broadcasts/advisories', () => {
   let app: INestApplication;
   const broadcasts = {
     createAdvisory: vi.fn(),
     findRecentAdvisories: vi.fn(),
-    findAdvisorySummary: vi.fn(),
+    findAdvisoryDetails: vi.fn(),
   };
 
   beforeAll(async () => {
@@ -60,7 +94,7 @@ describe('/broadcasts/advisories', () => {
   beforeEach(() => {
     broadcasts.createAdvisory.mockReset();
     broadcasts.findRecentAdvisories.mockReset();
-    broadcasts.findAdvisorySummary.mockReset();
+    broadcasts.findAdvisoryDetails.mockReset();
   });
 
   afterAll(async () => {
@@ -85,17 +119,21 @@ describe('/broadcasts/advisories', () => {
   );
 
   it('returns a broadcast by ID', async () => {
-    broadcasts.findAdvisorySummary.mockResolvedValue(advisory);
+    broadcasts.findAdvisoryDetails.mockResolvedValue(details);
 
     const res = await request(app.getHttpServer()).get(`/broadcasts/${id}`);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ...advisory, sentAt: at.toISOString() });
-    expect(broadcasts.findAdvisorySummary).toHaveBeenCalledWith(id);
+    expect(res.body).toEqual({
+      ...details,
+      sentAt: at.toISOString(),
+      deliveries: [{ ...details.deliveries[0], sentAt: at.toISOString() }],
+    });
+    expect(broadcasts.findAdvisoryDetails).toHaveBeenCalledWith(id);
   });
 
   it('returns 404 for an unknown broadcast', async () => {
-    broadcasts.findAdvisorySummary.mockResolvedValue(null);
+    broadcasts.findAdvisoryDetails.mockResolvedValue(null);
 
     const res = await request(app.getHttpServer()).get(`/broadcasts/${id}`);
 
@@ -106,7 +144,7 @@ describe('/broadcasts/advisories', () => {
     const res = await request(app.getHttpServer()).get('/broadcasts/not-an-id');
 
     expect(res.status).toBe(400);
-    expect(broadcasts.findAdvisorySummary).not.toHaveBeenCalled();
+    expect(broadcasts.findAdvisoryDetails).not.toHaveBeenCalled();
   });
 
   it('creates an advisory and returns the persisted delivery counts', async () => {
