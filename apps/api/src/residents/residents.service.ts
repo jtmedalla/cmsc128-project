@@ -56,6 +56,17 @@ export class ResidentsService {
   }
 
   /**
+   * Saves `name`, such as the sender's Facebook name, unless the resident
+   * already has one, so a name they or a responder gave is never replaced.
+   * Recorded like any change the resident makes.
+   */
+  async fillName(id: string, name: string) {
+    const details = await this.repository.findDetails(id);
+    if (!details || details.name !== null) return;
+    await this.repository.saveDetails(id, { name: name.slice(0, 100) });
+  }
+
+  /**
    * A new resident with `details`, such as the sender of a `/report` form.
    * Joins the caller's transaction when given `tx`. Returns their ID.
    */

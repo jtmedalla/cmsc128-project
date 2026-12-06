@@ -35,6 +35,8 @@ Residents set and update their own profile from chat with `ProfileChatService` (
 - Answers: a PH mobile number (`contactNumberSchema`); a name with a letter, up to 100 characters; an age from 0 to 120 ("34", "34 years old"); a sex through `parseSex`; an address up to 200 characters. The address sets the barangay it names (`findByName`, then `findIn`), or clears it, since an old barangay may no longer apply. An answer that doesn't fit gets the question again.
 - The state lives in chat thread state with when it was asked (`askedAt`), and expires after `OPEN_REPORT_MINUTES`.
 
+On a resident's first message, `PlatformNameService` saves the name they go by on the platform (`ChannelsService.senderName`, their Facebook name on Messenger) through `fillName`, which never replaces a name already given. It runs in the background so the first reply doesn't wait on the Graph API, and is audited like a resident's own change. A Facebook name can be a nickname, so it's a starting point: the resident sees it on their profile card and can change it.
+
 Intake skips the contact number on later reports when the profile has one, and responders see the name and a link to the profile on every report.
 
 ## Dashboard
