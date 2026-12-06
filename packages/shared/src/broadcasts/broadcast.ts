@@ -39,19 +39,42 @@ export const broadcastSummarySchema = z.object({
 });
 export type BroadcastSummary = z.output<typeof broadcastSummarySchema>;
 
+export const broadcastTargetSchema = z.object({
+  barangays: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string().nullable(),
+    }),
+  ),
+  hazards: z.array(hazardTypeSchema),
+  landTypes: z.array(barangayLandTypeSchema),
+});
+
+/** A sent broadcast with its resolved target, as shown in the broadcast list. */
+export const broadcastListItemSchema = broadcastSummarySchema.extend({
+  target: broadcastTargetSchema,
+});
+export type BroadcastListItem = z.output<typeof broadcastListItemSchema>;
+
+export const broadcastPageQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    search: z.string().trim().max(200).default(''),
+  })
+  .strict();
+export type BroadcastPageQuery = z.output<typeof broadcastPageQuerySchema>;
+
+export const broadcastPageSchema = z.object({
+  items: z.array(broadcastListItemSchema),
+  page: z.int().min(1),
+  total: z.int().min(0),
+});
+export type BroadcastPage = z.output<typeof broadcastPageSchema>;
+
 export const broadcastDetailSchema = broadcastSummarySchema
   .omit({ deliveries: true })
   .extend({
-    target: z.object({
-      barangays: z.array(
-        z.object({
-          id: z.uuid(),
-          name: z.string().nullable(),
-        }),
-      ),
-      hazards: z.array(hazardTypeSchema),
-      landTypes: z.array(barangayLandTypeSchema),
-    }),
+    target: broadcastTargetSchema,
     deliveries: z.array(
       z.object({
         id: z.uuid(),

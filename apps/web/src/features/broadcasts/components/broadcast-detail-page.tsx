@@ -76,7 +76,7 @@ const deliveryStatusDetails = {
   }
 >;
 
-/** `/dashboard/broadcasts/:broadcastId`: one advisory and its delivery outcomes. */
+/** `/dashboard/broadcasts/:broadcastId`: one broadcast and its delivery outcomes. */
 export function BroadcastDetailPage() {
   const { broadcastId } = route.useParams();
   return <BroadcastDetailContent broadcastId={broadcastId} />;
@@ -149,20 +149,20 @@ export function BroadcastDetailContent({
             </BreadcrumbItem>
             <BreadcrumbSeparator />
             <BreadcrumbItem>
-              <BreadcrumbPage>Advisory details</BreadcrumbPage>
+              <BreadcrumbPage>Broadcast details</BreadcrumbPage>
             </BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-2">
             <h1 className="text-2xl font-semibold tracking-tight">
-              {data.title ?? 'Advisory'}
+              {data.title ?? label(data.kind)}
             </h1>
             <p className="text-sm text-muted-foreground">
               Sent by {data.createdBy.name} · {formatTime(data.sentAt)}
             </p>
           </div>
-          <Badge variant="secondary">Advisory</Badge>
+          <Badge variant="secondary">{label(data.kind)}</Badge>
         </div>
       </div>
 
@@ -170,7 +170,7 @@ export function BroadcastDetailContent({
         <CardHeader>
           <CardTitle>Message</CardTitle>
           <CardDescription>
-            The advisory sent to residents through Messenger.
+            The broadcast sent to residents through Messenger.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -205,7 +205,7 @@ export function BroadcastDetailContent({
         <CardHeader>
           <CardTitle>Target audience</CardTitle>
           <CardDescription>
-            The barangays and classifications selected for this advisory.
+            The barangays and classifications selected for this broadcast.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-3">

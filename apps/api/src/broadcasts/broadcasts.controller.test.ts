@@ -5,6 +5,8 @@ import type { NextFunction, Request, Response } from 'express';
 import type {
   AdvisoryCreate,
   BroadcastDetail,
+  BroadcastListItem,
+  BroadcastPage,
   BroadcastSummary,
 } from '@repo/shared';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
@@ -65,13 +67,16 @@ const details: BroadcastDetail = {
   ],
   deliveryCounts: { queued: 0, sent: 1, failed: 0, outside_window: 0 },
 };
+const listItem: BroadcastListItem = { ...advisory, target: details.target };
+const page: BroadcastPage = { items: [listItem], page: 2, total: 11 };
 
 describe('/broadcasts/advisories', () => {
   let app: INestApplication;
   const broadcasts = {
     createAdvisory: vi.fn(),
     findRecentAdvisories: vi.fn(),
-    findAdvisoryDetails: vi.fn(),
+    findBroadcastPage: vi.fn(),
+    findBroadcastDetails: vi.fn(),
   };
 
   beforeAll(async () => {
@@ -94,7 +99,8 @@ describe('/broadcasts/advisories', () => {
   beforeEach(() => {
     broadcasts.createAdvisory.mockReset();
     broadcasts.findRecentAdvisories.mockReset();
-    broadcasts.findAdvisoryDetails.mockReset();
+    broadcasts.findBroadcastPage.mockReset();
+    broadcasts.findBroadcastDetails.mockReset();
   });
 
   afterAll(async () => {
@@ -118,8 +124,33 @@ describe('/broadcasts/advisories', () => {
     },
   );
 
+  it('returns a requested page of broadcasts and its resolved targets', async () => {
+    broadcasts.findBroadcastPage.mockResolvedValue(page);
+
+    const res = await request(app.getHttpServer()).get(
+      '/broadcasts?page=2&search=wind',
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      ...page,
+      items: [{ ...listItem, sentAt: at.toISOString() }],
+    });
+    expect(broadcasts.findBroadcastPage).toHaveBeenCalledWith({
+      page: 2,
+      search: 'wind',
+    });
+  });
+
+  it('returns 400 for an invalid broadcast page', async () => {
+    const res = await request(app.getHttpServer()).get('/broadcasts?page=0');
+
+    expect(res.status).toBe(400);
+    expect(broadcasts.findBroadcastPage).not.toHaveBeenCalled();
+  });
+
   it('returns a broadcast by ID', async () => {
-    broadcasts.findAdvisoryDetails.mockResolvedValue(details);
+    broadcasts.findBroadcastDetails.mockResolvedValue(details);
 
     const res = await request(app.getHttpServer()).get(`/broadcasts/${id}`);
 
@@ -129,11 +160,11 @@ describe('/broadcasts/advisories', () => {
       sentAt: at.toISOString(),
       deliveries: [{ ...details.deliveries[0], sentAt: at.toISOString() }],
     });
-    expect(broadcasts.findAdvisoryDetails).toHaveBeenCalledWith(id);
+    expect(broadcasts.findBroadcastDetails).toHaveBeenCalledWith(id);
   });
 
   it('returns 404 for an unknown broadcast', async () => {
-    broadcasts.findAdvisoryDetails.mockResolvedValue(null);
+    broadcasts.findBroadcastDetails.mockResolvedValue(null);
 
     const res = await request(app.getHttpServer()).get(`/broadcasts/${id}`);
 
@@ -144,7 +175,7 @@ describe('/broadcasts/advisories', () => {
     const res = await request(app.getHttpServer()).get('/broadcasts/not-an-id');
 
     expect(res.status).toBe(400);
-    expect(broadcasts.findAdvisoryDetails).not.toHaveBeenCalled();
+    expect(broadcasts.findBroadcastDetails).not.toHaveBeenCalled();
   });
 
   it('creates an advisory and returns the persisted delivery counts', async () => {

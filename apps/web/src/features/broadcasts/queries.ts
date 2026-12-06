@@ -1,5 +1,6 @@
 import {
   broadcastDetailSchema,
+  broadcastPageSchema,
   broadcastSummarySchema,
   type AdvisoryCreate,
   type BroadcastSummary,
@@ -25,6 +26,18 @@ export const broadcastQueries = {
           {
             signal,
           },
+        ),
+    }),
+
+  /** One page of sent broadcasts, newest first. */
+  page: (page: number, search: string) =>
+    queryOptions({
+      queryKey: [...broadcastQueries.all(), 'page', page, search],
+      queryFn: ({ signal }) =>
+        api.get(
+          `/broadcasts?page=${page}&search=${encodeURIComponent(search)}`,
+          broadcastPageSchema,
+          { signal },
         ),
     }),
 
@@ -55,6 +68,9 @@ export function useCreateAdvisoryMutation() {
             5,
           ),
       );
+      void queryClient.invalidateQueries({
+        queryKey: broadcastQueries.recentAdvisories().queryKey.slice(0, 1),
+      });
     },
   });
 }

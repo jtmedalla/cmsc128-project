@@ -2,12 +2,25 @@ import { Inject, Injectable } from '@nestjs/common';
 import type {
   BarangayLandType,
   BroadcastDetail,
+  BroadcastPage,
+  BroadcastPageQuery,
   BroadcastSummary,
   DeliveryStatus,
   HazardType,
   SourceChannel,
 } from '@repo/shared';
-import { and, asc, count, desc, eq, gt, inArray, isNotNull } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  ilike,
+  inArray,
+  isNotNull,
+  or,
+} from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
 import {
@@ -43,6 +56,8 @@ interface CreateAdvisoryData {
   targetLandTypes: BarangayLandType[];
   sentAt: Date;
 }
+
+const BROADCAST_PAGE_SIZE = 5;
 
 @Injectable()
 export class BroadcastsRepository {
@@ -232,14 +247,10 @@ export class BroadcastsRepository {
     };
   }
 
-  /** One sent advisory with its resolved target and resident-level deliveries. */
-  async findAdvisoryDetails(id: string): Promise<BroadcastDetail | null> {
+  /** One sent broadcast with its resolved target and resident-level deliveries. */
+  async findBroadcastDetails(id: string): Promise<BroadcastDetail | null> {
     const row = await this.db.query.broadcast.findFirst({
-      where: and(
-        eq(broadcast.id, id),
-        eq(broadcast.kind, 'advisory'),
-        isNotNull(broadcast.sentAt),
-      ),
+      where: and(eq(broadcast.id, id), isNotNull(broadcast.sentAt)),
       columns: {
         id: true,
         kind: true,
@@ -320,6 +331,94 @@ export class BroadcastsRepository {
       },
       deliveries,
       deliveryCounts,
+    };
+  }
+
+  /** A page of sent broadcasts, newest first, with their targets and delivery counts. */
+  async findBroadcastPage({
+    page,
+    search,
+  }: BroadcastPageQuery): Promise<BroadcastPage> {
+    const where = and(
+      isNotNull(broadcast.sentAt),
+      search
+        ? or(
+            ilike(broadcast.title, `%${search}%`),
+            ilike(broadcast.messageBody, `%${search}%`),
+          )
+        : undefined,
+    );
+    const [rows, [totalRow]] = await Promise.all([
+      this.db.query.broadcast.findMany({
+        where,
+        orderBy: [desc(broadcast.sentAt), desc(broadcast.id)],
+        offset: (page - 1) * BROADCAST_PAGE_SIZE,
+        limit: BROADCAST_PAGE_SIZE,
+        columns: {
+          id: true,
+          kind: true,
+          title: true,
+          messageBody: true,
+          sentAt: true,
+          targetBarangayIds: true,
+          targetHazard: true,
+          targetHazards: true,
+          targetLandTypes: true,
+        },
+        with: {
+          creator: { columns: { id: true, name: true } },
+        },
+      }),
+      this.db.select({ count: count() }).from(broadcast).where(where),
+    ]);
+
+    const ids = rows.map((row) => row.id);
+    const deliveries = await this.countDeliveries(ids);
+    const targetBarangayIds = [
+      ...new Set(rows.flatMap((row) => row.targetBarangayIds)),
+    ];
+    const barangayRows = targetBarangayIds.length
+      ? await this.db
+          .select({ id: barangay.id, name: barangay.name })
+          .from(barangay)
+          .where(inArray(barangay.id, targetBarangayIds))
+      : [];
+    const barangayNames = new Map(
+      barangayRows.map(({ id, name }) => [id, name]),
+    );
+    const items = rows.flatMap((row) =>
+      row.sentAt === null
+        ? []
+        : [
+            {
+              id: row.id,
+              kind: row.kind,
+              title: row.title,
+              messageBody: row.messageBody,
+              sentAt: row.sentAt,
+              createdBy: row.creator,
+              deliveries: deliveries.get(row.id) ?? emptyDeliveries(),
+              target: {
+                barangays: row.targetBarangayIds.map((id) => ({
+                  id,
+                  name: barangayNames.get(id) ?? null,
+                })),
+                hazards: [
+                  ...new Set([
+                    ...(row.targetHazard ? [row.targetHazard] : []),
+                    ...row.targetHazards,
+                  ]),
+                ],
+                landTypes: row.targetLandTypes,
+              },
+            },
+          ],
+    );
+
+    return {
+      items,
+      page,
+      total: totalRow?.count ?? 0,
     };
   }
 

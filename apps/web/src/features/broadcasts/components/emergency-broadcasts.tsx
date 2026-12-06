@@ -352,64 +352,56 @@ function ComposeCard() {
   );
 }
 
-/** Recently sent advisories, searchable, scrolling under a fixed header. */
+/** Sent broadcasts, searchable and paginated, scrolling under a fixed header. */
 function SentAdvisories() {
   const [filter, setFilter] = useState('');
+  const [page, setPage] = useState(1);
   const { data, isPending, isError, refetch } = useQuery(
-    broadcastQueries.recentAdvisories(),
+    broadcastQueries.page(page, filter),
   );
-
-  const visible = (data ?? []).filter((advisory) =>
-    `${advisory.title ?? ''} ${advisory.messageBody}`
-      .toLowerCase()
-      .includes(filter.toLowerCase()),
-  );
+  const pageCount = Math.ceil((data?.total ?? 0) / 5);
+  const pageStart = (page - 1) * 5;
 
   return (
     <section
-      aria-labelledby="sent-advisories"
+      aria-labelledby="sent-broadcasts"
       className="flex flex-col gap-3 md:h-full md:min-h-0"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="sent-advisories" className="font-medium">
-          Sent advisories
+        <h2 id="sent-broadcasts" className="font-medium">
+          Broadcasts
         </h2>
         <InputGroup className="w-full sm:w-64">
           <InputGroupAddon>
             <SearchIcon />
           </InputGroupAddon>
           <InputGroupInput
-            aria-label="Filter recent advisories"
+            aria-label="Search broadcasts"
             value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-            placeholder="Search advisories"
+            onChange={(event) => {
+              setFilter(event.target.value);
+              setPage(1);
+            }}
+            placeholder="Search broadcasts"
           />
         </InputGroup>
       </div>
 
-      <div className="flex flex-col gap-3 md:min-h-0 md:flex-1 md:overflow-y-auto">
+      <div className="flex min-h-0 flex-col gap-3 md:flex-1 md:overflow-y-auto md:overscroll-contain">
         {isPending ? (
           <div
             aria-busy="true"
-            aria-label="Loading advisories"
+            aria-label="Loading broadcasts"
             className="contents"
           >
             <Skeleton className="h-28 w-full" />
             <Skeleton className="h-28 w-full" />
           </div>
         ) : isError ? (
-          <LoadError what="advisories" onRetry={() => void refetch()} />
-        ) : visible.length ? (
-          visible.map((advisory) => (
-            <BroadcastCard
-              key={advisory.id}
-              id={advisory.id}
-              sender={advisory.createdBy.name}
-              sentAt={advisory.sentAt}
-              title={advisory.title}
-              message={advisory.messageBody}
-              deliveries={advisory.deliveries}
-            />
+          <LoadError what="broadcasts" onRetry={() => void refetch()} />
+        ) : data.items.length ? (
+          data.items.map((broadcast) => (
+            <BroadcastCard key={broadcast.id} broadcast={broadcast} />
           ))
         ) : (
           <Empty className="rounded-xl border">
@@ -419,13 +411,43 @@ function SentAdvisories() {
               </EmptyMedia>
               <EmptyTitle>
                 {filter
-                  ? 'No advisories match your search'
-                  : 'No advisories yet'}
+                  ? 'No broadcasts match your search'
+                  : 'No broadcasts yet'}
               </EmptyTitle>
             </EmptyHeader>
           </Empty>
         )}
       </div>
+      {data && pageCount > 1 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p aria-live="polite" className="text-sm text-muted-foreground">
+            Showing {pageStart + 1}–
+            {Math.min(pageStart + data.items.length, data.total)} of{' '}
+            {data.total} broadcasts
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page === 1}
+              onClick={() => setPage((current) => current - 1)}
+            >
+              Previous
+            </Button>
+            <span className="text-sm text-muted-foreground">
+              Page {page} of {pageCount}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page >= pageCount}
+              onClick={() => setPage((current) => current + 1)}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

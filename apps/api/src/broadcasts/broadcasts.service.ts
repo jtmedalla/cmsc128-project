@@ -7,6 +7,8 @@ import {
 import type {
   AdvisoryCreate,
   BroadcastDetail,
+  BroadcastPage,
+  BroadcastPageQuery,
   BroadcastSummary,
 } from '@repo/shared';
 import { ChannelsService } from '../channels/channels.service.js';
@@ -85,12 +87,16 @@ export class BroadcastsService implements OnModuleInit {
     return this.repository.findRecentAdvisories();
   }
 
+  findBroadcastPage(query: BroadcastPageQuery): Promise<BroadcastPage> {
+    return this.repository.findBroadcastPage(query);
+  }
+
   findAdvisorySummary(id: string): Promise<BroadcastSummary | null> {
     return this.repository.findAdvisorySummary(id);
   }
 
-  findAdvisoryDetails(id: string): Promise<BroadcastDetail | null> {
-    return this.repository.findAdvisoryDetails(id);
+  findBroadcastDetails(id: string): Promise<BroadcastDetail | null> {
+    return this.repository.findBroadcastDetails(id);
   }
 
   async createAdvisory(
