@@ -284,6 +284,13 @@ describe('/residents', () => {
         expect(repository.findReports).not.toHaveBeenCalled();
       });
 
+      it('returns 404 for the reports of an unknown resident', async () => {
+        repository.findProfile.mockResolvedValue(null);
+        const res = await get(`/residents/${id}/reports`);
+        expect(res.status).toBe(404);
+        expect(repository.findReports).not.toHaveBeenCalled();
+      });
+
       it('rejects requests without a session', async () => {
         const res = await request(server()).get(`/residents/${id}/reports`);
         expect(res.status).toBe(401);

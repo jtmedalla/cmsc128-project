@@ -37,6 +37,7 @@ export class ResidentsService {
   }
 
   async listReports(id: string) {
+    await this.get(id); // 404 for an unknown resident
     const rows = await this.repository.findReports(id);
     return rows.map((row) => residentReportSchema.encode(row));
   }
