@@ -6,12 +6,13 @@ import {
 } from '@repo/shared';
 import { Link } from '@tanstack/react-router';
 import { cn } from 'cn';
-import { CircleCheck, PhoneCall } from 'lucide-react';
+import { CircleCheck } from 'lucide-react';
 import { useState } from 'react';
 import { CopyCode } from '@/components/copy-code';
+import { HotlineButtons } from '@/components/hotline-buttons';
 import { SeveritySlider } from '@/components/severity-slider';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import {
   Field,
   FieldDescription,
@@ -24,7 +25,6 @@ import { Input } from '@/components/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { emptyLocation, LocationPicker } from '@/features/geo';
 import { ApiError } from '@/lib/api';
-import { toTelHref } from '@/lib/format';
 import { useWebReportMutation } from '../mutations';
 import { toVictimInputs, type VictimsValue, victimsValid } from '../victims';
 import { IncidentTypeSelect } from './incident-type-select';
@@ -67,35 +67,6 @@ function errorMessage(error: Error) {
     return 'Too many reports from your network. Wait a few minutes and try again, or call a hotline.';
   }
   return "Your report didn't go through. Check your connection and try again, or call a hotline.";
-}
-
-/** Where to call while waiting, or if the form fails. */
-function Hotlines() {
-  return (
-    <div className="flex flex-col gap-3 sm:flex-row">
-      <a
-        href={toTelHref('911')}
-        className={cn(
-          buttonVariants({ variant: 'destructive' }),
-          touchTarget,
-          'sm:flex-1',
-        )}
-      >
-        <PhoneCall data-icon="inline-start" />
-        Call 911
-      </a>
-      <Link
-        to="/info/hotlines"
-        className={cn(
-          buttonVariants({ variant: 'outline' }),
-          touchTarget,
-          'sm:flex-1',
-        )}
-      >
-        All emergency hotlines
-      </Link>
-    </div>
-  );
 }
 
 function Submitted({
@@ -152,7 +123,7 @@ function Submitted({
         <h2 id="report-hotlines" className="text-lg font-semibold">
           In an emergency, call
         </h2>
-        <Hotlines />
+        <HotlineButtons />
       </section>
       <div className={cn(stickyBar, 'mt-auto')}>
         <Button className={touchTarget} onClick={onAnother}>
@@ -208,7 +179,7 @@ export function ReportPage() {
         <h2 id="report-call" className="text-lg font-semibold">
           Need help now?
         </h2>
-        <Hotlines />
+        <HotlineButtons />
       </section>
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-6">
         {/* FR41: sending the form records when this was shown. */}
