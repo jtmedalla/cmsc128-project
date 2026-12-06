@@ -198,7 +198,7 @@ Answers go through `IntakeService.answer`, which emits `report:updated`. The con
 
 ### Profile
 
-Sending "Edit profile" (`EDIT_PROFILE_CHOICE`, tapped or typed in any case) hands the chat to `ProfileChatService` (see [residents.md](residents.md#profile-in-chat)) at any point, without filing the message under a report. It's offered after Confirm and with answers to general questions. While `IntakeState.profile` is set, messages are profile answers; "New report", "Cancel report", text at the profile card that isn't a choice, and a profile untouched for `OPEN_REPORT_MINUTES` clear it, and the message is handled as usual, so an emergency is never read as a profile answer at the card. After Done, a report still missing answers gets its next question, prefixed with `PROFILE_SAVED_REPLY`; otherwise the reply offers "New report" and "Edit profile".
+Sending "Edit profile" (`EDIT_PROFILE_CHOICE`, tapped or typed in any case) hands the chat to `ProfileChatService` (see [residents.md](residents.md#profile-in-chat)) at any point, without filing the message under a report. It's offered after Confirm and with answers to general questions. A message the classifier is sure (`ACCEPT_CONFIDENCE`) is a profile change ("bago na number ko") opens it too: as a conversation's first message, it starts no report; as a message that doesn't answer the current question, the report stays open and its questions resume after Done. The intent's instructions say to choose `incident` when unsure, so "naaksidente tatay ko, bago number niya" stays a report. While `IntakeState.profile` is set, messages are profile answers; "New report", "Cancel report", text at the profile card that isn't a choice, and a profile untouched for `OPEN_REPORT_MINUTES` clear it, and the message is handled as usual, so an emergency is never read as a profile answer at the card. After Done, a report still missing answers gets its next question, prefixed with `PROFILE_SAVED_REPLY`; otherwise the reply offers "New report" and "Edit profile".
 
 ### From known fields
 
@@ -238,7 +238,7 @@ if (!classified) {
 }
 ```
 
-`classify` resolves to a `ClassifiedMessage` (`{ intent, fields }`), or null when classification fails, times out or is unavailable. `intent` is `{ value, confidence }`, where `value` is `incident`, `question` or `unclear`; only a `question` at or above `ACCEPT_CONFIDENCE` is answered. `fields` is a `ParsedReport`.
+`classify` resolves to a `ClassifiedMessage` (`{ intent, fields }`), or null when classification fails, times out or is unavailable. `intent` is `{ value, confidence }`, where `value` is `incident`, `question`, `profile` or `unclear`; only a `question` at or above `ACCEPT_CONFIDENCE` is answered, and only a `profile` at or above it opens the profile ([Profile](#profile)). `fields` is a `ParsedReport`.
 
 `IntakeModule` wires classifiers in two tiers, each enabled by env, and joins them with `firstOf`, which drops a tier with nothing set:
 

@@ -1469,6 +1469,50 @@ describe('ChatIntakeService', () => {
       );
     });
 
+    it('opens the profile for a first message that changes it', async () => {
+      intake.hasOpenReport.mockResolvedValue(false);
+      classifier.classify.mockResolvedValue(classified({}, 'profile'));
+      profiles.start.mockResolvedValue({ text: 'Your profile', state: card });
+
+      await service.handle('messenger', recorded, 'bago na number ko', thread);
+
+      expect(intake.receiveMessage).not.toHaveBeenCalled();
+      expect(profiles.start).toHaveBeenCalledWith('resident-1');
+      expect(sent()).toEqual(['Your profile']);
+    });
+
+    it('starts a report when the profile change is unsure', async () => {
+      intake.hasOpenReport.mockResolvedValue(false);
+      classifier.classify.mockResolvedValue(classified({}, 'profile', 0.5));
+      intake.receiveMessage.mockResolvedValue({
+        reportId: 'report-1',
+        created: true,
+      });
+      intake.missingFields.mockResolvedValue(['incidentType']);
+
+      await service.handle('messenger', recorded, 'bago na number ko', thread);
+
+      expect(profiles.start).not.toHaveBeenCalled();
+      expect(intake.receiveMessage).toHaveBeenCalled();
+    });
+
+    it('opens the profile for a profile change sent mid-report', async () => {
+      followUp(['incidentType', 'barangay']);
+      classifier.classify.mockResolvedValue(classified({}, 'profile'));
+      profiles.start.mockResolvedValue({ text: 'Your profile', state: card });
+
+      await service.handle(
+        'messenger',
+        recorded,
+        'i have a new phone number',
+        thread,
+      );
+
+      expect(intake.saveParse).not.toHaveBeenCalled();
+      expect(thread.setState).toHaveBeenCalledWith({ profile: card });
+      expect(sent()).toEqual(['Your profile']);
+    });
+
     it('reads a message as the answer to the profile question', async () => {
       editing(card);
       profiles.answer.mockResolvedValue({ text: 'How old?', state: card });

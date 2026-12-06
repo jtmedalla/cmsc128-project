@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import {
   confidenceOf,
   type IntakeField,
+  type MessageIntent,
   type ParsedReport,
   type SourceChannel,
 } from '@repo/shared';
@@ -141,12 +142,7 @@ export class ChatIntakeService implements OnModuleInit {
       text.toLowerCase() === CANCEL_REPORT_CHOICE.toLowerCase();
     const { residentId } = recorded;
     if (isEditProfile(text)) {
-      return this.replyProfile(
-        channel,
-        residentId,
-        thread,
-        await this.profiles.start(residentId),
-      );
+      return this.startProfile(channel, residentId, thread);
     }
     const profile = (await thread.state)?.profile;
     if (profile) {
@@ -186,11 +182,11 @@ export class ChatIntakeService implements OnModuleInit {
     let classified: ClassifiedMessage | null = null;
     if (first && text) {
       classified = await this.classify(text);
-      if (
-        classified?.intent.value === 'question' &&
-        classified.intent.confidence >= ACCEPT_CONFIDENCE
-      ) {
+      if (isSure(classified, 'question')) {
         return this.answerQuestion(channel, recorded.residentId, text);
+      }
+      if (isSure(classified, 'profile')) {
+        return this.startProfile(channel, residentId, thread);
       }
     }
 
@@ -242,35 +238,33 @@ export class ChatIntakeService implements OnModuleInit {
     // Asked before, but the draft expired: start the person over.
     if (field === 'victims') return this.askNext(turn, thread);
 
-    if (
-      !(await QUESTIONS[field].answer(text, turn, this.deps)) &&
-      // Not an answer, but maybe a description ("may sunog sa simbahan").
-      !(await this.fillFromParse(turn, text, missing, false))
-    ) {
-      // Reread: a failed parse can save before publishing throws.
-      const [still] = await intake.missingFields(reportId);
-      if (still === field) return this.ask(turn, field, QUESTIONS[field].retry);
+    if (!(await QUESTIONS[field].answer(text, turn, this.deps))) {
+      // Not an answer, but maybe a description ("may sunog sa simbahan") or
+      // a profile change ("bago na number ko"). The report stays open, and
+      // its questions resume after the profile's Done.
+      const classified = await this.classify(text);
+      if (isSure(classified, 'profile')) {
+        return this.startProfile(channel, residentId, thread);
+      }
+      if (
+        !classified ||
+        !(await this.saveClassified(
+          turn,
+          text,
+          classified.fields,
+          missing,
+          false,
+        ))
+      ) {
+        // Reread: a failed parse can save before publishing throws.
+        const [still] = await intake.missingFields(reportId);
+        if (still === field) {
+          return this.ask(turn, field, QUESTIONS[field].retry);
+        }
+      }
     }
     // Rechecked, since an answer can add a field ("Yes" asks for victims).
     await this.askNext(turn, thread);
-  }
-
-  /**
-   * Classifies a description and saves what the classifier is sure of into the
-   * `missing` fields, so a mid-intake message can still fill the report.
-   * Returns false when classification fails or fills no field. Never throws,
-   * so the guided questions still go out.
-   */
-  private async fillFromParse(
-    turn: Turn,
-    text: string,
-    missing: IntakeField[],
-    first: boolean,
-  ): Promise<boolean> {
-    const classified = await this.classify(text);
-    return classified
-      ? this.saveClassified(turn, text, classified.fields, missing, first)
-      : false;
   }
 
   /** Saves a classifier result. Never throws, so the guided form still runs. */
@@ -642,6 +636,16 @@ export class ChatIntakeService implements OnModuleInit {
     ]);
   }
 
+  /** Opens profile editing: its first question, or the card. */
+  private async startProfile(
+    channel: SourceChannel,
+    residentId: string,
+    thread: IntakeThread,
+  ) {
+    const reply = await this.profiles.start(residentId);
+    return this.replyProfile(channel, residentId, thread, reply);
+  }
+
   /**
    * Sends a profile step's reply and saves where the resident is. After Done,
    * a report still missing answers gets its next question, so the resident
@@ -702,6 +706,17 @@ function correctionContext(summary: ReviewSummary) {
   return `The resident already sent this report and is now correcting it. ${formatReview(summary)}
 
 Read their message as a correction to it. Answer only the fields the message says were wrong, and null for the rest. New details about the same incident, such as someone trapped or the water rising, don't change its type. A place they give, like a landmark, is in the report's barangay unless they name another barangay.`;
+}
+
+/** Whether the classifier is sure the message is `intent`. */
+function isSure(
+  classified: ClassifiedMessage | null,
+  intent: MessageIntent,
+): boolean {
+  return (
+    classified?.intent.value === intent &&
+    classified.intent.confidence >= ACCEPT_CONFIDENCE
+  );
 }
 
 /** A parsed field's value if the classifier is sure of it, else null. */
