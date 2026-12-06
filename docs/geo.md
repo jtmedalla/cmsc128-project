@@ -15,18 +15,20 @@ Shared location lookup for intake and broadcast targeting.
 
 Import `GeoModule` and inject `BarangayService`:
 
-- `findByName(name)`: matches names as residents write them, ignoring case, accents, punctuation, "Brgy." and "(Pob.)"
+- `findByName(name)`: matches names as residents write them, ignoring case, accents, punctuation, "Brgy." and "(Pob.)", through `barangayKey` from `@repo/shared`, which the web uses too
 - `findIn(text)`: the one barangay a free-text place names ("malapit sa chapel sa Tacass"), or null for none or several. A name counts exact or with a single typo (`damerau-levenshtein`, so a swapped pair of letters is one). No two names are within two edits, so one typo can't pick the wrong barangay. Names and words under 5 letters match only exactly ("taas", high, is one edit from Tacas), a name inside a longer one doesn't count ("Tacas" in "Tacas Norte"), and `COMMON_WORDS` such as "sapa" (creek) count only after a prefix ("Brgy. Sapa")
 - `mentionedIn(text)`: every barangay a text names, by the same rules as `findIn`; use it to check that a text names a given barangay
 - `findContaining(point)`: the barangay covering a point, or null outside Miagao
 
 ## Geocoding
 
-`GeocodingService.geocode(text)` resolves free text to a point and its barangay through Nominatim, searching only within Miagao. It returns null when nothing matches or Nominatim fails.
+`GeocodingService.search(text)` lists up to 5 places in Miagao matching free text, best first, each with a `label` (the first three parts of Nominatim's address, "Miag-ao Church, Zulueta Avenue, Bolho"), its point and the barangay from `findContaining`. It returns `[]` when nothing matches and null when Nominatim fails, so callers can tell the two apart.
+
+`GeocodingService.geocode(text)` is the first of `search(text)`: a point and its barangay, or null when nothing matches or Nominatim fails. Both share one request and cache entry per query.
 
 `GeocodingService.reverse(point)` names the place at a point: `label` is the first two parts of Nominatim's address ("Santillan Street, Tacas"), or null when it finds nothing or fails, and `barangay` comes from `findContaining`.
 
-`GET /geo/geocode?q=` (404 when nothing matches) and `GET /geo/reverse?lat=&lng=` expose both publicly, with the barangay trimmed to `{ id, name }`; the location picker on the dashboard and `/report` uses them. They're rate limited per IP (60 a minute, 600 an hour) to protect Nominatim's shared quota.
+`GET /geo/geocode?q=` (404 when nothing matches, 503 when Nominatim fails), `GET /geo/places?q=` (the list, `[]` when nothing matches, 503 when Nominatim fails) and `GET /geo/reverse?lat=&lng=` expose them publicly, with the barangay trimmed to `{ id, name }`. The location picker on the dashboard and `/report` uses `geocode` and `reverse`; the map's place search uses `places`. They're rate limited per IP (60 a minute, 600 an hour) to protect Nominatim's shared quota.
 
 The public instance allows 1 request per second, so requests queue one at a time. Searches and reverse lookups share the queue. Results, including misses, are cached in memory for the life of the process; failures are not. Point `NOMINATIM_URL` at another instance to lift the limit.
 

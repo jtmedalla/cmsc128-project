@@ -25,7 +25,7 @@ const point = { lng: 122.2353, lat: 10.6415 };
 
 describe('/geo', () => {
   let app: INestApplication;
-  const geocoding = { geocode: vi.fn(), reverse: vi.fn() };
+  const geocoding = { search: vi.fn(), reverse: vi.fn() };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -42,7 +42,7 @@ describe('/geo', () => {
   });
 
   beforeEach(() => {
-    geocoding.geocode.mockReset();
+    geocoding.search.mockReset();
     geocoding.reverse.mockReset();
   });
 
@@ -50,8 +50,11 @@ describe('/geo', () => {
     await app.close();
   });
 
-  it('geocodes text to a point and its barangay', async () => {
-    geocoding.geocode.mockResolvedValue({ point, barangay });
+  it('geocodes text to the best point and its barangay', async () => {
+    geocoding.search.mockResolvedValue([
+      { label: 'Miag-ao Church', point, barangay },
+      { label: 'Other', point: { lng: 122.2, lat: 10.7 }, barangay: null },
+    ]);
     const res = await request(app.getHttpServer())
       .get('/geo/geocode')
       .query({ q: 'Miagao Church' });
@@ -60,11 +63,63 @@ describe('/geo', () => {
   });
 
   it('returns 404 when no place matches', async () => {
-    geocoding.geocode.mockResolvedValue(null);
+    geocoding.search.mockResolvedValue([]);
     const res = await request(app.getHttpServer())
       .get('/geo/geocode')
       .query({ q: 'nowhere' });
     expect(res.status).toBe(404);
+  });
+
+  it('returns 503 when geocoding fails', async () => {
+    geocoding.search.mockResolvedValue(null);
+    const res = await request(app.getHttpServer())
+      .get('/geo/geocode')
+      .query({ q: 'Miagao Church' });
+    expect(res.status).toBe(503);
+  });
+
+  describe('places', () => {
+    it('lists places with labels and barangay refs', async () => {
+      geocoding.search.mockResolvedValue([
+        { label: 'Miag-ao Church, Zulueta Avenue, Bolho', point, barangay },
+      ]);
+      const res = await request(app.getHttpServer())
+        .get('/geo/places')
+        .query({ q: 'church' });
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual([
+        {
+          label: 'Miag-ao Church, Zulueta Avenue, Bolho',
+          point,
+          barangay: { id, name: 'Tacas' },
+        },
+      ]);
+    });
+
+    it('answers an empty list when nothing matches', async () => {
+      geocoding.search.mockResolvedValue([]);
+      const res = await request(app.getHttpServer())
+        .get('/geo/places')
+        .query({ q: 'nowhere' });
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual([]);
+    });
+
+    it('returns 503 when geocoding fails', async () => {
+      geocoding.search.mockResolvedValue(null);
+      const res = await request(app.getHttpServer())
+        .get('/geo/places')
+        .query({ q: 'church' });
+      expect(res.status).toBe(503);
+    });
+
+    it('returns 400 for a blank query', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/geo/places')
+        .query({ q: '  ' });
+      expect(res.status).toBe(400);
+      expect(geocoding.search).not.toHaveBeenCalled();
+    });
   });
 
   it('reverse geocodes a point', async () => {

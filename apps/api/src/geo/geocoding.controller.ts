@@ -3,6 +3,7 @@ import {
   Get,
   NotFoundException,
   Query,
+  ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
@@ -10,6 +11,7 @@ import {
   type Barangay,
   geocodeQuerySchema,
   geocodeResultSchema,
+  placeSchema,
   reverseGeocodeQuerySchema,
   reverseGeocodeResultSchema,
 } from '@repo/shared';
@@ -19,6 +21,7 @@ import { GeocodingService } from './geocoding.service.js';
 
 class GeocodeQueryDto extends createZodDto(geocodeQuerySchema) {}
 class GeocodeResultDto extends createZodDto(geocodeResultSchema) {}
+class PlaceDto extends createZodDto(placeSchema) {}
 class ReverseGeocodeQueryDto extends createZodDto(reverseGeocodeQuerySchema) {}
 class ReverseGeocodeResultDto extends createZodDto(
   reverseGeocodeResultSchema,
@@ -27,9 +30,13 @@ class ReverseGeocodeResultDto extends createZodDto(
 const ref = (barangay: Barangay | null) =>
   barangay && { id: barangay.id, name: barangay.name };
 
+const unavailable = () =>
+  new ServiceUnavailableException('Place search is unavailable');
+
 /**
- * Lookups for the location picker on the dashboard and `/report`. Public, so
- * they're rate limited per IP to protect Nominatim's shared quota.
+ * Lookups for the location picker on the dashboard and `/report` and the
+ * map's place search. Public, so they're rate limited per IP to protect
+ * Nominatim's shared quota.
  */
 @AllowAnonymous()
 @UseGuards(ThrottlerGuard)
@@ -40,9 +47,23 @@ export class GeocodingController {
   @Get('geocode')
   @ZodResponse({ type: GeocodeResultDto })
   async geocode(@Query() { q }: GeocodeQueryDto) {
-    const result = await this.geocoding.geocode(q);
-    if (!result) throw new NotFoundException('No place in Miagao matches');
-    return { point: result.point, barangay: ref(result.barangay) };
+    const places = await this.geocoding.search(q);
+    if (!places) throw unavailable();
+    const [first] = places;
+    if (!first) throw new NotFoundException('No place in Miagao matches');
+    return { point: first.point, barangay: ref(first.barangay) };
+  }
+
+  @Get('places')
+  @ZodResponse({ type: [PlaceDto] })
+  async places(@Query() { q }: GeocodeQueryDto) {
+    const places = await this.geocoding.search(q);
+    if (!places) throw unavailable();
+    return places.map(({ label, point, barangay }) => ({
+      label,
+      point,
+      barangay: ref(barangay),
+    }));
   }
 
   @Get('reverse')
