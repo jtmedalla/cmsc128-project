@@ -2,6 +2,7 @@ import type { IntakeField, ParsedReport } from '@repo/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChannelsService } from '../channels/channels.service.js';
 import type { BarangayService } from '../geo/barangay.service.js';
+import type { FeedbackService } from '../feedback/feedback.service.js';
 import type { GeocodingService } from '../geo/geocoding.service.js';
 import type { InfoService } from '../info/info.service.js';
 import {
@@ -15,7 +16,6 @@ import type { ResidentsService } from '../residents/residents.service.js';
 import type { ClassifiedMessage } from './classifier.js';
 import {
   ChatIntakeService,
-  DONE_REPLY,
   FOLLOW_UP_REPLY,
   NEW_REPORT_CHOICE,
   type IntakeState,
@@ -84,6 +84,7 @@ describe('ChatIntakeService', () => {
   const residents = { saveDetails: vi.fn() };
   const profiles = { start: vi.fn(), answer: vi.fn() };
   const privacyNotice = { show: vi.fn() };
+  const feedback = { confirmReport: vi.fn() };
   const service = new ChatIntakeService(
     channels as unknown as ChannelsService,
     intake as unknown as IntakeService,
@@ -94,6 +95,7 @@ describe('ChatIntakeService', () => {
     residents as unknown as ResidentsService,
     profiles as unknown as ProfileChatService,
     privacyNotice as unknown as PrivacyNoticeService,
+    feedback as unknown as FeedbackService,
   );
   const recorded = {
     residentId: 'resident-1',
@@ -890,15 +892,17 @@ describe('ChatIntakeService', () => {
       ).toContain('Where: church sa Kirayan Sur\n');
     });
 
-    it('thanks the resident on Confirm', async () => {
+    it('confirms the report through feedback on Confirm', async () => {
       reviewing();
+      feedback.confirmReport.mockResolvedValue('Submitted. Track it here');
       await service.handle('messenger', recorded, 'confirm', thread);
       expect(classifier.classify).not.toHaveBeenCalled();
       expect(thread.setState).toHaveBeenCalledWith({ review: null });
+      expect(feedback.confirmReport).toHaveBeenCalledWith('report-1');
       expect(channels.send).toHaveBeenCalledExactlyOnceWith(
         'resident-1',
         'messenger',
-        DONE_REPLY,
+        'Submitted. Track it here',
         {
           ...options,
           choices: [

@@ -13,8 +13,9 @@ import {
 } from '../channels/channels.service.js';
 import { BarangayService } from '../geo/barangay.service.js';
 import { GeocodingService } from '../geo/geocoding.service.js';
+import { FeedbackService } from '../feedback/feedback.service.js';
 import { resolvePlace } from '../geo/place.js';
-import { InfoService } from '../info/info.service.js';
+import { EMERGENCY_LINE, InfoService } from '../info/info.service.js';
 import {
   EDIT_PROFILE_CHOICE,
   isActiveProfile,
@@ -64,10 +65,7 @@ import {
   type VictimDraft,
 } from './questions.js';
 
-export const RECEIVED_REPLY =
-  'We received your report. MDRRMO responders can see it now.';
-export const DONE_REPLY =
-  'Thank you. Responders have your report and may call you for details. Send more details anytime.';
+export const RECEIVED_REPLY = `We received your report. MDRRMO responders can see it now.\n${EMERGENCY_LINE}`;
 export const FOLLOW_UP_REPLY =
   'Added to your report. Tap "New report" if this is a different incident.';
 
@@ -124,6 +122,7 @@ export class ChatIntakeService implements OnModuleInit {
     residents: ResidentsService,
     private readonly profiles: ProfileChatService,
     private readonly privacyNotice: PrivacyNoticeService,
+    private readonly feedback: FeedbackService,
   ) {
     this.deps = { intake, barangays, geocoding, residents };
   }
@@ -220,7 +219,6 @@ export class ChatIntakeService implements OnModuleInit {
     const turn = { channel, residentId: recorded.residentId, reportId };
 
     if (created) {
-      // TODO(#33): reply through confirmReport once it lands.
       await this.reply(turn, RECEIVED_REPLY);
       if (first) {
         // The first message was already classified; a failed read falls back
@@ -535,8 +533,7 @@ export class ChatIntakeService implements OnModuleInit {
         const choice = parseReviewChoice(text);
         if (choice === 'confirm') {
           await thread.setState({ review: null });
-          // TODO(#33): reply through confirmReport once it lands.
-          return this.finish(turn, DONE_REPLY);
+          return this.finish(turn, await this.feedback.confirmReport(reportId));
         }
         if (choice === 'edit') {
           await thread.setState({ review: { reportId, step: 'pick' } });

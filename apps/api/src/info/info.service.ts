@@ -9,6 +9,9 @@ export const NATIONAL_HOTLINE: Hotline = {
   contactNumber: '911',
 };
 
+/** Ends every feedback message and the first chat reply, so help is a call away (NFR5). */
+export const EMERGENCY_LINE = `For emergencies, call ${NATIONAL_HOTLINE.contactNumber} or ${officeInfo.name} at ${officeInfo.phone}.`;
+
 /** Words that ask for a number to call. */
 const CONTACT_WORDS = [
   'hotline',

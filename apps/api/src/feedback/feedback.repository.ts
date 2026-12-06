@@ -1,9 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { reportStatusSchema, type ReportStatusView } from '@repo/shared';
+import {
+  reportStatusSchema,
+  type ReportStatus,
+  type ReportStatusView,
+} from '@repo/shared';
 import { eq } from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
 import { report } from '../database/schema/index.js';
+
+/** What a chat message about a report needs. */
+export interface ReportLink {
+  status: ReportStatus;
+  trackingToken: string;
+  incidentType: string | null;
+}
 
 @Injectable()
 export class FeedbackRepository {
@@ -40,4 +51,26 @@ export class FeedbackRepository {
       history,
     };
   }
+
+  /** The report's status and tracking token, or null if there is none. */
+  async findReportLink(id: string): Promise<ReportLink | null> {
+    const row = await this.db.query.report.findFirst({
+      where: eq(report.id, id),
+      columns: { status: true, trackingToken: true },
+      with: { incidentType: { columns: { name: true } } },
+    });
+    return row ? toLink(row) : null;
+  }
+}
+
+function toLink(row: {
+  status: ReportStatus;
+  trackingToken: string;
+  incidentType: { name: string } | null;
+}): ReportLink {
+  return {
+    status: row.status,
+    trackingToken: row.trackingToken,
+    incidentType: row.incidentType?.name ?? null,
+  };
 }
