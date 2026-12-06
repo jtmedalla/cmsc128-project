@@ -1,11 +1,43 @@
 import { z } from 'zod';
-import { broadcastKindSchema, deliveryStatusSchema } from '../enums.js';
+import {
+  barangayLandTypeSchema,
+  broadcastKindSchema,
+  deliveryStatusSchema,
+  hazardTypeSchema,
+  sourceChannelSchema,
+} from '../enums.js';
 import { stringToDate } from '../codecs.js';
+
+const deliveryCountsSchema = z.record(deliveryStatusSchema, z.int().min(0));
+
+export const advisoryCreateSchema = z
+  .object({
+    title: z.string().trim().min(1).max(100),
+    message: z.string().trim().min(1).max(2000),
+    targetBarangayIds: z.array(z.uuid()).max(119).default([]),
+    targetHazards: z.array(hazardTypeSchema).max(5).default([]),
+    targetLandTypes: z.array(barangayLandTypeSchema).max(2).default([]),
+  })
+  .strict()
+  .refine(
+    ({ targetBarangayIds, targetHazards, targetLandTypes }) =>
+      targetBarangayIds.length > 0 ||
+      (targetHazards.length === 0 && targetLandTypes.length === 0),
+    {
+      message:
+        'Select at least one barangay when filtering by hazard or land type.',
+      path: ['targetBarangayIds'],
+    },
+  );
+export type AdvisoryCreate = z.infer<typeof advisoryCreateSchema>;
+
+export const broadcastIdParamsSchema = z.object({ id: z.uuid() });
 
 /** A sent broadcast of any kind, as responder lists show it. */
 export const broadcastSummarySchema = z.object({
   id: z.uuid(),
   kind: broadcastKindSchema,
+  title: z.string().nullable(),
   messageBody: z.string(),
   sentAt: stringToDate,
   createdBy: z.object({
@@ -13,6 +45,64 @@ export const broadcastSummarySchema = z.object({
     name: z.string(),
   }),
   /** Deliveries per status; their total is how many sends were attempted. */
-  deliveries: z.record(deliveryStatusSchema, z.int().min(0)),
+  deliveries: deliveryCountsSchema,
 });
 export type BroadcastSummary = z.output<typeof broadcastSummarySchema>;
+
+export const broadcastTargetSchema = z.object({
+  barangays: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string().nullable(),
+    }),
+  ),
+  hazards: z.array(hazardTypeSchema),
+  landTypes: z.array(barangayLandTypeSchema),
+});
+
+/** A sent broadcast with its resolved target, as shown in the broadcast list. */
+export const broadcastListItemSchema = broadcastSummarySchema.extend({
+  target: broadcastTargetSchema,
+});
+export type BroadcastListItem = z.output<typeof broadcastListItemSchema>;
+
+export const broadcastPageQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    search: z.string().trim().max(200).default(''),
+  })
+  .strict();
+export type BroadcastPageQuery = z.output<typeof broadcastPageQuerySchema>;
+
+export const broadcastPageSchema = z.object({
+  items: z.array(broadcastListItemSchema),
+  page: z.int().min(1),
+  total: z.int().min(0),
+});
+export type BroadcastPage = z.output<typeof broadcastPageSchema>;
+
+export const broadcastDetailSchema = broadcastSummarySchema
+  .omit({ deliveries: true })
+  .extend({
+    target: broadcastTargetSchema,
+    deliveries: z.array(
+      z.object({
+        id: z.uuid(),
+        resident: z.object({
+          id: z.uuid(),
+          name: z.string().nullable(),
+        }),
+        barangay: z
+          .object({
+            id: z.uuid(),
+            name: z.string(),
+          })
+          .nullable(),
+        channel: sourceChannelSchema,
+        status: deliveryStatusSchema,
+        sentAt: stringToDate.nullable(),
+      }),
+    ),
+    deliveryCounts: deliveryCountsSchema,
+  });
+export type BroadcastDetail = z.output<typeof broadcastDetailSchema>;

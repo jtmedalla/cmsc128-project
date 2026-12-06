@@ -10,9 +10,8 @@ import type { Executor } from '../database/transaction.js';
 const typeId = sql`${incidentType}.${sql.identifier(incidentType.id.name)}`;
 
 /**
- * Whether any report has the type, or any report correction names its ID as
- * the old or new value. `report_edit` values have no foreign key, so a type a
- * report was corrected away from counts too.
+ * Whether a report or correction references the type.
+ * `report_edit` values have no foreign key, so corrected-away types count too.
  */
 const inUse = sql<boolean>`(
   exists (select 1 from ${report} r where r.incident_type_id = ${typeId})

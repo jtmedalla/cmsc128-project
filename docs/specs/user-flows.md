@@ -280,7 +280,7 @@ flowchart TD
 flowchart TD
     subgraph RSP["Responder"]
         A(["Draft an advisory<br/>or survey"])
-        B["Pick a target: whole municipality,<br/>or by barangay or hazard"]
+        B["Pick a target: whole municipality,<br/>by barangay,<br>land type or hazard"]
         C["Send"]
         K(["See delivery counts"])
         V["See survey results and<br/>non-respondents"]:::stretch
@@ -307,7 +307,7 @@ flowchart TD
     classDef stretch stroke-dasharray: 5 5
 ```
 
-Only residents who have messaged the Page can be reached, so delivery counts show real reach, not the size of the target.
+Every opted-in resident in the target gets a Messenger delivery record. Residents without a Messenger identity or inbound-message timestamp are marked failed; residents whose last Page message is older than 24 hours are marked outside the messaging window. Hazard and land-type filters match barangay classifications; active filters intersect.
 
 ### Message a resident directly (Stretch)
 

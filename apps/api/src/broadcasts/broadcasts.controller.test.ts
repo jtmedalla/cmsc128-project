@@ -1,8 +1,15 @@
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
-import { APP_INTERCEPTOR } from '@nestjs/core';
-import type { BroadcastSummary } from '@repo/shared';
-import { ZodSerializerInterceptor } from 'nestjs-zod';
+import { APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import type { NextFunction, Request, Response } from 'express';
+import type {
+  AdvisoryCreate,
+  BroadcastDetail,
+  BroadcastListItem,
+  BroadcastPage,
+  BroadcastSummary,
+} from '@repo/shared';
+import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import request from 'supertest';
 import {
   afterAll,
@@ -24,15 +31,53 @@ const at = new Date('2026-10-29T08:30:00.000Z');
 const advisory: BroadcastSummary = {
   id,
   kind: 'advisory',
+  title: null,
   messageBody: 'Prepare for possible evacuation.',
   sentAt: at,
   createdBy: { id: 'responder-1', name: 'Maria Santos' },
   deliveries: { queued: 1, sent: 12, failed: 2, outside_window: 0 },
 };
+const details: BroadcastDetail = {
+  ...advisory,
+  target: {
+    barangays: [
+      {
+        id: '18a6d8d4-8e2c-4c77-a39a-9e90ed21b381',
+        name: 'Baybay Norte',
+      },
+    ],
+    hazards: ['storm_surge'],
+    landTypes: ['coastal'],
+  },
+  deliveries: [
+    {
+      id: 'e237cfe4-c57f-4ad0-9c3e-179ca1a646b6',
+      resident: {
+        id: 'e5db072e-d874-488f-937a-a1cd6f8b05f8',
+        name: 'Juan Dela Cruz',
+      },
+      barangay: {
+        id: '18a6d8d4-8e2c-4c77-a39a-9e90ed21b381',
+        name: 'Baybay Norte',
+      },
+      channel: 'messenger',
+      status: 'sent',
+      sentAt: at,
+    },
+  ],
+  deliveryCounts: { queued: 0, sent: 1, failed: 0, outside_window: 0 },
+};
+const listItem: BroadcastListItem = { ...advisory, target: details.target };
+const page: BroadcastPage = { items: [listItem], page: 2, total: 11 };
 
 describe('/broadcasts/advisories', () => {
   let app: INestApplication;
-  const broadcasts = { findRecentAdvisories: vi.fn() };
+  const broadcasts = {
+    createAdvisory: vi.fn(),
+    findRecentAdvisories: vi.fn(),
+    findBroadcastPage: vi.fn(),
+    findBroadcastDetails: vi.fn(),
+  };
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -40,14 +85,22 @@ describe('/broadcasts/advisories', () => {
       providers: [
         { provide: BroadcastsService, useValue: broadcasts },
         { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
+        { provide: APP_PIPE, useClass: ZodValidationPipe },
       ],
     }).compile();
     app = moduleRef.createNestApplication();
+    app.use((req: Request, _res: Response, next: NextFunction) => {
+      Object.assign(req, { session: { user: { id: 'responder-1' } } });
+      next();
+    });
     await app.init();
   });
 
   beforeEach(() => {
+    broadcasts.createAdvisory.mockReset();
     broadcasts.findRecentAdvisories.mockReset();
+    broadcasts.findBroadcastPage.mockReset();
+    broadcasts.findBroadcastDetails.mockReset();
   });
 
   afterAll(async () => {
@@ -70,4 +123,80 @@ describe('/broadcasts/advisories', () => {
       ]);
     },
   );
+
+  it('returns a requested page of broadcasts and its resolved targets', async () => {
+    broadcasts.findBroadcastPage.mockResolvedValue(page);
+
+    const res = await request(app.getHttpServer()).get(
+      '/broadcasts?page=2&search=wind',
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      ...page,
+      items: [{ ...listItem, sentAt: at.toISOString() }],
+    });
+    expect(broadcasts.findBroadcastPage).toHaveBeenCalledWith({
+      page: 2,
+      search: 'wind',
+    });
+  });
+
+  it('returns 400 for an invalid broadcast page', async () => {
+    const res = await request(app.getHttpServer()).get('/broadcasts?page=0');
+
+    expect(res.status).toBe(400);
+    expect(broadcasts.findBroadcastPage).not.toHaveBeenCalled();
+  });
+
+  it('returns a broadcast by ID', async () => {
+    broadcasts.findBroadcastDetails.mockResolvedValue(details);
+
+    const res = await request(app.getHttpServer()).get(`/broadcasts/${id}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      ...details,
+      sentAt: at.toISOString(),
+      deliveries: [{ ...details.deliveries[0], sentAt: at.toISOString() }],
+    });
+    expect(broadcasts.findBroadcastDetails).toHaveBeenCalledWith(id);
+  });
+
+  it('returns 404 for an unknown broadcast', async () => {
+    broadcasts.findBroadcastDetails.mockResolvedValue(null);
+
+    const res = await request(app.getHttpServer()).get(`/broadcasts/${id}`);
+
+    expect(res.status).toBe(404);
+  });
+
+  it('returns 400 for a malformed broadcast ID', async () => {
+    const res = await request(app.getHttpServer()).get('/broadcasts/not-an-id');
+
+    expect(res.status).toBe(400);
+    expect(broadcasts.findBroadcastDetails).not.toHaveBeenCalled();
+  });
+
+  it('creates an advisory and returns the persisted delivery counts', async () => {
+    broadcasts.createAdvisory.mockResolvedValue(advisory);
+    const input: AdvisoryCreate = {
+      title: 'Gale warning',
+      message: 'Stay clear of the shore.',
+      targetBarangayIds: ['2f8c7e21-5d4a-4b79-9f31-c0a6e2d71548'],
+      targetHazards: ['storm_surge'],
+      targetLandTypes: ['coastal'],
+    };
+
+    const res = await request(app.getHttpServer())
+      .post('/broadcasts/advisories')
+      .send(input);
+
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ ...advisory, sentAt: at.toISOString() });
+    expect(broadcasts.createAdvisory).toHaveBeenCalledWith(
+      input,
+      'responder-1',
+    );
+  });
 });

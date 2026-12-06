@@ -62,26 +62,26 @@ erDiagram
     USER ||--o{ KNOWLEDGE_ENTRY : "maintains"
 ```
 
-| Entity            | Is                                                                  |
-| ----------------- | ------------------------------------------------------------------- |
-| User              | A dashboard account (Better Auth), with role `admin` or `responder` |
-| Invite            | An emailed invitation to create an account                          |
-| Barangay          | One of Miagao's 119 barangays, with its boundary and hazard flags   |
-| Resident          | A person who has messaged MIGO, with an optional profile            |
-| ResidentChannel   | A resident's identity on one platform (Messenger PSID, web session) |
-| Report            | An incident report                                                  |
-| IncidentType      | A kind of incident a report can have                                |
-| Victim            | A person hurt in a report, without a name                           |
-| Message           | One inbound or outbound chat message                                |
-| ReportEdit        | One correction or status change to a report                         |
-| ResidentEdit      | One correction or change to a resident                              |
-| Broadcast         | An advisory or survey sent to many residents                        |
-| BroadcastOption   | An answer a survey offers                                           |
-| BroadcastDelivery | One send of a broadcast to one resident on one channel              |
-| BroadcastResponse | A resident's survey answer                                          |
-| Agency            | A partner agency for referrals and hotlines                         |
-| AgencyReferral    | A report handed to an agency                                        |
-| KnowledgeEntry    | MDRRMO's maintained content for chatbot answers                     |
+| Entity            | Is                                                                   |
+| ----------------- | -------------------------------------------------------------------- |
+| User              | A dashboard account (Better Auth), with role `admin` or `responder`  |
+| Invite            | An emailed invitation to create an account                           |
+| Barangay          | One of Miagao's 119 barangays, with its boundary and hazard flags    |
+| Resident          | A person who has messaged MIGO, with an optional profile             |
+| ResidentChannel   | A resident's identity on one platform (Messenger PSID, web session)  |
+| Report            | An incident report                                                   |
+| IncidentType      | A kind of incident a report can have                                 |
+| Victim            | A person hurt in a report, without a name                            |
+| Message           | One inbound or outbound chat message                                 |
+| ReportEdit        | One correction or status change to a report                          |
+| ResidentEdit      | One correction or change to a resident                               |
+| Broadcast         | An advisory or survey sent to many residents, with an optional title |
+| BroadcastOption   | An answer a survey offers                                            |
+| BroadcastDelivery | One delivery outcome for a broadcast, resident and channel           |
+| BroadcastResponse | A resident's survey answer                                           |
+| Agency            | A partner agency for referrals and hotlines                          |
+| AgencyReferral    | A report handed to an agency                                         |
+| KnowledgeEntry    | MDRRMO's maintained content for chatbot answers                      |
 
 The schema includes the Stretch entities (surveys, referrals, invites, knowledge base, duplicates, responder-created reports) so later features need few migrations.
 
@@ -137,8 +137,8 @@ An email can have one pending invite at a time, and an expired invite still coun
 | **Report fields stay null until known.** A report exists from the first message; `anyone_hurt` is null until asked, and `yes` with no victims means no details yet.                                                                                                                                                                | No report is lost when a resident stops answering (FR40).                                                                                                                       |
 | **Messages are the fallback record.** Saved before processing, unique per `(channel, external_id)`.                                                                                                                                                                                                                                | A failed parse still leaves the raw text for a responder, and platform retries don't duplicate it.                                                                              |
 | **Residents are reached per channel.** One `ResidentChannel` per platform identity, with the time of the resident's last message.                                                                                                                                                                                                  | One person can use Messenger and web chat, and Meta's messaging window is checked per identity.                                                                                 |
-| **Broadcast targets aren't foreign keys.** `target_barangay_ids` is an array (empty means the whole municipality), plus an optional hazard matched against `Barangay.hazards`.                                                                                                                                                     | A target is a filter at send time; the deliveries record who was actually reached.                                                                                              |
-| **Delivery counts come from deliveries.** One row per broadcast, resident and channel.                                                                                                                                                                                                                                             | Only residents who have messaged the Page can be reached, so the target's size overstates reach.                                                                                |
+| **Broadcast targets aren't foreign keys.** `target_barangay_ids` is an array (empty means the whole municipality), with optional hazards and land types matched against barangay classifications.                                                                                                                                  | A target is a filter at send time; the deliveries record who was actually reached.                                                                                              |
+| **Delivery counts come from deliveries.** One Messenger row per opted-in resident in the target; residents without a usable Messenger identity or inbound timestamp are recorded as failed.                                                                                                                                        | Responders can see the outcome for every opted-in resident in the target, including those MIGO cannot currently reach.                                                          |
 | **Tracking tokens are random 128-bit strings.**                                                                                                                                                                                                                                                                                    | They're the only key to the public status page, so they must not be guessable.                                                                                                  |
 | **Reference data is managed in the dashboard.** Incident types, agencies, barangay flags and knowledge entries are seeded by migration and edited by admins.                                                                                                                                                                       | They change without a code change (FR45–FR47).                                                                                                                                  |
 | **Responders are Better Auth users.** No separate responder table; responder foreign keys are `text`.                                                                                                                                                                                                                              | One account table for auth and roles.                                                                                                                                           |

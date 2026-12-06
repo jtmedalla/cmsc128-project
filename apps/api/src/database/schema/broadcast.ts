@@ -12,6 +12,7 @@ import { user } from './auth.js';
 import { geometryPolygon } from './columns.js';
 import {
   broadcastKind,
+  barangayLandType,
   deliveryStatus,
   hazardType,
   sourceChannel,
@@ -28,14 +29,22 @@ export const broadcast = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'restrict' }),
     kind: broadcastKind('kind').notNull(),
+    title: text('title'),
     messageBody: text('message_body').notNull(),
-    /** Empty means the whole municipality. */
+    /** Empty means no exact-barangay restriction. */
     targetBarangayIds: uuid('target_barangay_ids')
       .array()
       .default([])
       .notNull(),
-    /** Matched against `barangay.hazards`. */
+    /** Retained for broadcasts created with the former single-hazard target. */
     targetHazard: hazardType('target_hazard'),
+    /** Hazard classifications used to match a resident's barangay. */
+    targetHazards: hazardType('target_hazards').array().default([]).notNull(),
+    /** Coastal/upland flags used to match a resident's barangay. */
+    targetLandTypes: barangayLandType('target_land_types')
+      .array()
+      .default([])
+      .notNull(),
     /** Custom target area (Stretch). */
     targetArea: geometryPolygon('target_area'),
     /** Surveys only; sets the non-respondent window. */
@@ -64,8 +73,9 @@ export const broadcastOption = pgTable(
 );
 
 /**
- * One send to one resident on one channel. Delivery counts come from here,
- * not from the size of the target.
+ * One delivery outcome for a broadcast, resident and channel. Opted-in
+ * residents without a usable Messenger identity or inbound timestamp are
+ * recorded as failed.
  */
 export const broadcastDelivery = pgTable(
   'broadcast_delivery',
