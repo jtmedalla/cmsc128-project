@@ -8,13 +8,13 @@ Lets responders browse residents and view a resident's profile.
 
 ## Endpoints
 
-Both need a signed-in responder or admin (`@Roles` on the controller); any other role gets 403.
+All need a signed-in responder or admin (`@Roles` on the controller); any other role gets 403.
 
 - `GET /residents`: every resident as a `residentListItemSchema`, ordered by name. Carries the barangay name, report count and last messaged time.
 - `GET /residents/:id`: one resident as `residentProfileSchema`, the list item plus `age`, `sex` and `locationText`. 400 for a malformed ID, 404 when no resident has it. Keep it off public pages as it carries the contact number.
 - `PUT /residents/:id`: replaces a resident's editable details and returns the saved profile as `residentProfileSchema`. 400 for a malformed ID or invalid body, 404 when no resident has that ID. Any signed-in responder or admin can edit (`@Roles` on the controller).
-- `GET /residents/:id/edits`: every edit on the profile as `residentEditSchema` with new field value and old field value, user that did the edit, and date of editing, sorted by newest edit. 400 for a malformed ID or invalid body, 404 when no resident has that ID.
-- `GET /residents/:id/reports`: the resident's reports as `residentReportSchema` rows (`id`, `status`, `severity`, `createdAt`), newest first, invalid ones included. 400 for a malformed ID; 404 for an unknown resident
+- `GET /residents/:id/edits`: every edit on the profile as `residentEditSchema` with new field value and old field value, user that did the edit, and date of editing, sorted by newest edit. 400 for a malformed ID, 404 when no resident has that ID.
+- `GET /residents/:id/reports`: the resident's reports as `residentReportSchema` rows (`id`, `status`, `severity`, `createdAt`), newest first, invalid ones included. 400 for a malformed ID; 404 for an unknown resident.
 
 `ResidentsService` keeps the shared columns in `listColumns` so the list and the profile don't drift.
 
@@ -22,11 +22,11 @@ Both need a signed-in responder or admin (`@Roles` on the controller); any other
 
 - `/dashboard/residents`: the directory. Each name links to the profile.
 - `/dashboard/residents/:residentId`: the profile. Shows contact number, barangay, home address, age, sex, preferred language and advisory opt-in.
-- Below the profile, a Reports card lists the resident's reports, each with an Open full report button to /`dashboard/incidents/:reportId`
+- Below the profile, a Reports card lists the resident's reports, each with an Open full report button to `/dashboard/incidents/:reportId`
 
 Both routes live under the dashboard layout, not `_resident`, which is the public view.
 
-The web app reads the list with `residentQueries.list()` and each profile with `residentQueries.detail(id)` and `residentQueries.reports(id)`, both under `residentQueries.all()`.
+The web app reads the list with `residentQueries.list()` and each profile with `residentQueries.detail(id)` and `residentQueries.reports(id)`, all under `residentQueries.all()`.
 
 ## Editing a profile
 
@@ -47,4 +47,5 @@ The profile page's **Edit profile** button opens a dialog (`apps/web/src/feature
 | `residentProfileSchema`  | The list item plus age, sex and home address                          |
 | `residentIdParamsSchema` | `{ id }` route params for one resident                                |
 | `residentUpdateSchema`   | `PUT /residents/:id` body: every editable field, `null` where unknown |
+| `residentEditSchema`     | Fields, old value, new value, user, and date & time of editing        |
 | `residentReportSchema`   | One report row on the profile                                         |
