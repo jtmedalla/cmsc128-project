@@ -160,9 +160,16 @@ export class IntakeService {
     });
   }
 
-  /** Intake fields the report and its resident still lack, in asking order. */
+  /**
+   * Intake fields the report and its resident still lack, in asking order.
+   * Contact details come from the resident's profile, so a number saved on
+   * an earlier report isn't asked again.
+   */
   async missingFields(reportId: string): Promise<IntakeField[]> {
     const progress = await this.repository.findProgress(reportId);
+    const profile = progress.residentId
+      ? await this.residents.contactDetails(progress.residentId)
+      : null;
     const known: Record<IntakeField, unknown> = {
       incidentType: progress.incidentTypeId,
       barangay: progress.barangayId,
@@ -171,7 +178,7 @@ export class IntakeService {
       // Only missing once someone is hurt; filled by the first victim.
       victims:
         progress.anyoneHurt !== 'yes' || progress.hasVictims ? true : null,
-      contactNumber: progress.contactNumber,
+      contactNumber: profile?.contactNumber,
       isProxy: progress.isProxy,
     };
     return INTAKE_FIELDS.filter((field) => known[field] == null);
