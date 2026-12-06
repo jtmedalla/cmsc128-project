@@ -16,6 +16,8 @@ Shared location lookup for intake and broadcast targeting.
 Import `GeoModule` and inject `BarangayService`:
 
 - `findByName(name)`: matches names as residents write them, ignoring case, accents, punctuation, "Brgy." and "(Pob.)"
+- `findIn(text)`: the one barangay a free-text place names ("malapit sa chapel sa Tacass"), or null for none or several. A name counts exact or with a single typo (`damerau-levenshtein`, so a swapped pair of letters is one). No two names are within two edits, so one typo can't pick the wrong barangay. Names and words under 5 letters match only exactly ("taas", high, is one edit from Tacas), a name inside a longer one doesn't count ("Tacas" in "Tacas Norte"), and `COMMON_WORDS` such as "sapa" (creek) count only after a prefix ("Brgy. Sapa")
+- `mentionedIn(text)`: every barangay a text names, by the same rules as `findIn`; use it to check that a text names a given barangay
 - `findContaining(point)`: the barangay covering a point, or null outside Miagao
 
 ## Geocoding
@@ -28,7 +30,7 @@ Import `GeoModule` and inject `BarangayService`:
 
 The public instance allows 1 request per second, so requests queue one at a time. Searches and reverse lookups share the queue. Results, including misses, are cached in memory for the life of the process; failures are not. Point `NOMINATIM_URL` at another instance to lift the limit.
 
-Chat intake resolves a location typed by the resident with `findByName`, then `geocode` (see [intake.md](intake.md#location)).
+Chat intake resolves a location typed by the resident with `findByName`, then `geocode`, and a place its classifier reads with `findIn`, kept only if `mentionedIn` finds the same barangay in the resident's message, then `geocode` (see [intake.md](intake.md#location)).
 
 ## Location picker
 

@@ -123,6 +123,7 @@ export class ChatIntakeService implements OnModuleInit {
         if (classified) {
           await this.saveClassified(
             turn,
+            text,
             classified.fields,
             await intake.missingFields(reportId),
           );
@@ -171,19 +172,20 @@ export class ChatIntakeService implements OnModuleInit {
   ): Promise<boolean> {
     const classified = await this.classify(text);
     return classified
-      ? this.saveClassified(turn, classified.fields, missing, first)
+      ? this.saveClassified(turn, text, classified.fields, missing, first)
       : false;
   }
 
   /** Saves a classifier result. Never throws, so the guided form still runs. */
   private async saveClassified(
     turn: Turn,
+    text: string,
     fields: ParsedReport,
     missing: IntakeField[],
     first = true,
   ): Promise<boolean> {
     try {
-      return await this.applyParse(turn, fields, missing, first);
+      return await this.applyParse(turn, text, fields, missing, first);
     } catch (error) {
       this.logger.error(`Applying a parse failed: ${String(error)}`);
       return false;
@@ -200,8 +202,10 @@ export class ChatIntakeService implements OnModuleInit {
     }
   }
 
+  /** Saves what `parsed`, read from the message `text`, is sure of. */
   private async applyParse(
     turn: Turn,
+    text: string,
     parsed: ParsedReport,
     missing: IntakeField[],
     first: boolean,
@@ -219,18 +223,27 @@ export class ChatIntakeService implements OnModuleInit {
       answers.incidentTypeId = types.find((t) => t.code === code)?.id;
     }
 
-    // A barangay name first, then the place geocoded, as QUESTIONS.barangay.
-    // The place is kept even if it doesn't geocode; responders can still read
-    // it. Its point is kept only if it agrees with the named barangay.
+    // A barangay named in the place first, then the place geocoded. The place
+    // is read at any confidence, since the classifier may be unsure only where
+    // it starts and ends, but its barangay counts only if the resident's own
+    // message names it: an LLM can reword a place or make one up. The place is
+    // kept even if it doesn't geocode; responders can still read it. Its point
+    // is kept only if it agrees with the named barangay, and never when the
+    // place names one the message doesn't.
     if (missing.includes('barangay')) {
-      const name = sure('barangay');
-      const barangay = name ? await barangays.findByName(name) : null;
+      const written = parsed.locationText.value;
+      const named = written ? await barangays.findIn(written) : null;
+      const barangay =
+        named &&
+        (await barangays.mentionedIn(text)).some((b) => b.id === named.id)
+          ? named
+          : null;
       answers.barangayId = barangay?.id;
       const place = sure('locationText');
       if (place) {
         answers.locationText = place;
         const found = await geocoding.geocode(place);
-        const agrees = !barangay || found?.barangay?.id === barangay.id;
+        const agrees = barangay ? found?.barangay?.id === barangay.id : !named;
         if (found?.barangay && agrees) {
           answers.barangayId = found.barangay.id;
           answers.location = found.point;
@@ -241,8 +254,10 @@ export class ChatIntakeService implements OnModuleInit {
     const severity = sure('severity');
     if (severity && missing.includes('severity')) answers.severity = severity;
 
-    const victims = missing.includes('anyoneHurt') ? sure('victims') : null;
-    if (victims) answers.anyoneHurt = victims.length ? 'yes' : 'no';
+    const anyoneHurt = sure('anyoneHurt');
+    if (anyoneHurt && missing.includes('anyoneHurt')) {
+      answers.anyoneHurt = anyoneHurt;
+    }
 
     if (!Object.values(answers).some((value) => value != null)) return false;
 
@@ -252,15 +267,11 @@ export class ChatIntakeService implements OnModuleInit {
       const incidentAt = sure('incidentAt');
       if (incidentAt) answers.incidentAt = new Date(incidentAt);
     }
-    await intake.saveParse(
-      turn.reportId,
-      {
-        ...answers,
-        parsedAutomatically: true,
-        parseConfidence: confidenceOf(parsed),
-      },
-      victims ?? [],
-    );
+    await intake.saveParse(turn.reportId, {
+      ...answers,
+      parsedAutomatically: true,
+      parseConfidence: confidenceOf(parsed),
+    });
     return true;
   }
 
