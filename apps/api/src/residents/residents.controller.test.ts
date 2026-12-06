@@ -62,6 +62,7 @@ describe('/residents', () => {
     findProfile: vi.fn(),
     update: vi.fn(),
     findEdits: vi.fn(),
+    findReports: vi.fn(),
   };
   let app: INestApplication;
   let cookie: string;
@@ -257,6 +258,36 @@ describe('/residents', () => {
     it('rejects requests without a session', async () => {
       const res = await request(server()).get(`/residents/${id}/edits`);
       expect(res.status).toBe(401);
+    });
+
+    describe('GET /residents/:id/reports', () => {
+      it("lists a resident's reports with dates as ISO strings", async () => {
+        const at = new Date('2026-11-20T08:00:00.000Z');
+        repository.findReports.mockResolvedValue([
+          { id, status: 'pending', severity: null, createdAt: at },
+        ]);
+        const res = await get(`/residents/${id}/reports`);
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual([
+          {
+            id,
+            status: 'pending',
+            severity: null,
+            createdAt: at.toISOString(),
+          },
+        ]);
+      });
+
+      it('returns 400 for a malformed ID', async () => {
+        const res = await get('/residents/not-a-uuid/reports');
+        expect(res.status).toBe(400);
+        expect(repository.findReports).not.toHaveBeenCalled();
+      });
+
+      it('rejects requests without a session', async () => {
+        const res = await request(server()).get(`/residents/${id}/reports`);
+        expect(res.status).toBe(401);
+      });
     });
   });
 });
