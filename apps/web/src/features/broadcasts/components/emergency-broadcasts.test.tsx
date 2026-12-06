@@ -148,6 +148,56 @@ describe('EmergencyBroadcasts', () => {
     expect(screen.getByText('No barangays match these targets')).toBeDefined();
   });
 
+  it('sends an empty barangay target for the whole municipality', async () => {
+    const sentAt = '2026-10-29T08:30:00.000Z';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_input: RequestInfo | URL, request?: RequestInit) =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: '2b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b',
+              kind: 'advisory',
+              title: 'Municipality update',
+              messageBody: 'Stay informed.',
+              sentAt,
+              createdBy: { id: 'responder-1', name: 'Maria Santos' },
+              deliveries: {
+                queued: 0,
+                sent: 1,
+                failed: 0,
+                outside_window: 0,
+              },
+            }),
+            { status: request?.method === 'POST' ? 201 : 200 },
+          ),
+        ),
+      ),
+    );
+    renderWorkspace();
+
+    await screen.findByText(/Residents in high-risk zones/);
+    fireEvent.change(screen.getByLabelText('Title'), {
+      target: { value: 'Municipality update' },
+    });
+    fireEvent.change(screen.getByLabelText('Message'), {
+      target: { value: 'Stay informed.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await screen.findByText('Advisory saved. 1 sent.');
+    const [, request] = vi
+      .mocked(fetch)
+      .mock.calls.find(([, options]) => options?.method === 'POST')!;
+    expect(JSON.parse(String(request?.body))).toEqual({
+      title: 'Municipality update',
+      message: 'Stay informed.',
+      targetBarangayIds: [],
+      targetHazards: [],
+      targetLandTypes: [],
+    });
+  });
+
   it('intersects filter groups and matches any selected value within each group', async () => {
     renderWorkspace();
     await screen.findByText(/Residents in high-risk zones/);

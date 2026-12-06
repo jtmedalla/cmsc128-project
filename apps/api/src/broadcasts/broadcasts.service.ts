@@ -17,6 +17,11 @@ import {
 const MESSAGING_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_CONCURRENT_DELIVERIES = 5;
 
+type MessengerRecipient = BroadcastRecipient & {
+  channel: 'messenger';
+  lastInboundAt: Date;
+};
+
 @Injectable()
 export class BroadcastsService {
   private readonly logger = new Logger(BroadcastsService.name);
@@ -68,7 +73,33 @@ export class BroadcastsService {
       sentAt,
     });
 
-    this.enqueueDeliveries(recipients, input.messageBody, sentAt);
+    const sendableRecipients: MessengerRecipient[] = [];
+    const failedRecipients: BroadcastRecipient[] = [];
+    for (const recipient of recipients) {
+      if (
+        recipient.channel === 'messenger' &&
+        recipient.lastInboundAt !== null
+      ) {
+        sendableRecipients.push({
+          ...recipient,
+          channel: 'messenger',
+          lastInboundAt: recipient.lastInboundAt,
+        });
+      } else {
+        failedRecipients.push(recipient);
+      }
+    }
+
+    await Promise.all(
+      failedRecipients.map((recipient) =>
+        this.repository.updateDeliveryStatus(
+          recipient.deliveryId,
+          'failed',
+          null,
+        ),
+      ),
+    );
+    this.enqueueDeliveries(sendableRecipients, input.messageBody, sentAt);
 
     const summary = await this.repository.findAdvisorySummary(id);
     if (!summary) {
@@ -80,7 +111,7 @@ export class BroadcastsService {
   }
 
   private enqueueDeliveries(
-    recipients: BroadcastRecipient[],
+    recipients: MessengerRecipient[],
     messageBody: string,
     sentAt: Date,
   ) {
@@ -116,7 +147,7 @@ export class BroadcastsService {
   }
 
   private async deliverToRecipient(
-    recipient: BroadcastRecipient,
+    recipient: MessengerRecipient,
     messageBody: string,
     sentAt: Date,
   ) {

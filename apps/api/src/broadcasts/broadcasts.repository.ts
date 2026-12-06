@@ -26,7 +26,7 @@ export interface BroadcastRecipient {
   deliveryId: string;
   residentId: string;
   channel: SourceChannel;
-  lastInboundAt: Date;
+  lastInboundAt: Date | null;
 }
 
 interface CreateAdvisoryData {
@@ -43,7 +43,7 @@ interface CreateAdvisoryData {
 export class BroadcastsRepository {
   constructor(@Inject(DB) private readonly db: Database) {}
 
-  /** Saves an advisory and one queued delivery per targeted resident/channel. */
+  /** Saves an advisory and one Messenger delivery record per targeted opt-in. */
   async createAdvisory(input: CreateAdvisoryData): Promise<{
     id: string;
     recipients: BroadcastRecipient[];
@@ -67,16 +67,19 @@ export class BroadcastsRepository {
       const rows = await tx
         .select({
           residentId: resident.id,
-          channel: residentChannel.channel,
           lastInboundAt: residentChannel.lastInboundAt,
         })
         .from(resident)
-        .innerJoin(residentChannel, eq(residentChannel.residentId, resident.id))
+        .leftJoin(
+          residentChannel,
+          and(
+            eq(residentChannel.residentId, resident.id),
+            eq(residentChannel.channel, 'messenger'),
+          ),
+        )
         .where(
           and(
             eq(resident.broadcastsOptIn, true),
-            eq(residentChannel.channel, 'messenger'),
-            isNotNull(residentChannel.lastInboundAt),
             input.targetBarangayIds.length
               ? inArray(resident.barangayId, input.targetBarangayIds)
               : undefined,
@@ -89,13 +92,16 @@ export class BroadcastsRepository {
         Omit<BroadcastRecipient, 'deliveryId'>
       >();
       for (const row of rows) {
+        const current = recipientsByResident.get(row.residentId);
         if (
-          row.lastInboundAt !== null &&
-          !recipientsByResident.has(row.residentId)
+          !current ||
+          (row.lastInboundAt !== null &&
+            (current.lastInboundAt === null ||
+              row.lastInboundAt > current.lastInboundAt))
         ) {
           recipientsByResident.set(row.residentId, {
             residentId: row.residentId,
-            channel: row.channel,
+            channel: 'messenger',
             lastInboundAt: row.lastInboundAt,
           });
         }

@@ -223,7 +223,7 @@ sequenceDiagram
     D->>B: Delivery counts
 ```
 
-- Broadcasts create deliveries only for opted-in Messenger identities whose residents have messaged the Page. Map-selected barangays, hazard classifications, and land types narrow this set. Active filters intersect; within the hazard and land-type filters, a barangay may match any selected value. Hazard and land classifications come from the resident's barangay record. The dashboard shows actual delivery outcomes, not target size.
+- Broadcasts create a Messenger delivery record for every opted-in resident in the selected target. Map-selected barangays, hazard classifications, and land types narrow this set. Active filters intersect; within the hazard and land-type filters, a barangay may match any selected value. Hazard and land classifications come from the resident's barangay record. Residents without a Messenger identity or inbound-message timestamp are recorded as failed until another delivery channel is implemented. Residents whose last Page message is older than 24 hours are recorded as `outside_window`; otherwise MIGO attempts the send.
 - A send is allowed only inside Meta's 24-hour standard window after the resident's last message, tracked by `ResidentChannel.last_inbound_at`. Older deliveries are recorded as `outside_window` without contacting Meta; platform rejections are `failed`.
 - Targets are the whole municipality by default, or selected barangays and optional hazard and land-type classifications. The barangay filter, hazard filter, and land-type filter intersect.
 - Messaging needs a Facebook Page (the team's MIGO Page) and Meta App Review for messaging permissions.

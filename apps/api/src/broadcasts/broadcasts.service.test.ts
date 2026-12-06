@@ -110,6 +110,48 @@ describe('BroadcastsService.createAdvisory', () => {
     expect(repository.findAdvisorySummary).toHaveBeenCalledWith(broadcastId);
   });
 
+  it('marks opted-in residents without a Messenger identity as failed', async () => {
+    const repository = {
+      createAdvisory: vi.fn().mockResolvedValue({
+        id: broadcastId,
+        recipients: [
+          {
+            deliveryId: 'delivery-no-messenger',
+            residentId: 'resident-no-messenger',
+            channel: 'messenger',
+            lastInboundAt: null,
+          } satisfies BroadcastRecipient,
+        ],
+      }),
+      updateDeliveryStatus: vi.fn().mockResolvedValue(undefined),
+      findAdvisorySummary: vi.fn().mockResolvedValue({
+        id: broadcastId,
+        kind: 'advisory',
+        title: input.title,
+        messageBody: input.message,
+        sentAt: new Date(),
+        createdBy: { id: responderId, name: 'Maria Santos' },
+        deliveries: { queued: 0, sent: 0, failed: 1, outside_window: 0 },
+      } satisfies BroadcastSummary),
+    };
+    const channels = { send: vi.fn() };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      channels as unknown as ChannelsService,
+    );
+
+    await service.createAdvisory(input, responderId);
+
+    await vi.waitFor(() =>
+      expect(repository.updateDeliveryStatus).toHaveBeenCalledWith(
+        'delivery-no-messenger',
+        'failed',
+        null,
+      ),
+    );
+    expect(channels.send).not.toHaveBeenCalled();
+  });
+
   it('limits concurrent sends and returns before queued sends finish', async () => {
     const recipientCount = 8;
     const recipients: BroadcastRecipient[] = Array.from(

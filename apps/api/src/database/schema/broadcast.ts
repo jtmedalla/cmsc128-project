@@ -73,8 +73,9 @@ export const broadcastOption = pgTable(
 );
 
 /**
- * One send to one resident on one channel. Delivery counts come from here,
- * not from the size of the target.
+ * One delivery outcome for a broadcast, resident and channel. Opted-in
+ * residents without a usable Messenger identity or inbound timestamp are
+ * recorded as failed.
  */
 export const broadcastDelivery = pgTable(
   'broadcast_delivery',

@@ -132,6 +132,13 @@ function ComposeCard() {
           landType === 'coastal' ? barangay.isCoastal : barangay.isUpland,
         )),
   );
+  const targetBarangayIds =
+    barangays !== undefined &&
+    targetBarangays?.length === barangays.length &&
+    targetHazards.length === 0 &&
+    targetLandTypes.length === 0
+      ? []
+      : (targetBarangays?.map((barangay) => barangay.id) ?? []);
   const allSelected =
     selectedIds === null ||
     (barangays !== undefined &&
@@ -331,8 +338,7 @@ function ComposeCard() {
             createAdvisory.mutate({
               title,
               message,
-              targetBarangayIds:
-                targetBarangays?.map((barangay) => barangay.id) ?? [],
+              targetBarangayIds,
               targetHazards,
               targetLandTypes,
             })
