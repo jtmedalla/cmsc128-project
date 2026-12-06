@@ -16,7 +16,6 @@ import {
   message,
   report,
   reportEdit,
-  resident,
   victim,
 } from '../database/schema/index.js';
 import { advisoryLock, type Executor } from '../database/transaction.js';
