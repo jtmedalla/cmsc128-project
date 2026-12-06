@@ -30,6 +30,16 @@ Import `GeoModule` and inject `BarangayService`:
 
 The public instance allows 1 request per second, so requests queue one at a time. Searches and reverse lookups share the queue. Results, including misses, are cached in memory for the life of the process; failures are not. Point `NOMINATIM_URL` at another instance to lift the limit.
 
+## Resolving a place
+
+`resolvePlace(text, options, { barangays, geocoding })` (`geo/place.ts`) turns a place a resident wrote into `{ barangayId, named, locationText, location }`, so every flow reads places the same way:
+
+1. A barangay named in the text (`findIn`) wins. With `written`, such as a classifier's reading of the place, a barangay found there counts only if `text`, the resident's own words, names it too (`mentionedIn`).
+2. Otherwise `within`, such as the report's current barangay, so "sa may church" stays where it was.
+3. Otherwise the barangay the geocoded `place` falls in, unless the text names a barangay the resident didn't write.
+
+The point is kept only inside the resulting barangay, since a landmark alone can geocode to a namesake in another one. A text resolving to no barangay is the caller's to handle: intake asks again, the profile asks for the barangay.
+
 Chat intake resolves a location typed by the resident with `findByName`, then `geocode`, and a place its classifier reads with `findIn`, kept only if `mentionedIn` finds the same barangay in the resident's message, then `geocode` (see [intake.md](intake.md#location)).
 
 ## Location picker
