@@ -38,7 +38,7 @@ Chat intake resolves a location typed by the resident with `findByName`, then `g
 
 `LocationPicker` edits a `LocationValue` (`{ text, point, barangayId }`, each unknown until set; start from `emptyLocation`): a location field over a map, plus a barangay select with `withBarangay`. It keeps all three in sync itself:
 
-- Searching the text (Enter or the search button) pins the place and selects its barangay.
+- Searching the text (Enter or the search button) pins the place and selects its barangay. Text that is just a barangay name (matched by `barangayKey`) selects that barangay, clears the pin and shows the barangay, without asking Nominatim: like chat intake, it sets no point, since a centroid isn't where the incident is.
 - Clicking the map, dragging the pin or the map's "my location" button pins that point, names its place and selects its barangay.
 - Choosing a barangay in its combobox pins its centroid and names it in the text.
 

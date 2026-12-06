@@ -1,4 +1,4 @@
-import type { Barangay, GeoPoint } from '@repo/shared';
+import { type Barangay, barangayKey, type GeoPoint } from '@repo/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -104,6 +104,19 @@ export function LocationPicker({
     const query = value.text.trim();
     if (!query) {
       toast.info('Type a place to find it on the map.');
+      return;
+    }
+    // A barangay name sets only the barangay, as chat intake does: its centroid isn't where it happened.
+    const named = barangays.data?.find(
+      (barangay) => barangayKey(barangay.name) === barangayKey(query),
+    );
+    if (named) {
+      pinId.current++;
+      update({ point: null, barangayId: named.id });
+      setFlyTarget({ point: named.centroid, zoom: BARANGAY_ZOOM });
+      toast.info(
+        `Barangay set to ${named.name}. Click the map to pin the exact spot.`,
+      );
       return;
     }
     const id = ++pinId.current;
