@@ -63,4 +63,14 @@ describe('GeminiClassifier', () => {
     expect(system).toContain('- incidentType: The kind of incident');
     expect(system).toContain('One of: fire, or null.');
   });
+
+  it('puts the context it is given before the message, outside the system prompt', async () => {
+    vi.mocked(generateText).mockResolvedValueOnce(result({}));
+
+    await classifier.classify('baha pala', 'The report says: Fire.');
+
+    const [{ system, prompt }] = vi.mocked(generateText).mock.calls.at(-1)!;
+    expect(system).not.toContain('The report says');
+    expect(prompt).toBe('The report says: Fire.\n\nTheir message:\nbaha pala');
+  });
 });

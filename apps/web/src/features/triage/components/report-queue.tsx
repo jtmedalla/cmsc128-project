@@ -242,7 +242,10 @@ function ReportRow({
       </ItemContent>
       <ItemActions className="w-full flex-wrap sm:w-auto sm:justify-end sm:self-start">
         {report.severity && <SeverityBadge severity={report.severity} />}
-        <StatusBadge status={report.status} />
+        <StatusBadge
+          status={report.status}
+          cancelledByResident={report.cancelledByResident}
+        />
       </ItemActions>
     </Item>
   );

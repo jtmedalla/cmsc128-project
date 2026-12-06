@@ -19,9 +19,31 @@ import {
   MESSAGE_CLASSIFIER,
   type MessageClassifier,
 } from './classifier.js';
-import type { ParsedAnswers } from './intake.repository.js';
+import type { IntakeAnswers, ParsedAnswers } from './intake.repository.js';
+import type { ReviewSummary } from './intake.service.js';
 import { IntakeService } from './intake.service.js';
 import {
+  CANCEL_ASK,
+  CANCEL_CHOICES,
+  CANCEL_REPORT_CHOICE,
+  CANCELLED_REPLY,
+  CANT_CANCEL_REPLY,
+  CARD_RETRY,
+  EDIT_ASK,
+  FIELD_LABELS,
+  formatChanges,
+  formatReview,
+  KEPT_REPLY,
+  parseCancel,
+  parseEditField,
+  parseReviewChoice,
+  REVIEW_CHOICES,
+  REVIEW_RETRY,
+  type ReviewState,
+} from './review.js';
+import {
+  correctPlace,
+  keepLandmark,
   firstVictimDraft,
   QUESTIONS,
   type QuestionDeps,
@@ -33,17 +55,22 @@ import {
 export const RECEIVED_REPLY =
   'We received your report. MDRRMO responders can see it now.';
 export const DONE_REPLY =
-  'Thank you. Responders have your report and may call you for details.';
+  'Thank you. Responders have your report and may call you for details. Send more details anytime.';
 export const FOLLOW_UP_REPLY =
   'Added to your report. Tap "New report" if this is a different incident.';
 
 /** Starts another report, as a tap or typed in any case. */
 export const NEW_REPORT_CHOICE = 'New report';
 
+/** Where a message says the incident is. */
+type Place = Pick<ParsedAnswers, 'barangayId' | 'locationText' | 'location'>;
+
 /** What chat remembers between a resident's messages. */
 export interface IntakeState {
   /** The person being asked about; null between rounds of questions. */
   victim?: VictimDraft | null;
+  /** Where the resident is on the review card; null once it's answered. */
+  review?: ReviewState | null;
 }
 
 /** The Chat SDK thread state intake reads and writes. */
@@ -55,8 +82,9 @@ export type IntakeThread = Pick<Thread<IntakeState>, 'state' | 'setState'>;
  * classified: a question about MDRRMO is answered by the info module and
  * starts no report. Otherwise the message's fields are parsed, so only what
  * the classifier isn't sure of is asked. A message that isn't a report's first is
- * read as the answer to the question asked last. Sending
- * {@link NEW_REPORT_CHOICE} starts another report.
+ * read as the answer to the question asked last. Once nothing is missing,
+ * the resident confirms, edits or cancels the report on a review card.
+ * Sending {@link NEW_REPORT_CHOICE} starts another report.
  */
 @Injectable()
 export class ChatIntakeService implements OnModuleInit {
@@ -93,9 +121,32 @@ export class ChatIntakeService implements OnModuleInit {
   ) {
     const { intake } = this.deps;
     const newReport = text.toLowerCase() === NEW_REPORT_CHOICE.toLowerCase();
+    const cancelReport =
+      text.toLowerCase() === CANCEL_REPORT_CHOICE.toLowerCase();
     // Only a conversation's first message can be something other than a report.
     const first =
       !newReport && !(await intake.hasOpenReport(recorded.residentId, channel));
+    // The report went quiet but may still be pending, so the tap can still
+    // cancel it. Never start a report from the tap meant to cancel one.
+    if (first && cancelReport) {
+      const reportId = await intake.reopenToCancel({ ...recorded, channel });
+      if (!reportId) {
+        await this.channels.send(
+          recorded.residentId,
+          channel,
+          CANT_CANCEL_REPLY,
+        );
+        return;
+      }
+      await thread.setState({
+        review: { reportId, step: 'cancel', confirmed: true },
+      });
+      return this.reply(
+        { channel, residentId: recorded.residentId, reportId },
+        CANCEL_ASK,
+        Object.values(CANCEL_CHOICES),
+      );
+    }
     let classified: ClassifiedMessage | null = null;
     if (first && text) {
       classified = await this.classify(text);
@@ -132,15 +183,25 @@ export class ChatIntakeService implements OnModuleInit {
       return this.askNext(turn, thread);
     }
 
-    // A draft from an older report is stale and ignored.
-    const draft = (await thread.state)?.victim;
-    if (draft?.reportId === reportId) {
-      return this.answerVictim(turn, thread, draft, text);
+    // A draft or review from an older report is stale and ignored.
+    const state = await thread.state;
+    if (state?.victim?.reportId === reportId) {
+      return this.answerVictim(turn, thread, state.victim, text);
+    }
+    if (state?.review?.reportId === reportId) {
+      return this.answerReview(turn, thread, state.review, text);
     }
 
     const missing = await intake.missingFields(reportId);
     const [field] = missing;
-    // Thanked already; later messages stay on the report as updates.
+    // Confirmed already: fields are the responders' now, but the resident can
+    // still cancel, and later messages stay on the report as updates.
+    if (!field && cancelReport) {
+      await thread.setState({
+        review: { reportId, step: 'cancel', confirmed: true },
+      });
+      return this.reply(turn, CANCEL_ASK, Object.values(CANCEL_CHOICES));
+    }
     if (!field) return this.finish(turn, FOLLOW_UP_REPLY);
     // Asked before, but the draft expired: start the person over.
     if (field === 'victims') return this.askNext(turn, thread);
@@ -193,9 +254,12 @@ export class ChatIntakeService implements OnModuleInit {
   }
 
   /** Classifies a message. Never throws; null means the guided form takes over. */
-  private async classify(text: string): Promise<ClassifiedMessage | null> {
+  private async classify(
+    text: string,
+    context?: string,
+  ): Promise<ClassifiedMessage | null> {
     try {
-      return await this.classifier.classify(text);
+      return await this.classifier.classify(text, context);
     } catch (error) {
       this.logger.error(`Classifying failed: ${String(error)}`);
       return null;
@@ -210,11 +274,8 @@ export class ChatIntakeService implements OnModuleInit {
     missing: IntakeField[],
     first: boolean,
   ): Promise<boolean> {
-    const { intake, barangays, geocoding } = this.deps;
-    const sure = <K extends keyof ParsedReport>(field: K) =>
-      parsed[field].confidence >= ACCEPT_CONFIDENCE
-        ? (parsed[field].value as ParsedReport[K]['value'])
-        : null;
+    const { intake } = this.deps;
+    const sure = sureOf(parsed);
     const answers: ParsedAnswers = {};
 
     const code = sure('incidentType');
@@ -223,32 +284,8 @@ export class ChatIntakeService implements OnModuleInit {
       answers.incidentTypeId = types.find((t) => t.code === code)?.id;
     }
 
-    // A barangay named in the place first, then the place geocoded. The place
-    // is read at any confidence, since the classifier may be unsure only where
-    // it starts and ends, but its barangay counts only if the resident's own
-    // message names it: an LLM can reword a place or make one up. The place is
-    // kept even if it doesn't geocode; responders can still read it. Its point
-    // is kept only if it agrees with the named barangay, and never when the
-    // place names one the message doesn't.
     if (missing.includes('barangay')) {
-      const written = parsed.locationText.value;
-      const named = written ? await barangays.findIn(written) : null;
-      const barangay =
-        named &&
-        (await barangays.mentionedIn(text)).some((b) => b.id === named.id)
-          ? named
-          : null;
-      answers.barangayId = barangay?.id;
-      const place = sure('locationText');
-      if (place) {
-        answers.locationText = place;
-        const found = await geocoding.geocode(place);
-        const agrees = barangay ? found?.barangay?.id === barangay.id : !named;
-        if (found?.barangay && agrees) {
-          answers.barangayId = found.barangay.id;
-          answers.location = found.point;
-        }
-      }
+      Object.assign(answers, await this.resolvePlace(text, parsed));
     }
 
     const severity = sure('severity');
@@ -275,16 +312,255 @@ export class ChatIntakeService implements OnModuleInit {
     return true;
   }
 
-  /** Asks the first missing field, or thanks the resident if none is. */
-  private async askNext(turn: Turn, thread: IntakeThread) {
+  /**
+   * The place a message names. A barangay named in the place first, then the
+   * place geocoded. The place is read at any confidence, since the classifier
+   * may be unsure only where it starts and ends, but its barangay counts only
+   * if the resident's own message names it: an LLM can reword a place or make
+   * one up. The place is kept even if it doesn't geocode; responders can still
+   * read it. Its point is kept only if it agrees with the named barangay, and
+   * never when the place names one the message doesn't.
+   */
+  private async resolvePlace(
+    text: string,
+    parsed: ParsedReport,
+  ): Promise<Place> {
+    const { barangays, geocoding } = this.deps;
+    const written = parsed.locationText.value;
+    const named = written ? await barangays.findIn(written) : null;
+    const barangay =
+      named &&
+      (await barangays.mentionedIn(text)).some((b) => b.id === named.id)
+        ? named
+        : null;
+    const resolved: Place = {
+      barangayId: barangay?.id,
+    };
+    const place = sureOf(parsed)('locationText');
+    if (place) {
+      resolved.locationText = place;
+      const found = await geocoding.geocode(place);
+      const agrees = barangay ? found?.barangay?.id === barangay.id : !named;
+      if (found?.barangay && agrees) {
+        resolved.barangayId = found.barangay.id;
+        resolved.location = found.point;
+      }
+    }
+    return resolved;
+  }
+
+  /**
+   * Reads a message at the review card as a correction ("baha pala, hindi
+   * sunog") and saves the fields the classifier is sure of that differ from
+   * the report's. Returns what changed, as the resident sees it, or null when
+   * nothing did, so the message stays a detail. People and the contact number
+   * are never changed this way. Never throws.
+   */
+  private async correctFromText(
+    turn: Turn,
+    text: string,
+  ): Promise<string | null> {
+    if (!text) return null;
+    const { intake } = this.deps;
+    let before: ReviewSummary;
+    try {
+      before = await intake.reviewSummary(turn.reportId);
+    } catch (error) {
+      this.logger.error(`Reading the report failed: ${String(error)}`);
+      return null;
+    }
+    // Clairic takes no context; the Gemini fallback reads it.
+    const classified = await this.classify(text, correctionContext(before));
+    if (
+      !classified ||
+      (classified.intent.value === 'question' &&
+        classified.intent.confidence >= ACCEPT_CONFIDENCE)
+    ) {
+      return null;
+    }
+    try {
+      const sure = sureOf(classified.fields);
+      const answers: IntakeAnswers = {};
+
+      const code = sure('incidentType');
+      const type =
+        code && (await intake.incidentTypes()).find((t) => t.code === code);
+      if (type && type.id !== before.incidentTypeId) {
+        answers.incidentTypeId = type.id;
+      }
+
+      const place = await correctPlace(
+        text,
+        classified.fields.locationText.value,
+        sure('locationText'),
+        before.barangayId,
+        this.deps,
+      );
+      if (
+        place &&
+        (place.barangayId !== before.barangayId ||
+          (place.locationText && place.locationText !== before.locationText))
+      ) {
+        Object.assign(answers, place);
+      }
+
+      const severity = sure('severity');
+      if (severity && severity !== before.severity) answers.severity = severity;
+
+      const anyoneHurt = sure('anyoneHurt');
+      if (anyoneHurt && anyoneHurt !== before.anyoneHurt) {
+        answers.anyoneHurt = anyoneHurt;
+      }
+
+      if (!Object.keys(answers).length) return null;
+      await intake.answer(turn.reportId, answers);
+      return formatChanges(before, await intake.reviewSummary(turn.reportId));
+    } catch (error) {
+      this.logger.error(`Applying a correction failed: ${String(error)}`);
+      return null;
+    }
+  }
+
+  /**
+   * Asks the first missing field, or shows the review card if none is.
+   * `prefix` goes before either, such as what a correction changed.
+   */
+  private async askNext(turn: Turn, thread: IntakeThread, prefix?: string) {
     const [next] = await this.deps.intake.missingFields(turn.reportId);
     if (next === 'victims') {
       const draft = firstVictimDraft(turn.reportId);
       await thread.setState({ victim: draft });
-      return this.askVictim(turn, draft);
+      return this.askVictim(turn, draft, prefix);
     }
-    if (next) return this.ask(turn, next);
-    await this.finish(turn, DONE_REPLY);
+    if (next) return this.ask(turn, next, prefix);
+    await this.showReview(turn, thread, prefix);
+  }
+
+  /** Sums up the report and offers Confirm, Edit and Cancel. */
+  private async showReview(turn: Turn, thread: IntakeThread, prefix?: string) {
+    const summary = await this.deps.intake.reviewSummary(turn.reportId);
+    await thread.setState({
+      review: { reportId: turn.reportId, step: 'card' },
+    });
+    await this.reply(
+      turn,
+      withPrefix(formatReview(summary), prefix),
+      Object.values(REVIEW_CHOICES),
+    );
+  }
+
+  /**
+   * Applies a correction typed anywhere on the review card, then asks what
+   * it made missing or shows the card again. False if it changed nothing.
+   */
+  private async applyCorrection(
+    turn: Turn,
+    thread: IntakeThread,
+    text: string,
+  ): Promise<boolean> {
+    const changes = await this.correctFromText(turn, text);
+    if (!changes) return false;
+    await thread.setState({ review: null });
+    await this.askNext(turn, thread, changes);
+    return true;
+  }
+
+  /**
+   * Reads a reply to the review card or one of its follow-ups. Edit asks the
+   * picked field again, then shows the card again. Cancel asks first, since
+   * one wrong tap could drop a real emergency. Typed text that isn't the
+   * step's answer is read as a correction to any field.
+   */
+  private async answerReview(
+    turn: Turn,
+    thread: IntakeThread,
+    review: ReviewState,
+    text: string,
+  ) {
+    const { reportId } = turn;
+    switch (review.step) {
+      case 'card': {
+        const choice = parseReviewChoice(text);
+        if (choice === 'confirm') {
+          await thread.setState({ review: null });
+          // TODO(#33): reply through confirmReport once it lands.
+          return this.finish(turn, DONE_REPLY);
+        }
+        if (choice === 'edit') {
+          await thread.setState({ review: { reportId, step: 'pick' } });
+          return this.reply(turn, EDIT_ASK, Object.values(FIELD_LABELS));
+        }
+        if (choice === 'cancel') {
+          await thread.setState({ review: { reportId, step: 'cancel' } });
+          return this.reply(turn, CANCEL_ASK, Object.values(CANCEL_CHOICES));
+        }
+        if (await this.applyCorrection(turn, thread, text)) return;
+        // Not a correction: it stays on the report as a detail.
+        return this.reply(turn, CARD_RETRY, Object.values(REVIEW_CHOICES));
+      }
+      case 'pick': {
+        const field = parseEditField(text);
+        if (!field) {
+          if (await this.applyCorrection(turn, thread, text)) return;
+          return this.reply(
+            turn,
+            withPrefix(EDIT_ASK, REVIEW_RETRY),
+            Object.values(FIELD_LABELS),
+          );
+        }
+        await thread.setState({ review: { reportId, step: 'edit', field } });
+        return this.ask(turn, field);
+      }
+      case 'edit': {
+        const { field } = review;
+        if (!(await QUESTIONS[field].answer(text, turn, this.deps, true))) {
+          // Corrections never change the contact number, so a malformed one
+          // gets its retry without waiting on the classifier.
+          if (
+            field !== 'contactNumber' &&
+            (await this.applyCorrection(turn, thread, text))
+          ) {
+            return;
+          }
+          if (
+            field !== 'barangay' ||
+            !(await keepLandmark(text, turn, this.deps))
+          ) {
+            return this.ask(turn, field, QUESTIONS[field].retry);
+          }
+        }
+        await thread.setState({ review: null });
+        // A new answer can add a question ("Yes" asks about each person).
+        return this.askNext(turn, thread);
+      }
+      case 'cancel': {
+        const cancel = parseCancel(text);
+        // After Confirm, anything else is an update, as it would be without
+        // the question.
+        if (cancel === null && review.confirmed) {
+          await thread.setState({ review: null });
+          return this.finish(turn, FOLLOW_UP_REPLY);
+        }
+        if (cancel === null) {
+          return this.reply(
+            turn,
+            withPrefix(CANCEL_ASK, REVIEW_RETRY),
+            Object.values(CANCEL_CHOICES),
+          );
+        }
+        if (!cancel && review.confirmed) {
+          await thread.setState({ review: null });
+          return this.finish(turn, KEPT_REPLY);
+        }
+        if (!cancel) return this.showReview(turn, thread);
+        await thread.setState({ review: null });
+        const cancelled = await this.deps.intake.cancelReport(reportId);
+        return this.reply(
+          turn,
+          cancelled ? CANCELLED_REPLY : CANT_CANCEL_REPLY,
+        );
+      }
+    }
   }
 
   private async answerVictim(
@@ -331,8 +607,9 @@ export class ChatIntakeService implements OnModuleInit {
     return this.reply(turn, withPrefix(ask(draft), prefix), choices);
   }
 
+  /** Replies after Confirm, offering another report or cancelling this one. */
   private finish(turn: Turn, text: string) {
-    return this.reply(turn, text, [NEW_REPORT_CHOICE]);
+    return this.reply(turn, text, [NEW_REPORT_CHOICE, CANCEL_REPORT_CHOICE]);
   }
 
   /**
@@ -358,6 +635,26 @@ export class ChatIntakeService implements OnModuleInit {
   }
 }
 
+/**
+ * What a correction's classifier reads first: the report as the resident
+ * checked it, and that the message changes it.
+ */
+function correctionContext(summary: ReviewSummary) {
+  return `The resident already sent this report and is now correcting it. ${formatReview(summary)}
+
+Read their message as a correction to it. Answer only the fields the message says were wrong, and null for the rest. New details about the same incident, such as someone trapped or the water rising, don't change its type. A place they give, like a landmark, is in the report's barangay unless they name another barangay.`;
+}
+
+/** A parsed field's value if the classifier is sure of it, else null. */
+function sureOf(parsed: ParsedReport) {
+  return <K extends keyof ParsedReport>(field: K) =>
+    parsed[field].confidence >= ACCEPT_CONFIDENCE
+      ? (parsed[field].value as ParsedReport[K]['value'])
+      : null;
+}
+
+/** `prefix` before `text`; a multi-line one, like a list of changes, as its own paragraph. */
 function withPrefix(text: string, prefix?: string) {
-  return prefix ? `${prefix} ${text}` : text;
+  if (!prefix) return text;
+  return prefix.includes('\n') ? `${prefix}\n\n${text}` : `${prefix} ${text}`;
 }

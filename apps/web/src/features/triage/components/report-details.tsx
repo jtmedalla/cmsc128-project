@@ -280,7 +280,12 @@ function ReportFields({ report }: { report: ReportDetail }) {
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
         <DetailItem
           label="Status"
-          value={<StatusBadge status={report.status} />}
+          value={
+            <StatusBadge
+              status={report.status}
+              cancelledByResident={report.cancelledByResident}
+            />
+          }
         />
         <DetailItem
           label="Severity"

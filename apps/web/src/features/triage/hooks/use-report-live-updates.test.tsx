@@ -41,6 +41,7 @@ const item = {
   creator: null,
   victimCount: 0,
   firstMessage: 'Gataas na baha diri',
+  cancelledByResident: false,
   createdAt: at,
   updatedAt: at,
 };

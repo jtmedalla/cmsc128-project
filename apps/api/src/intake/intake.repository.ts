@@ -1,8 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  type AnyoneHurt,
   OPEN_REPORT_MINUTES,
   type ReportInput,
   reportInputSchema,
+  type SeverityLevel,
   type SourceChannel,
   type VictimInput,
 } from '@repo/shared';
@@ -13,6 +15,7 @@ import {
   incidentType,
   message,
   report,
+  reportEdit,
   resident,
   victim,
 } from '../database/schema/index.js';
@@ -53,6 +56,19 @@ export interface IntakeProgress {
   severity: string | null;
   anyoneHurt: string | null;
   hasVictims: boolean;
+  contactNumber: string | null;
+}
+
+/** What the review card shows a resident before they confirm. */
+export interface ReviewSummary {
+  incidentTypeId: string | null;
+  incidentType: string | null;
+  barangayId: string | null;
+  barangay: string | null;
+  locationText: string | null;
+  severity: SeverityLevel | null;
+  anyoneHurt: AnyoneHurt | null;
+  victimCount: number;
   contactNumber: string | null;
 }
 
@@ -145,6 +161,31 @@ export class IntakeRepository {
     return row?.id ?? null;
   }
 
+  /**
+   * The report the resident's latest linked message on a channel belongs to,
+   * however long ago, if it's still pending; else null.
+   */
+  async findLastPendingReport(
+    residentId: string,
+    channel: SourceChannel,
+    tx: Executor = this.db,
+  ): Promise<string | null> {
+    const [row] = await tx
+      .select({ id: report.id, status: report.status })
+      .from(message)
+      .innerJoin(report, eq(message.reportId, report.id))
+      .where(
+        and(
+          eq(message.residentId, residentId),
+          eq(message.channel, channel),
+          eq(message.direction, 'inbound'),
+        ),
+      )
+      .orderBy(desc(message.createdAt))
+      .limit(1);
+    return row?.status === 'pending' ? row.id : null;
+  }
+
   async linkMessage(
     messageId: string,
     reportId: string,
@@ -163,8 +204,93 @@ export class IntakeRepository {
     await tx.insert(victim).values(victims.map((v) => ({ ...v, reportId })));
   }
 
+  /**
+   * Saves answers. An `anyoneHurt` other than `yes` retires the report's
+   * victims, each with a `report_edit` row by the resident, so a resident
+   * who changes their answer leaves no one hurt on the report.
+   */
   async updateReport(id: string, answers: ParsedAnswers) {
-    await this.db.update(report).set(answers).where(eq(report.id, id));
+    await this.db.transaction(async (tx) => {
+      await tx.update(report).set(answers).where(eq(report.id, id));
+      if (!answers.anyoneHurt || answers.anyoneHurt === 'yes') return;
+      const removed = await tx
+        .update(victim)
+        .set({ removedAt: new Date() })
+        .where(and(eq(victim.reportId, id), isNull(victim.removedAt)))
+        .returning({
+          id: victim.id,
+          sex: victim.sex,
+          ageMin: victim.ageMin,
+          ageMax: victim.ageMax,
+          medicalCondition: victim.medicalCondition,
+        });
+      if (!removed.length) return;
+      await tx.insert(reportEdit).values(
+        removed.map((oldValue) => ({
+          reportId: id,
+          responderId: null,
+          field: 'victim',
+          oldValue,
+          newValue: null,
+        })),
+      );
+    });
+  }
+
+  /**
+   * Marks a pending report `invalid` with a `report_edit` row by the
+   * resident. False if it's no longer pending, so a report a responder
+   * already took up stays theirs.
+   */
+  cancelReport(id: string): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const [cancelled] = await tx
+        .update(report)
+        .set({ status: 'invalid', updatedAt: new Date() })
+        .where(and(eq(report.id, id), eq(report.status, 'pending')))
+        .returning({ id: report.id });
+      if (!cancelled) return false;
+      await tx.insert(reportEdit).values({
+        reportId: id,
+        responderId: null,
+        field: 'status',
+        oldValue: 'pending',
+        newValue: 'invalid',
+      });
+      return true;
+    });
+  }
+
+  /** The report's fields as the review card shows them. */
+  async findReviewSummary(id: string): Promise<ReviewSummary> {
+    const row = await this.db.query.report.findFirst({
+      where: eq(report.id, id),
+      columns: {
+        incidentTypeId: true,
+        barangayId: true,
+        locationText: true,
+        severity: true,
+        anyoneHurt: true,
+      },
+      with: {
+        incidentType: { columns: { name: true } },
+        barangay: { columns: { name: true } },
+        resident: { columns: { contactNumber: true } },
+        victims: { columns: { id: true }, where: (v) => isNull(v.removedAt) },
+      },
+    });
+    if (!row) throw new Error(`Report ${id} not found`);
+    return {
+      incidentTypeId: row.incidentTypeId,
+      incidentType: row.incidentType?.name ?? null,
+      barangayId: row.barangayId,
+      barangay: row.barangay?.name ?? null,
+      locationText: row.locationText,
+      severity: row.severity,
+      anyoneHurt: row.anyoneHurt,
+      victimCount: row.victims.length,
+      contactNumber: row.resident?.contactNumber ?? null,
+    };
   }
 
   /** The intake fields a report and its resident have so far. */

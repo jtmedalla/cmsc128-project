@@ -12,17 +12,20 @@ import {
 function StateBadge({
   style: { icon: Icon, badge },
   track = false,
+  title,
   className,
   children,
 }: {
   style: StateStyle;
+  /** Shown on hover, for a label too short to say everything. */
+  title?: string;
   /** Draws the full signal faintly behind the icon, so empty bars still show. */
   track?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <Badge className={cn(badge, className)}>
+    <Badge title={title} className={cn(badge, className)}>
       <span
         aria-hidden
         data-icon="inline-start"
@@ -50,16 +53,27 @@ export function SeverityBadge({
   );
 }
 
+/**
+ * A report's status. An `invalid` one the resident cancelled reads
+ * "Cancelled", short enough for a feed card, and says who on hover.
+ */
 export function StatusBadge({
   status,
+  cancelledByResident = false,
   className,
 }: {
   status: ReportStatus;
+  cancelledByResident?: boolean;
   className?: string;
 }) {
+  const cancelled = status === 'invalid' && cancelledByResident;
   return (
-    <StateBadge style={statusStyles[status]} className={className}>
-      {label(status)}
+    <StateBadge
+      style={statusStyles[status]}
+      title={cancelled ? 'Cancelled by the resident from chat' : undefined}
+      className={className}
+    >
+      {cancelled ? 'Cancelled' : label(status)}
     </StateBadge>
   );
 }

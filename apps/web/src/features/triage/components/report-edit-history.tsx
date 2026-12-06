@@ -80,7 +80,10 @@ function describe(edit: ReportEdit) {
   return `${formatValue(edit.field, edit.oldValue)} → ${formatValue(edit.field, edit.newValue)}`;
 }
 
-/** Every correction and status change, newest first, with who made it and when. */
+/**
+ * Every correction and status change, newest first, with who made it and
+ * when. An edit without a responder is the resident's, from chat.
+ */
 export function ReportEditHistory({ edits }: { edits: ReportEdit[] }) {
   if (!edits.length) {
     return <p className="px-4 text-sm text-muted-foreground">No edits yet</p>;
@@ -94,7 +97,7 @@ export function ReportEditHistory({ edits }: { edits: ReportEdit[] }) {
           </span>
           <span className="break-words">{describe(edit)}</span>
           <span className="text-xs text-muted-foreground">
-            {edit.responder.name} · {formatTime(edit.editedAt)}
+            {edit.responder?.name ?? 'Resident'} · {formatTime(edit.editedAt)}
           </span>
         </li>
       ))}

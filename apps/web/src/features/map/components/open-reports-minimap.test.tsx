@@ -37,6 +37,7 @@ function item(status: string, located = true) {
     creator: null,
     victimCount: 0,
     firstMessage: null,
+    cancelledByResident: false,
     createdAt: at,
     updatedAt: at,
   };

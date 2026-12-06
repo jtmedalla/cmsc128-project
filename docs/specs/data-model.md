@@ -44,7 +44,7 @@ erDiagram
     RESIDENT ||--o{ RESIDENT_EDIT : "is corrected by"
 
     REPORT ||--o{ REPORT_EDIT : "is corrected by"
-    USER ||--o{ REPORT_EDIT : "makes"
+    USER |o--o{ REPORT_EDIT : "makes"
 
     USER ||--o{ BROADCAST : "creates"
     BROADCAST ||--o{ BROADCAST_OPTION : "offers"
@@ -96,11 +96,11 @@ stateDiagram-v2
     validated --> dispatched: Help is sent
     dispatched --> resolved: Incident handled
     resolved --> closed: Records complete
-    pending --> invalid: False alarm or duplicate
+    pending --> invalid: False alarm, duplicate, or the resident cancels
     validated --> invalid: False alarm or duplicate
 ```
 
-Every change is a `ReportEdit` row. A report is never deleted; `invalid` retires it. The one way back is an undo: the responder who made a status move can reverse it within seconds, while it is still the report's latest edit. The undo is its own `ReportEdit` row, so the history keeps both.
+Every change is a `ReportEdit` row. A report is never deleted; `invalid` retires it. The one way back is an undo: the responder who made a status move can reverse it within seconds, while it is still the report's latest edit. The undo is its own `ReportEdit` row, so the history keeps both. Residents can cancel their own report from chat only while it's `pending`; that edit has no responder.
 
 ### Broadcast delivery
 

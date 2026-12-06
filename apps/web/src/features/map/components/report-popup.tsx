@@ -17,7 +17,10 @@ export function ReportPopup({ report }: { report: ReportFeedItem }) {
       </h3>
       <div className="flex flex-wrap gap-1">
         {report.severity && <SeverityBadge severity={report.severity} />}
-        <StatusBadge status={report.status} />
+        <StatusBadge
+          status={report.status}
+          cancelledByResident={report.cancelledByResident}
+        />
       </div>
       {report.firstMessage && (
         <p className="line-clamp-2 text-sm">{report.firstMessage}</p>

@@ -177,6 +177,9 @@ export class TriageRepository {
         attachments: checkAttachments(m.attachments),
       })),
       edits: await this.withNames(row.edits),
+      cancelledByResident: row.edits.some(
+        (e) => e.field === 'status' && !e.responder,
+      ),
       intakeOpen: await this.isIntakeOpen(id),
     };
   }
@@ -341,10 +344,10 @@ export class TriageRepository {
       .where(eq(victim.id, id));
   }
 
-  /** Records corrections and status changes in the audit trail. */
+  /** Records corrections and status changes in the audit trail; a null responder is the resident. */
   async insertEdits(
     reportId: string,
-    responderId: string,
+    responderId: string | null,
     edits: NewReportEdit[],
     tx: Executor,
   ) {
@@ -364,7 +367,7 @@ export class TriageRepository {
     tx: Executor,
   ): Promise<{
     field: string;
-    responderId: string;
+    responderId: string | null;
     oldValue: unknown;
     newValue: unknown;
     recent: boolean;
@@ -492,13 +495,22 @@ export class TriageRepository {
           orderBy: (m, { asc }) => asc(m.createdAt),
           limit: 1,
         },
+        // A resident's cancel is the only status edit without a responder.
+        edits: {
+          columns: { id: true },
+          where: (e) => and(eq(e.field, 'status'), isNull(e.responderId)),
+          limit: 1,
+        },
       },
     });
-    return rows.map(({ victims, messages, parseConfidence, ...row }) => ({
-      ...row,
-      parseConfidence: checkConfidence(parseConfidence),
-      victimCount: victims.length,
-      firstMessage: messages[0]?.body ?? null,
-    }));
+    return rows.map(
+      ({ victims, messages, edits, parseConfidence, ...row }) => ({
+        ...row,
+        parseConfidence: checkConfidence(parseConfidence),
+        victimCount: victims.length,
+        firstMessage: messages[0]?.body ?? null,
+        cancelledByResident: edits.length > 0,
+      }),
+    );
   }
 }

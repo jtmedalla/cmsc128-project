@@ -62,6 +62,7 @@ const feedItem: ReportFeedItem = {
   creator: null,
   victimCount: 0,
   firstMessage: null,
+  cancelledByResident: false,
   createdAt: at,
   updatedAt: at,
 };

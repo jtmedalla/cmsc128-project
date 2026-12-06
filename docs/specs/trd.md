@@ -147,6 +147,7 @@ sequenceDiagram
 - The message is saved before the webhook is acknowledged, and a unique `(channel, external_id)` on Message drops platform retries for good. Chat SDK's own dedup only covers a short window.
 - The first message opens a pending report unless it is a question about MDRRMO, which is answered instead (FR16), so an incident reaches the feed even if the resident stops answering (FR40). Later messages fill in the same report.
 - A field fills only when the classifier is confident about it; everything else is asked. The resident sees the same conversation either way, with fewer or more questions. Thresholds and the timeout come from the labeled test set.
+- The classifier fills only missing fields, never replacing an answer, with one exception: a correction typed at the review card. There it may change a field, because the bot shows the resident every change before they confirm.
 - The same call also returns the message's intent (incident, general question, status question, profile change or unclear), which routes it as in [user-flows.md](user-flows.md#start-a-conversation). A new conversation is classified before its report is created, so a general question at or above the confidence threshold starts no report. A message that can't be classified is treated as an incident.
 - A failed or timed-out classification leaves the report pending, linked to its raw message and marked for review. Nothing is lost.
 - Location resolves in order: a barangay match, then a shared location (Messenger pin or browser geolocation), then cached Nominatim.

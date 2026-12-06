@@ -1,0 +1,138 @@
+import {
+  ANYONE_HURT_LABELS,
+  type IntakeField,
+  matchChoice,
+  parseAnyoneHurt,
+  SEVERITY_LABELS,
+} from '@repo/shared';
+import type { ReviewSummary } from './intake.service.js';
+
+/** Fields a resident can answer again from the review card. */
+export type EditableField = Exclude<IntakeField, 'victims'>;
+
+/** What the review card is waiting for. */
+export type ReviewState =
+  | { reportId: string; step: 'card' | 'pick' }
+  /** `confirmed` when asked after Confirm, so No doesn't reopen the card. */
+  | { reportId: string; step: 'cancel'; confirmed?: boolean }
+  | { reportId: string; step: 'edit'; field: EditableField };
+
+/**
+ * Offered with every reply after Confirm, so a resident whose emergency is
+ * over can still take the report back while it's pending.
+ */
+export const CANCEL_REPORT_CHOICE = 'Cancel report';
+
+export const REVIEW_CHOICES = {
+  confirm: 'Confirm',
+  edit: 'Edit',
+  cancel: 'Cancel',
+} as const;
+export type ReviewChoice = keyof typeof REVIEW_CHOICES;
+
+/**
+ * The review card's field names, also the choices for Edit. Each fits a
+ * Messenger quick reply (20 characters).
+ */
+export const FIELD_LABELS: Record<EditableField, string> = {
+  incidentType: 'What happened',
+  barangay: 'Where',
+  severity: 'How serious',
+  anyoneHurt: 'Anyone hurt',
+  contactNumber: 'Contact number',
+};
+
+export const EDIT_ASK =
+  "What do you want to change? Tap one, or tell us what's wrong.";
+export const CANCEL_ASK =
+  'Cancel this report? Responders will no longer treat it as an emergency.';
+export const CANCEL_CHOICES = { yes: 'Yes, cancel', no: 'No, keep it' };
+/** Sent at any review step when the answer isn't one of its choices. */
+export const REVIEW_RETRY = 'Please tap one.';
+/** Sent when a message at the card isn't Confirm, Edit or Cancel. */
+export const CARD_RETRY =
+  'Added to your report. Tap Confirm to send it, Edit to change a detail, or Cancel to take it back.';
+export const CANCELLED_REPLY =
+  'Your report is cancelled. Send a message anytime to report again.';
+/** After No to cancelling a confirmed report, whose fields stay locked. */
+export const KEPT_REPLY =
+  'Your report stays with responders. Send more details anytime.';
+/** A responder took the report up, or it's no longer open to chat. */
+export const CANT_CANCEL_REPLY =
+  "This report can't be cancelled from chat anymore. Please call the MDRRMO hotline.";
+
+/** Each field as the review card shows it, null when not given. */
+function reviewValues(
+  summary: ReviewSummary,
+): Record<EditableField, string | null> {
+  const { barangay, locationText } = summary;
+  // A place often names its barangay already ("church sa Mambatad").
+  const where =
+    barangay && locationText?.toLowerCase().includes(barangay.toLowerCase())
+      ? locationText
+      : [barangay, locationText].filter(Boolean).join(', ') || null;
+  const hurt =
+    summary.anyoneHurt === 'yes' && summary.victimCount
+      ? `Yes, ${summary.victimCount} ${summary.victimCount === 1 ? 'person' : 'people'}`
+      : summary.anyoneHurt && ANYONE_HURT_LABELS[summary.anyoneHurt];
+  return {
+    incidentType: summary.incidentType,
+    barangay: where,
+    severity: summary.severity && SEVERITY_LABELS[summary.severity],
+    anyoneHurt: hurt,
+    contactNumber: summary.contactNumber,
+  };
+}
+
+/** The report as the resident checks it, one field a line. */
+export function formatReview(summary: ReviewSummary): string {
+  const values = reviewValues(summary);
+  const lines = Object.entries(FIELD_LABELS).map(
+    ([field, label]) =>
+      `${label}: ${values[field as EditableField] ?? 'Not given'}`,
+  );
+  return ['Please check your report:', ...lines].join('\n');
+}
+
+export function parseReviewChoice(text: string): ReviewChoice | null {
+  return matchChoice(
+    text,
+    Object.keys(REVIEW_CHOICES) as ReviewChoice[],
+    (choice) => [REVIEW_CHOICES[choice]],
+  );
+}
+
+export function parseEditField(text: string): EditableField | null {
+  return matchChoice(
+    text,
+    Object.keys(FIELD_LABELS) as EditableField[],
+    (field) => [FIELD_LABELS[field]],
+  );
+}
+
+/** Whether the resident is sure they want to cancel; null if unclear. */
+export function parseCancel(text: string): boolean | null {
+  if (matchChoice(text, [CANCEL_CHOICES.yes], (c) => [c])) return true;
+  if (matchChoice(text, [CANCEL_CHOICES.no], (c) => [c])) return false;
+  const answer = parseAnyoneHurt(text);
+  return answer === 'unknown' || !answer ? null : answer === 'yes';
+}
+
+/**
+ * What a correction changed, one field a line ("How serious: High →
+ * Critical"), or null if the card reads the same.
+ */
+export function formatChanges(
+  before: ReviewSummary,
+  after: ReviewSummary,
+): string | null {
+  const old = reviewValues(before);
+  const now = reviewValues(after);
+  const lines = (Object.keys(FIELD_LABELS) as EditableField[])
+    .filter((field) => old[field] !== now[field])
+    .map(
+      (field) =>
+        `${FIELD_LABELS[field]}: ${old[field] ?? 'Not given'} → ${now[field] ?? 'Not given'}`,
+    );
+  return lines.length ? ['We updated your report:', ...lines].join('\n') : null;
+}

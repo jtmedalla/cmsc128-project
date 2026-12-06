@@ -22,8 +22,12 @@ export interface ClassifiedMessage {
 
 /** Reads a resident's message: what it is, and what it says about a report. */
 export interface MessageClassifier {
-  /** Null when classification fails, times out or is unavailable. */
-  classify(text: string): Promise<ClassifiedMessage | null>;
+  /**
+   * Null when classification fails, times out or is unavailable. `context`
+   * is what the model should know first, such as the report a correction
+   * changes; classifiers that take no context ignore it.
+   */
+  classify(text: string, context?: string): Promise<ClassifiedMessage | null>;
 }
 
 /**
@@ -48,9 +52,12 @@ export class FallbackClassifier implements MessageClassifier {
     this.classifiers = classifiers;
   }
 
-  async classify(text: string): Promise<ClassifiedMessage | null> {
+  async classify(
+    text: string,
+    context?: string,
+  ): Promise<ClassifiedMessage | null> {
     for (const classifier of this.classifiers) {
-      const classified = await classifier.classify(text);
+      const classified = await classifier.classify(text, context);
       if (classified) return classified;
     }
     return null;
