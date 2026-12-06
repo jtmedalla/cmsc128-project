@@ -2,6 +2,7 @@ import {
   type ReportCorrectionInput,
   reportDetailSchema,
   type ReportStatus,
+  type ReportStatusUndo,
 } from '@repo/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -24,11 +25,21 @@ export function useCorrectReportMutation(id: string) {
 }
 
 /** Moves a report to its next status; the API answers 409 for a move the lifecycle forbids. */
-export function useChangeStatusMutation(id: string) {
+export function useChangeStatusMutation() {
   const invalidate = useInvalidateReports();
   return useMutation({
-    mutationFn: (status: ReportStatus) =>
+    mutationFn: ({ id, status }: { id: string; status: ReportStatus }) =>
       api.post(`/triage/reports/${id}/status`, { status }, reportDetailSchema),
+    onSuccess: invalidate,
+  });
+}
+
+/** Reverses this responder's `from` → `to` move; the API answers 409 once it's too late or a newer move came after. */
+export function useUndoStatusMutation() {
+  const invalidate = useInvalidateReports();
+  return useMutation({
+    mutationFn: ({ id, ...move }: { id: string } & ReportStatusUndo) =>
+      api.post(`/triage/reports/${id}/status/undo`, move, reportDetailSchema),
     onSuccess: invalidate,
   });
 }

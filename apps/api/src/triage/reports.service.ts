@@ -12,7 +12,9 @@ import {
   type ReportDetail,
   type ReportFeedItem,
   type ReportStatus,
+  type ReportStatusUndo,
   reportUpdatedEventSchema,
+  UNDO_STATUS_GRACE_SECONDS,
   type VictimCorrection,
 } from '@repo/shared';
 import { RealtimeService } from '../realtime/realtime.service.js';
@@ -161,6 +163,57 @@ export class ReportsService {
         id,
         responderId,
         [{ field: 'status', oldValue: current.status, newValue: status }],
+        tx,
+      );
+    });
+    await this.publishUpdate(id);
+    return (await this.repository.findDetail(id))!;
+  }
+
+  /**
+   * Reverses the report's latest status move: only its own responder may, within
+   * the grace window, only if it's the `move` the toast belongs to, and only
+   * while nothing has changed since. Recorded as an edit.
+   */
+  async undoStatusChange(
+    id: string,
+    move: ReportStatusUndo,
+    responderId: string,
+  ): Promise<ReportDetail> {
+    await this.repository.transaction(async (tx) => {
+      const current = await this.lockOrThrow(id, tx);
+      const last = await this.repository.findLatestEdit(
+        id,
+        UNDO_STATUS_GRACE_SECONDS,
+        tx,
+      );
+      if (
+        !last ||
+        last.field !== 'status' ||
+        last.responderId !== responderId ||
+        !last.recent ||
+        last.oldValue !== move.from ||
+        last.newValue !== move.to ||
+        last.newValue !== current.status
+      ) {
+        throw new ConflictException(
+          'This status change can no longer be undone',
+        );
+      }
+      const previous = last.oldValue as ReportStatus;
+      await this.repository.updateReport(
+        id,
+        {
+          status: previous,
+          // Back to pending means nobody has reviewed it yet.
+          ...(previous === 'pending' && { reviewedBy: null }),
+        },
+        tx,
+      );
+      await this.repository.insertEdits(
+        id,
+        responderId,
+        [{ field: 'status', oldValue: current.status, newValue: previous }],
         tx,
       );
     });

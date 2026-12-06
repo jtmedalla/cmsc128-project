@@ -208,6 +208,24 @@ describe('IncidentsWorkspace', () => {
     expect(screen.getByRole('dialog', { name: 'Quick view' })).toBeDefined();
   });
 
+  it('lets cards drag unless their report is closed or invalid', async () => {
+    respondWith(200, [item, { ...other, status: 'closed' }]);
+    renderWithProviders(<IncidentsWorkspace view="board" />, {
+      path: '/dashboard/incidents',
+    });
+    const pending = await screen.findByRole('region', {
+      name: 'Pending reports',
+    });
+    const closed = screen.getByRole('region', { name: 'Closed reports' });
+    const card = within(pending).getByRole('link');
+    expect(card.getAttribute('aria-roledescription')).toBe('draggable card');
+    expect(card.getAttribute('aria-disabled')).toBe('false');
+    // A closed card is a plain link to its quick view, not a disabled one.
+    const closedCard = within(closed).getByRole('link');
+    expect(closedCard.hasAttribute('aria-disabled')).toBe(false);
+    expect(closedCard.hasAttribute('aria-roledescription')).toBe(false);
+  });
+
   it('shows the table alone until a report is picked, then the sheet', async () => {
     respondWith(200, [item]);
     const { unmount } = renderWithProviders(

@@ -81,6 +81,7 @@ describe('ReportsService', () => {
     barangayExists: vi.fn(),
     findDetail: vi.fn(),
     findFeedItem: vi.fn(),
+    findLatestEdit: vi.fn(),
   };
   const realtime = { toDashboard: vi.fn() };
   const service = new ReportsService(
@@ -325,6 +326,91 @@ describe('ReportsService', () => {
         service.changeStatus(id, to, responder),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(repository.updateReport).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('undoStatusChange', () => {
+    // The responder just moved the report from validated to dispatched.
+    const move = {
+      field: 'status',
+      responderId: responder,
+      oldValue: 'validated',
+      newValue: 'dispatched',
+      recent: true,
+    };
+    // What the toast for that move asks to undo.
+    const undo = { from: 'validated', to: 'dispatched' } as const;
+    beforeEach(() => {
+      repository.lockForEdit.mockResolvedValue({
+        ...current,
+        status: 'dispatched',
+      });
+      repository.findLatestEdit.mockResolvedValue(move);
+    });
+
+    it('moves the report back and records the undo as its own edit', async () => {
+      await service.undoStatusChange(id, undo, responder);
+      expect(repository.updateReport).toHaveBeenCalledWith(
+        id,
+        { status: 'validated' },
+        tx,
+      );
+      expect(repository.insertEdits).toHaveBeenCalledWith(
+        id,
+        responder,
+        [{ field: 'status', oldValue: 'dispatched', newValue: 'validated' }],
+        tx,
+      );
+      expect(realtime.toDashboard).toHaveBeenCalled();
+    });
+
+    it('clears the reviewer when the report goes back to pending', async () => {
+      repository.lockForEdit.mockResolvedValue({
+        ...current,
+        status: 'validated',
+      });
+      repository.findLatestEdit.mockResolvedValue({
+        ...move,
+        oldValue: 'pending',
+        newValue: 'validated',
+      });
+      await service.undoStatusChange(
+        id,
+        { from: 'pending', to: 'validated' },
+        responder,
+      );
+      expect(repository.updateReport).toHaveBeenCalledWith(
+        id,
+        { status: 'pending', reviewedBy: null },
+        tx,
+      );
+    });
+
+    it.each([
+      ['too late', { ...move, recent: false }],
+      ['another responder moved it', { ...move, responderId: 'someone-else' }],
+      ['a correction came after', { ...move, field: 'severity' }],
+      ['no edits yet', null],
+    ])('refuses when %s', async (_, latest) => {
+      repository.findLatestEdit.mockResolvedValue(latest);
+      await expect(
+        service.undoStatusChange(id, undo, responder),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(repository.updateReport).not.toHaveBeenCalled();
+      expect(repository.insertEdits).not.toHaveBeenCalled();
+    });
+
+    it("refuses when a newer move came after the toast's", async () => {
+      // Validated, then dispatched: the first toast's Undo must not reverse the dispatch.
+      await expect(
+        service.undoStatusChange(
+          id,
+          { from: 'pending', to: 'validated' },
+          responder,
+        ),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(repository.updateReport).not.toHaveBeenCalled();
+      expect(repository.insertEdits).not.toHaveBeenCalled();
     });
   });
 });
