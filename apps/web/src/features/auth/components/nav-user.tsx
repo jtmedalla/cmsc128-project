@@ -98,7 +98,7 @@ export function NavUser({ user }: { user: User }) {
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>
+            <DropdownMenuItem render={<Link to="/dashboard/settings" />}>
               <SettingsIcon />
               Settings
             </DropdownMenuItem>
