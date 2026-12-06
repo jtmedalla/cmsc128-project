@@ -654,6 +654,20 @@ describe('ChatIntakeService', () => {
     expect(sent()).toEqual([QUESTIONS.severity.ask]);
   });
 
+  it('takes the barangay a place names when it does not geocode', async () => {
+    followUp(['barangay', 'severity']);
+    barangays.findByName.mockResolvedValue(null);
+    barangays.findIn.mockResolvedValue({ id: 'brgy-tacas' });
+    geocoding.geocode.mockResolvedValue(null);
+    await service.handle('messenger', recorded, 'Purok 3, Tacas', thread);
+    expect(intake.answer).toHaveBeenCalledWith('report-1', {
+      barangayId: 'brgy-tacas',
+      locationText: 'Purok 3, Tacas',
+      location: null,
+    });
+    expect(sent()).toEqual([QUESTIONS.severity.ask]);
+  });
+
   it('asks again when the place is not found in Miagao', async () => {
     followUp(['barangay', 'severity'], ['barangay', 'severity']);
     barangays.findByName.mockResolvedValue(null);

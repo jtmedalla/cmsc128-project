@@ -40,7 +40,7 @@ The public instance allows 1 request per second, so requests queue one at a time
 
 The point is kept only inside the resulting barangay, since a landmark alone can geocode to a namesake in another one. A text resolving to no barangay is the caller's to handle: intake asks again, the profile asks for the barangay.
 
-Chat intake resolves a location typed by the resident with `findByName`, then `geocode`, and a place its classifier reads with `findIn`, kept only if `mentionedIn` finds the same barangay in the resident's message, then `geocode` (see [intake.md](intake.md#location)).
+Chat intake resolves a location typed by the resident with `findByName`, then `resolvePlace`; a place its classifier reads and a correction go through `resolvePlace` too (see [intake.md](intake.md#location)).
 
 ## Location picker
 

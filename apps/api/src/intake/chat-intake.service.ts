@@ -12,6 +12,7 @@ import {
 } from '../channels/channels.service.js';
 import { BarangayService } from '../geo/barangay.service.js';
 import { GeocodingService } from '../geo/geocoding.service.js';
+import { resolvePlace } from '../geo/place.js';
 import { InfoService } from '../info/info.service.js';
 import {
   EDIT_PROFILE_CHOICE,
@@ -348,40 +349,27 @@ export class ChatIntakeService implements OnModuleInit {
   }
 
   /**
-   * The place a message names. A barangay named in the place first, then the
-   * place geocoded. The place is read at any confidence, since the classifier
-   * may be unsure only where it starts and ends, but its barangay counts only
-   * if the resident's own message names it: an LLM can reword a place or make
-   * one up. The place is kept even if it doesn't geocode; responders can still
-   * read it. Its point is kept only if it agrees with the named barangay, and
-   * never when the place names one the message doesn't.
+   * The place a message names, through {@link resolvePlace}. The place is
+   * read at any confidence for its barangay, since the classifier may be
+   * unsure only where it starts and ends, but saved and geocoded only when
+   * it's sure. The place is kept even if it doesn't geocode; responders can
+   * still read it.
    */
   private async resolvePlace(
     text: string,
     parsed: ParsedReport,
   ): Promise<Place> {
-    const { barangays, geocoding } = this.deps;
-    const written = parsed.locationText.value;
-    const named = written ? await barangays.findIn(written) : null;
-    const barangay =
-      named &&
-      (await barangays.mentionedIn(text)).some((b) => b.id === named.id)
-        ? named
-        : null;
-    const resolved: Place = {
-      barangayId: barangay?.id,
-    };
     const place = sureOf(parsed)('locationText');
-    if (place) {
-      resolved.locationText = place;
-      const found = await geocoding.geocode(place);
-      const agrees = barangay ? found?.barangay?.id === barangay.id : !named;
-      if (found?.barangay && agrees) {
-        resolved.barangayId = found.barangay.id;
-        resolved.location = found.point;
-      }
-    }
-    return resolved;
+    const resolved = await resolvePlace(
+      text,
+      { written: parsed.locationText.value, place },
+      this.deps,
+    );
+    return {
+      barangayId: resolved.barangayId ?? undefined,
+      ...(place && { locationText: place }),
+      ...(resolved.location && { location: resolved.location }),
+    };
   }
 
   /**
