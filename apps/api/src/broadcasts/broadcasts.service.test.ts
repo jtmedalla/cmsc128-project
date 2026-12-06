@@ -23,7 +23,7 @@ describe('BroadcastsService.createAdvisory', () => {
     vi.restoreAllMocks();
   });
 
-  it('sends only within the 24-hour window and records each delivery outcome', async () => {
+  it('queues deliveries and records each delivery outcome', async () => {
     const repository = {
       createAdvisory: vi.fn(),
       findAdvisoryForResend: vi.fn(),
@@ -49,7 +49,7 @@ describe('BroadcastsService.createAdvisory', () => {
       messageBody: 'Stay clear of the shore.',
       sentAt: new Date('2026-10-29T08:30:00.000Z'),
       createdBy: { id: responderId, name: 'Maria Santos' },
-      deliveries: { queued: 0, sent: 1, failed: 1, outside_window: 2 },
+      deliveries: { queued: 4, sent: 0, failed: 0, outside_window: 0 },
     };
     repository.createAdvisory.mockImplementation(
       async ({ sentAt }: { sentAt: Date }) => {
@@ -80,6 +80,10 @@ describe('BroadcastsService.createAdvisory', () => {
     await expect(service.createAdvisory(input, responderId)).resolves.toBe(
       summary,
     );
+    expect(channels.send).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() =>
+      expect(repository.updateDeliveryStatus).toHaveBeenCalledTimes(4),
+    );
 
     expect(repository.createAdvisory).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -91,7 +95,6 @@ describe('BroadcastsService.createAdvisory', () => {
         targetLandTypes: input.targetLandTypes,
       }),
     );
-    expect(channels.send).toHaveBeenCalledTimes(2);
     expect(channels.send).toHaveBeenCalledWith(
       'resident-sent',
       'messenger',
@@ -106,6 +109,88 @@ describe('BroadcastsService.createAdvisory', () => {
       ]),
     );
     expect(repository.findAdvisorySummary).toHaveBeenCalledWith(broadcastId);
+  });
+
+  it('limits concurrent sends and returns before queued sends finish', async () => {
+    const recipientCount = 8;
+    const recipients: BroadcastRecipient[] = Array.from(
+      { length: recipientCount },
+      (_, index) => ({
+        deliveryId: `delivery-${index}`,
+        residentId: `resident-${index}`,
+        channel: 'messenger',
+        lastInboundAt: new Date(),
+      }),
+    );
+    const repository = {
+      createAdvisory: vi.fn().mockResolvedValue({
+        id: broadcastId,
+        recipients,
+      }),
+      findAdvisoryForResend: vi.fn(),
+      updateDeliveryStatus: vi.fn().mockResolvedValue(undefined),
+      findAdvisorySummary: vi.fn().mockResolvedValue({
+        id: broadcastId,
+        kind: 'advisory',
+        title: input.title,
+        messageBody: input.message,
+        sentAt: new Date(),
+        createdBy: { id: responderId, name: 'Maria Santos' },
+        deliveries: {
+          queued: recipientCount,
+          sent: 0,
+          failed: 0,
+          outside_window: 0,
+        },
+      } satisfies BroadcastSummary),
+    };
+    let activeSends = 0;
+    let maxActiveSends = 0;
+    const pendingSends: Array<() => void> = [];
+    const channels = {
+      send: vi.fn(
+        () =>
+          new Promise<string>((resolve) => {
+            activeSends += 1;
+            maxActiveSends = Math.max(maxActiveSends, activeSends);
+            pendingSends.push(() => {
+              activeSends -= 1;
+              resolve('message-1');
+            });
+          }),
+      ),
+    };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      channels as unknown as ChannelsService,
+    );
+
+    await service.createAdvisory(input, responderId);
+
+    expect(channels.send).toHaveBeenCalledTimes(5);
+    expect(repository.updateDeliveryStatus).not.toHaveBeenCalled();
+    expect(maxActiveSends).toBe(5);
+
+    let completed = 0;
+    while (completed < recipientCount) {
+      const batch = pendingSends.splice(0);
+      completed += batch.length;
+      batch.forEach((resolve) => resolve());
+      if (completed < recipientCount) {
+        await vi.waitFor(() =>
+          expect(channels.send).toHaveBeenCalledTimes(
+            Math.min(completed + 5, recipientCount),
+          ),
+        );
+      }
+    }
+
+    await vi.waitFor(() =>
+      expect(repository.updateDeliveryStatus).toHaveBeenCalledTimes(
+        recipientCount,
+      ),
+    );
+    expect(maxActiveSends).toBe(5);
   });
 
   it('resends the saved message and target as a separate advisory', async () => {

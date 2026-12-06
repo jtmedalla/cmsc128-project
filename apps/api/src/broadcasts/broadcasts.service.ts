@@ -5,13 +5,19 @@ import {
 } from '@nestjs/common';
 import type { AdvisoryCreate, BroadcastSummary } from '@repo/shared';
 import { ChannelsService } from '../channels/channels.service.js';
-import { BroadcastsRepository } from './broadcasts.repository.js';
+import {
+  BroadcastsRepository,
+  type BroadcastRecipient,
+} from './broadcasts.repository.js';
 
 const MESSAGING_WINDOW_MS = 24 * 60 * 60 * 1000;
+const MAX_CONCURRENT_DELIVERIES = 5;
 
 @Injectable()
 export class BroadcastsService {
   private readonly logger = new Logger(BroadcastsService.name);
+  private readonly deliveryQueue: Array<() => Promise<void>> = [];
+  private activeDeliveries = 0;
 
   constructor(
     private readonly repository: BroadcastsRepository,
@@ -76,46 +82,7 @@ export class BroadcastsService {
       sentAt,
     });
 
-    await Promise.all(
-      recipients.map(async (recipient) => {
-        if (
-          sentAt.getTime() - recipient.lastInboundAt.getTime() >=
-          MESSAGING_WINDOW_MS
-        ) {
-          await this.repository.updateDeliveryStatus(
-            recipient.deliveryId,
-            'outside_window',
-            null,
-          );
-          return;
-        }
-
-        try {
-          await this.channels.send(
-            recipient.residentId,
-            recipient.channel,
-            input.messageBody,
-          );
-        } catch (error) {
-          this.logger.error(
-            'Broadcast delivery failed',
-            error instanceof Error ? error.stack : String(error),
-          );
-          await this.repository.updateDeliveryStatus(
-            recipient.deliveryId,
-            'failed',
-            null,
-          );
-          return;
-        }
-
-        await this.repository.updateDeliveryStatus(
-          recipient.deliveryId,
-          'sent',
-          sentAt,
-        );
-      }),
-    );
+    this.enqueueDeliveries(recipients, input.messageBody, sentAt);
 
     const summary = await this.repository.findAdvisorySummary(id);
     if (!summary) {
@@ -124,5 +91,84 @@ export class BroadcastsService {
       );
     }
     return summary;
+  }
+
+  private enqueueDeliveries(
+    recipients: BroadcastRecipient[],
+    messageBody: string,
+    sentAt: Date,
+  ) {
+    for (const recipient of recipients) {
+      this.deliveryQueue.push(() =>
+        this.deliverToRecipient(recipient, messageBody, sentAt),
+      );
+    }
+    this.processDeliveryQueue();
+  }
+
+  private processDeliveryQueue() {
+    while (
+      this.activeDeliveries < MAX_CONCURRENT_DELIVERIES &&
+      this.deliveryQueue.length > 0
+    ) {
+      const deliver = this.deliveryQueue.shift();
+      if (!deliver) return;
+
+      this.activeDeliveries += 1;
+      void deliver()
+        .catch((error: unknown) =>
+          this.logger.error(
+            'Broadcast delivery processing failed',
+            error instanceof Error ? error.stack : String(error),
+          ),
+        )
+        .finally(() => {
+          this.activeDeliveries -= 1;
+          this.processDeliveryQueue();
+        });
+    }
+  }
+
+  private async deliverToRecipient(
+    recipient: BroadcastRecipient,
+    messageBody: string,
+    sentAt: Date,
+  ) {
+    if (
+      sentAt.getTime() - recipient.lastInboundAt.getTime() >=
+      MESSAGING_WINDOW_MS
+    ) {
+      await this.repository.updateDeliveryStatus(
+        recipient.deliveryId,
+        'outside_window',
+        null,
+      );
+      return;
+    }
+
+    try {
+      await this.channels.send(
+        recipient.residentId,
+        recipient.channel,
+        messageBody,
+      );
+    } catch (error) {
+      this.logger.error(
+        'Broadcast delivery failed',
+        error instanceof Error ? error.stack : String(error),
+      );
+      await this.repository.updateDeliveryStatus(
+        recipient.deliveryId,
+        'failed',
+        null,
+      );
+      return;
+    }
+
+    await this.repository.updateDeliveryStatus(
+      recipient.deliveryId,
+      'sent',
+      sentAt,
+    );
   }
 }
