@@ -58,6 +58,8 @@ const deliveryStatuses: DeliveryStatus[] = [
   'outside_window',
 ];
 
+const deliveriesPerPage = 10;
+
 const deliveryStatusDetails = {
   sent: { label: 'Sent', variant: 'default' },
   queued: { label: 'Queued', variant: 'secondary' },
@@ -87,6 +89,7 @@ export function BroadcastDetailContent({
 }) {
   const [residentSearch, setResidentSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [pageIndex, setPageIndex] = useState(0);
   const { data, isPending, isError, refetch } = useQuery(
     broadcastQueries.detail(broadcastId),
   );
@@ -126,6 +129,13 @@ export function BroadcastDetailContent({
       statusFilter === 'all' || delivery.status === statusFilter;
     return matchesResident && matchesStatus;
   });
+  const pageCount = Math.ceil(visibleDeliveries.length / deliveriesPerPage);
+  const currentPageIndex = Math.min(pageIndex, Math.max(pageCount - 1, 0));
+  const pageStart = currentPageIndex * deliveriesPerPage;
+  const pageDeliveries = visibleDeliveries.slice(
+    pageStart,
+    pageStart + deliveriesPerPage,
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -231,13 +241,19 @@ export function BroadcastDetailContent({
             <Input
               aria-label="Search deliveries by resident"
               className="sm:max-w-sm"
-              onChange={(event) => setResidentSearch(event.target.value)}
+              onChange={(event) => {
+                setResidentSearch(event.target.value);
+                setPageIndex(0);
+              }}
               placeholder="Search residents"
               value={residentSearch}
             />
             <Select
               value={statusFilter}
-              onValueChange={(value) => setStatusFilter(value ?? 'all')}
+              onValueChange={(value) => {
+                setStatusFilter(value ?? 'all');
+                setPageIndex(0);
+              }}
             >
               <SelectTrigger
                 aria-label="Filter deliveries by status"
@@ -269,8 +285,8 @@ export function BroadcastDetailContent({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {visibleDeliveries.length ? (
-                  visibleDeliveries.map((delivery) => (
+                {pageDeliveries.length ? (
+                  pageDeliveries.map((delivery) => (
                     <TableRow key={delivery.id}>
                       <TableCell className="font-medium">
                         {delivery.resident.name ?? 'Unnamed resident'}
@@ -303,6 +319,37 @@ export function BroadcastDetailContent({
               </TableBody>
             </Table>
           </div>
+          {pageCount > 1 && (
+            <div className="flex items-center justify-between gap-3">
+              <p aria-live="polite" className="text-sm text-muted-foreground">
+                Showing {pageStart + 1}–
+                {Math.min(
+                  pageStart + deliveriesPerPage,
+                  visibleDeliveries.length,
+                )}{' '}
+                of {visibleDeliveries.length} residents
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  disabled={currentPageIndex === 0}
+                  onClick={() => setPageIndex(currentPageIndex - 1)}
+                  variant="outline"
+                >
+                  Previous
+                </Button>
+                <span className="text-sm text-muted-foreground">
+                  Page {currentPageIndex + 1} of {pageCount}
+                </span>
+                <Button
+                  disabled={currentPageIndex >= pageCount - 1}
+                  onClick={() => setPageIndex(currentPageIndex + 1)}
+                  variant="outline"
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

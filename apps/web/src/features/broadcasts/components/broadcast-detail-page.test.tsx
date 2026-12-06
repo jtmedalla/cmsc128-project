@@ -86,6 +86,36 @@ describe('BroadcastDetailPage', () => {
     expect(screen.queryByText('Juan Dela Cruz')).toBeNull();
   });
 
+  it('shows at most 10 residents per page and resets pagination when searching', async () => {
+    const deliveries = Array.from({ length: 11 }, (_, index) => ({
+      ...advisory.deliveries[0],
+      id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+      resident: {
+        id: `00000000-0000-4000-8000-${String(index + 101).padStart(12, '0')}`,
+        name: `Resident ${index + 1}`,
+      },
+    }));
+    respondWith(200, { ...advisory, deliveries });
+    renderWithProviders(<BroadcastDetailContent broadcastId={id} />);
+
+    expect(await screen.findByText('Resident 1')).toBeDefined();
+    expect(screen.getByText('Resident 10')).toBeDefined();
+    expect(screen.queryByText('Resident 11')).toBeNull();
+    expect(screen.getByText('Showing 1–10 of 11 residents')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(screen.getByText('Resident 11')).toBeDefined();
+    expect(screen.queryByText('Resident 1')).toBeNull();
+
+    fireEvent.change(
+      screen.getByRole('textbox', { name: 'Search deliveries by resident' }),
+      { target: { value: 'resident 11' } },
+    );
+
+    expect(screen.getByText('Resident 11')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Previous' })).toBeNull();
+  });
+
   it('filters deliveries by status', async () => {
     respondWith(200, advisory);
     renderWithProviders(<BroadcastDetailContent broadcastId={id} />);
