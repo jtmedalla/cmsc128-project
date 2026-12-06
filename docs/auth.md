@@ -12,4 +12,4 @@ Sessions and role guards. A platform module: no epic of its own.
 
 ## Settings
 
-`/dashboard/settings` (from the user menu) lets any signed-in staff member change their own name and password through Better Auth's `updateUser` and `changePassword`. Changing the password needs the current one and signs out other sessions unless unticked. Email can't be changed, by staff or admins, until invite email (#69) can verify a new address; Better Auth's `changeEmail` stays off.
+`/dashboard/settings` (from the user menu) lets any signed-in staff member change their own name (Profile tab) and password (Account tab) through Better Auth's `updateUser` and `changePassword`, and pick a theme (Preferences tab), which is saved per device like the header toggle. Changing the password needs the current one and signs out other sessions unless unticked. Email can't be changed, by staff or admins, until invite email (#69) can verify a new address; Better Auth's `changeEmail` stays off.

@@ -77,4 +77,4 @@ Every route but `/login` sits under `/dashboard`.
 | `/admin/agencies`       | Partner agencies and their hotline numbers                                                             | admin only       |
 | `/admin/barangays`      | Barangay coastal and upland flags and hazards, used for advisory targeting                             | admin only       |
 | `/help`                 | In-app help and documentation (Stretch)                                                                | all roles        |
-| `/settings`             | Your own account: change name and password                                                             | all roles        |
+| `/settings`             | Your own account: name, password and theme                                                             | all roles        |

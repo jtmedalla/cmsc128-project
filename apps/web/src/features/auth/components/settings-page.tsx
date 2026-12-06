@@ -19,6 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useChangePasswordMutation, useUpdateNameMutation } from '../mutations';
 import { authQueries } from '../queries';
+import { ThemeField } from './theme-field';
 
 /** Better Auth's default password length limits. */
 const MIN_PASSWORD = 8;
@@ -272,6 +273,7 @@ export function SettingsPage() {
         <TabsList>
           <TabsTrigger value="profile">Profile</TabsTrigger>
           <TabsTrigger value="account">Account</TabsTrigger>
+          <TabsTrigger value="preferences">Preferences</TabsTrigger>
         </TabsList>
         <TabsContent value="profile" className="max-w-md pt-4">
           {session ? (
@@ -299,6 +301,9 @@ export function SettingsPage() {
             <FieldSeparator />
             <PasswordForm />
           </FieldGroup>
+        </TabsContent>
+        <TabsContent value="preferences" className="max-w-md pt-4">
+          <ThemeField />
         </TabsContent>
       </Tabs>
     </div>
