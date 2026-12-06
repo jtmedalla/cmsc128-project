@@ -57,12 +57,15 @@ export function AcceptInvitePage({ token }: { token: string }) {
   );
   const accept = useAcceptInviteMutation(token);
   const [error, setError] = useState<string>();
+  /** The account's email once created; the link is used up by then. */
+  const [created, setCreated] = useState<string>();
 
   const form = useForm({
     defaultValues: { name: '', password: '', confirm: '' },
     validators: { onChange: formSchema, onSubmit: formSchema },
     onSubmit: async ({ value }) => {
       setError(undefined);
+      setCreated(data?.email);
       try {
         await accept.mutateAsync({
           name: value.name.trim(),
@@ -80,7 +83,29 @@ export function AcceptInvitePage({ token }: { token: string }) {
   });
 
   let content: React.ReactNode;
-  if (isPending) {
+  // Before the link checks: once used, a refetch of the link finds it dead.
+  if (accept.isSuccess) {
+    content = (
+      <Card className="w-full max-w-sm">
+        <CardHeader>
+          <CardTitle>Your account is ready</CardTitle>
+          <CardDescription>
+            Sign in with {created ?? 'your email'} and the password you just
+            set.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button
+            className="w-full"
+            nativeButton={false}
+            render={<Link to="/login" />}
+          >
+            Sign in
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  } else if (isPending) {
     content = <Skeleton className="h-64 w-full max-w-sm" />;
   } else if (isError) {
     content = <LoadError what="your invite" onRetry={() => void refetch()} />;
@@ -94,26 +119,6 @@ export function AcceptInvitePage({ token }: { token: string }) {
             MDRRMO admin for a new one.
           </CardDescription>
         </CardHeader>
-      </Card>
-    );
-  } else if (accept.isSuccess) {
-    content = (
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <CardTitle>Your account is ready</CardTitle>
-          <CardDescription>
-            Sign in with {data.email} and the password you just set.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button
-            className="w-full"
-            nativeButton={false}
-            render={<Link to="/login" />}
-          >
-            Sign in
-          </Button>
-        </CardContent>
       </Card>
     );
   } else {
