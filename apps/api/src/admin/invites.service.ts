@@ -79,7 +79,9 @@ export class InvitesService {
       expiresAt: new Date(Date.now() + INVITE_TTL_DAYS * DAY_MS),
     });
     if (!invite) {
-      throw new ConflictException('This email already has a pending invite');
+      throw new ConflictException(
+        'This email already has an invite. Revoke it to send a new one.',
+      );
     }
     const url = `${env.WEB_URL}/invite/${token}`;
     const { status } = await this.mailer.send(inviteEmail(email, role, url));
