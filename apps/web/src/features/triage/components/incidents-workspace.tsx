@@ -324,7 +324,10 @@ function ReportItem({
         <div className="flex shrink-0 gap-1">
           {isNewReport(report.createdAt, now) && <Badge>New</Badge>}
           {report.severity && <SeverityBadge severity={report.severity} />}
-          <StatusBadge status={report.status} />
+          <StatusBadge
+            status={report.status}
+            cancelledByResident={report.cancelledByResident}
+          />
         </div>
       </div>
       <p className="line-clamp-2 text-sm">

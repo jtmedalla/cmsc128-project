@@ -132,7 +132,10 @@ export const victim = pgTable(
   ],
 );
 
-/** Audit trail: one row per corrected field or status change. */
+/**
+ * Audit trail: one row per corrected field or status change. A null
+ * `responder_id` is the report's resident, who can cancel it from chat.
+ */
 export const reportEdit = pgTable(
   'report_edit',
   {
@@ -140,9 +143,10 @@ export const reportEdit = pgTable(
     reportId: uuid('report_id')
       .notNull()
       .references(() => report.id, { onDelete: 'restrict' }),
-    responderId: text('responder_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'restrict' }),
+    /** Null when the resident made the change. */
+    responderId: text('responder_id').references(() => user.id, {
+      onDelete: 'restrict',
+    }),
     /** Column name, including `status`. */
     field: text('field').notNull(),
     oldValue: jsonb('old_value'),

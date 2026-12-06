@@ -25,6 +25,7 @@ const item = {
   creator: null,
   victimCount: 0,
   firstMessage: 'Gataas na baha diri',
+  cancelledByResident: false,
   createdAt: at,
   updatedAt: at,
 };
@@ -61,6 +62,19 @@ describe('IncidentsWorkspace', () => {
     expect(
       screen.getByRole('link', { name: /Flood/ }).getAttribute('href'),
     ).toBe(`/dashboard/incidents?report=${id}`);
+  });
+
+  it('marks a report the resident cancelled', async () => {
+    respondWith(200, [
+      { ...item, status: 'invalid', cancelledByResident: true },
+    ]);
+    renderWithProviders(<IncidentsWorkspace />, {
+      path: '/dashboard/incidents',
+    });
+    const badge = await screen.findByText('Cancelled');
+    expect(badge.closest('[title]')?.getAttribute('title')).toBe(
+      'Cancelled by the resident from chat',
+    );
   });
 
   it('prompts to select a report before one is chosen', async () => {

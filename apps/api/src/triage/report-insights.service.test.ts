@@ -33,6 +33,7 @@ function report(overrides: Partial<ReportFeedItem> = {}): ReportFeedItem {
     creator: null,
     victimCount: 0,
     firstMessage: null,
+    cancelledByResident: false,
     createdAt: minutesAgo(5),
     updatedAt: minutesAgo(5),
     ...overrides,

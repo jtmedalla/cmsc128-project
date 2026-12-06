@@ -1,0 +1,1 @@
+ALTER TABLE "report_edit" ALTER COLUMN "responder_id" DROP NOT NULL;

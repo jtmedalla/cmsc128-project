@@ -37,6 +37,7 @@ const wire = {
   ],
   edits: [],
   intakeOpen: false,
+  cancelledByResident: false,
   createdAt: at,
   updatedAt: at,
 };

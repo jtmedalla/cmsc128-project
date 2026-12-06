@@ -218,7 +218,12 @@ function DetailsCard({ report }: { report: ReportDetail }) {
           />
           <DetailRow
             label="Status"
-            value={<StatusBadge status={report.status} />}
+            value={
+              <StatusBadge
+                status={report.status}
+                cancelledByResident={report.cancelledByResident}
+              />
+            }
           />
           <DetailRow
             label="Incident time"

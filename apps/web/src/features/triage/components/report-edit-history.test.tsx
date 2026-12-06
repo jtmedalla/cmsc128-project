@@ -37,6 +37,17 @@ describe('ReportEditHistory', () => {
     expect(screen.getAllByText(/Maria Santos/)).toHaveLength(3);
   });
 
+  it('names the resident for a change they made from chat', () => {
+    const cancel = reportEditSchema.parse({
+      ...edits[2],
+      editedAt: '2026-12-01T08:30:00.000Z',
+      newValue: 'invalid',
+      responder: null,
+    });
+    render(<ReportEditHistory edits={[cancel]} />);
+    expect(screen.getByText(/^Resident/)).toBeDefined();
+  });
+
   it('says so when nothing was edited', () => {
     render(<ReportEditHistory edits={[]} />);
     expect(screen.getByText('No edits yet')).toBeDefined();

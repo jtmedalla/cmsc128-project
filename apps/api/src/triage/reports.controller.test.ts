@@ -54,6 +54,7 @@ const detail: ReportDetail = {
   ],
   edits: [],
   intakeOpen: false,
+  cancelledByResident: false,
   createdAt: at,
   updatedAt: at,
 };

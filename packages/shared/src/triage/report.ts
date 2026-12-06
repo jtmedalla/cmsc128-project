@@ -34,6 +34,8 @@ export const reportFeedItemSchema = z.object({
   victimCount: z.int().min(0),
   /** The message the report came from, for the feed card; null if none or attachment-only. */
   firstMessage: z.string().nullable(),
+  /** The resident cancelled it from chat, which marked it `invalid`. */
+  cancelledByResident: z.boolean(),
   createdAt: stringToDate,
   updatedAt: stringToDate,
 });
@@ -50,7 +52,8 @@ export const reportEditSchema = z.object({
   field: z.string(),
   oldValue: z.json().nullable(),
   newValue: z.json().nullable(),
-  responder: z.object({ id: z.string(), name: z.string() }),
+  /** Null when the resident made the change, as when they cancel from chat. */
+  responder: z.object({ id: z.string(), name: z.string() }).nullable(),
   editedAt: stringToDate,
 });
 export type ReportEdit = z.output<typeof reportEditSchema>;
