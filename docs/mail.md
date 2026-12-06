@@ -9,8 +9,8 @@ Outgoing email for any module, through Nodemailer over SMTP. A platform module.
 Inject `Mailer` (the module is global) and call `send({ to, subject, text, html? })`. It never throws; it resolves to:
 
 - `{ status: 'sent' }`
-- `{ status: 'disabled' }`: `SMTP_HOST` is unset, so the message was logged instead, link and all. The app runs normally.
-- `{ status: 'failed', error }`: the send failed and was logged as a warning. Callers decide what to tell the user.
+- `{ status: 'disabled' }`: `SMTP_HOST` is unset, so only the masked recipient (`n***@example.com`) and subject were logged. The body isn't, since it can hold secrets such as an invite link. The app runs normally.
+- `{ status: 'failed', error }`: the send failed and was logged as a warning, with the recipient masked. Callers decide what to tell the user.
 
 Connecting, the greeting and each socket read time out after 10, 10 and 20 seconds, so a dead server fails the send instead of hanging it. Sends still run inside the caller's request until they move to `jobs`.
 

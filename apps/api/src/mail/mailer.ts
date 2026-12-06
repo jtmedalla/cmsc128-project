@@ -15,6 +15,12 @@ export type MailResult =
   | { status: 'disabled' }
   | { status: 'failed'; error: Error };
 
+/** `nia@example.com` -> `n***@example.com`, to keep addresses out of logs. */
+export function maskAddress(address: string) {
+  const at = address.lastIndexOf('@');
+  return at > 0 ? `${address[0]}***${address.slice(at)}` : '***';
+}
+
 /** Sends email over SMTP, or logs it when SMTP isn't configured. */
 @Injectable()
 export class Mailer {
@@ -44,8 +50,9 @@ export class Mailer {
 
   async send(mail: Mail): Promise<MailResult> {
     if (!this.transport) {
+      // Not the body: it can hold secrets, such as an invite link.
       this.logger.log(
-        `Email disabled, not sent to ${mail.to}: ${mail.subject}\n${mail.text}`,
+        `Email disabled, not sent to ${maskAddress(mail.to)}: ${mail.subject}`,
       );
       return { status: 'disabled' };
     }
@@ -54,7 +61,9 @@ export class Mailer {
       return { status: 'sent' };
     } catch (cause) {
       const error = cause instanceof Error ? cause : new Error(String(cause));
-      this.logger.warn(`Sending to ${mail.to} failed: ${error.message}`);
+      this.logger.warn(
+        `Sending to ${maskAddress(mail.to)} failed: ${error.message}`,
+      );
       return { status: 'failed', error };
     }
   }

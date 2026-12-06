@@ -10,7 +10,7 @@ const createTransport = vi.fn<(options: object) => unknown>(() => ({
 }));
 vi.mock('nodemailer', () => ({ createTransport }));
 
-const { Mailer } = await import('./mailer.js');
+const { Mailer, maskAddress } = await import('./mailer.js');
 
 const mail = { to: 'nia@example.com', subject: 'Hi', text: 'Hello' };
 
@@ -22,11 +22,16 @@ describe('Mailer', () => {
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
   });
 
-  it('logs instead of sending without SMTP_HOST', async () => {
+  it('logs the masked recipient and subject, not the body, without SMTP_HOST', async () => {
+    const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
     const mailer = new Mailer();
     expect(mailer.enabled).toBe(false);
     expect(await mailer.send(mail)).toEqual({ status: 'disabled' });
     expect(createTransport).not.toHaveBeenCalled();
+    const [message] = log.mock.calls[0]!;
+    expect(message).toContain('n***@example.com');
+    expect(message).not.toContain(mail.to);
+    expect(message).not.toContain(mail.text);
   });
 
   it('sends from MAIL_FROM over SMTP', async () => {
@@ -57,5 +62,13 @@ describe('Mailer', () => {
     const error = new Error('ECONNREFUSED');
     sendMail.mockRejectedValue(error);
     expect(await new Mailer().send(mail)).toEqual({ status: 'failed', error });
+  });
+
+  it.each([
+    ['nia@example.com', 'n***@example.com'],
+    ['a@b.c', 'a***@b.c'],
+    ['no-at-sign', '***'],
+  ])('masks %s as %s', (address, masked) => {
+    expect(maskAddress(address)).toBe(masked);
   });
 });
