@@ -80,6 +80,14 @@ A feature folder holds what it needs from:
 - Route files only wire a feature in: guards, search params, and the feature's page component.
 - Code moves to `components/` or `lib/` once a second feature needs it.
 
+## Document head and SEO
+
+- `src/lib/site.ts` is the one list of public pages (path, title, description) and the private paths that must stay unindexed. `vite.config.ts` imports it to emit `robots.txt` and `sitemap.xml`, so the sitemap can't drift from the routes.
+- A public route sets `head: () => pageHead('/path')` in its route file. `pageHead` adds the title, description, Open Graph/Twitter tags and the canonical URL from `VITE_SITE_URL`. Private routes use `noindexHead(title)` instead.
+- `__root.tsx` renders `<HeadContent />` (TanStack Router head management) and carries the fallback title. The static tags in `index.html` are for crawlers that don't run JS and are marked `data-seo-default`; `main.tsx` removes them before mounting so they can't shadow per-page tags. Tags that never vary by page (OG image, `og:type`, `theme-color`, favicon) stay in `index.html`.
+- `public/_headers` repeats the `noindex` rule for `/status/*`, `/login` and `/dashboard/*` at the HTTP level, because non-JS crawlers never see the route head.
+- A new public page is added to `PUBLIC_PAGES` (and to `docs/specs/sitemap.md`) in the same PR. A page that must not be indexed is not added; it gets `noindexHead`.
+
 ## Data fetching
 
 All requests go through `api` from `@/lib/api` (`get`, `getOrNull`, `post`, `put`, `patch`, `delete`). It sends the session cookie, parses responses with the `@repo/shared` schema, and throws `ApiError` (with `issues` for validation failures).
