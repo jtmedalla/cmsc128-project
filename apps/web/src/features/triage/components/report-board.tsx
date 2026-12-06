@@ -240,11 +240,13 @@ function BoardCard({
   selected: boolean;
   canDrag: boolean;
 }) {
+  // Closed and invalid have no next status.
+  const draggable =
+    canDrag && REPORT_STATUS_TRANSITIONS[report.status].length > 0;
   const { setNodeRef, listeners, attributes, isDragging } = useDraggable({
     id: report.id,
     data: { report },
-    // Closed and invalid have no next status.
-    disabled: !canDrag || !REPORT_STATUS_TRANSITIONS[report.status].length,
+    disabled: !draggable,
     // The card stays a link in the normal tab order.
     attributes: {
       role: 'link',
@@ -259,7 +261,8 @@ function BoardCard({
       selected={selected}
       ref={setNodeRef}
       className={cn(isDragging && 'opacity-40')}
-      {...(canDrag && { ...listeners, ...attributes })}
+      // Only a card that drags gets the drag attributes: a disabled one would read as a disabled link.
+      {...(draggable && { ...listeners, ...attributes })}
     >
       <CardBody report={report} now={now} selected={selected} />
     </CardLink>

@@ -220,9 +220,10 @@ describe('IncidentsWorkspace', () => {
     const card = within(pending).getByRole('link');
     expect(card.getAttribute('aria-roledescription')).toBe('draggable card');
     expect(card.getAttribute('aria-disabled')).toBe('false');
-    expect(within(closed).getByRole('link').getAttribute('aria-disabled')).toBe(
-      'true',
-    );
+    // A closed card is a plain link to its quick view, not a disabled one.
+    const closedCard = within(closed).getByRole('link');
+    expect(closedCard.hasAttribute('aria-disabled')).toBe(false);
+    expect(closedCard.hasAttribute('aria-roledescription')).toBe(false);
   });
 
   it('shows the table alone until a report is picked, then the sheet', async () => {
