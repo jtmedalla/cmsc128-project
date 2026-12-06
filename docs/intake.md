@@ -61,8 +61,8 @@ flowchart TD
     P -->|Yes| M2
     P -->|No| RETRY["retry + same question"]
     M2 -->|Yes| ASK
-    M2 -->|No| DONE["DONE_REPLY + 'New report'"]
-    M -->|No| FU["FOLLOW_UP_REPLY + 'New report'"]
+    M2 -->|No| REV["Review card"]
+    M -->|No| FU["FOLLOW_UP_REPLY + 'New report' · 'Cancel report'"]
 ```
 
 | Field           | Asked as                                | Answer                                                   |
@@ -73,6 +73,66 @@ flowchart TD
 | `anyoneHurt`    | Is anyone hurt?                         | Yes, No or Don't know (`parseAnyoneHurt`)                |
 | `victims`       | Per person, see below                   | Tap or type each detail, or "Don't know"                 |
 | `contactNumber` | What number can responders call you on? | PH mobile (`contactNumberSchema`); saved on the resident |
+
+### States
+
+A resident's chat with one report moves through these states:
+
+```mermaid
+stateDiagram-v2
+    state "No open report" as NoReport
+    state "Asking a field" as AskingField
+    state "Asking about a person" as AskingPerson
+    state "Review card" as Card
+    state "Picking a field" as PickField
+    state "Editing a field" as EditField
+    state "Cancel? (from the card)" as CardCancel
+    state "Confirmed" as Confirmed
+    state "Cancel? (after Confirm)" as ConfirmedCancel
+
+    [*] --> NoReport
+    NoReport --> NoReport: A question, answered by info
+    NoReport --> NoReport: Cancel report, nothing pending
+    NoReport --> ConfirmedCancel: Cancel report, a quiet report still pending
+    NoReport --> AskingField: Any other message starts a report
+    NoReport --> Card: The classifier filled every field
+    AskingField --> AskingField: Answer saved, or asked again
+    AskingField --> AskingPerson: Yes to anyone hurt
+    AskingField --> Card: Nothing missing
+    AskingPerson --> AskingPerson: Next detail, or Yes to anyone else
+    AskingPerson --> AskingField: No one else, a field missing
+    AskingPerson --> Card: No one else, nothing missing
+    Card --> Card: A correction, applied
+    Card --> Card: Anything else, kept as a detail
+    Card --> PickField: Edit
+    PickField --> EditField: A field
+    PickField --> Card: A correction, applied
+    EditField --> Card: Answer or correction saved
+    EditField --> AskingPerson: Changed to Yes to anyone hurt
+    Card --> CardCancel: Cancel
+    CardCancel --> Card: No
+    CardCancel --> NoReport: Yes
+    Card --> Confirmed: Confirm
+    Confirmed --> Confirmed: Any message, kept as an update
+    Confirmed --> ConfirmedCancel: Cancel report
+    ConfirmedCancel --> Confirmed: No
+    ConfirmedCancel --> NoReport: Yes
+```
+
+Two transitions leave every state and are left out above. "New report" starts a new report and its questions. The report closing (30 minutes without a resident message, or a responder moving it out of `pending`) returns to No open report, so the next message starts a new report. Yes to cancelling leaves the report either way: it's marked `invalid` if still `pending`, and was otherwise already taken up by a responder.
+
+Most states aren't stored. Each is read from the report or the Chat SDK thread state (`IntakeState`) when a message arrives:
+
+| State                                  | Known from                                                                                            |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| No open report                         | `findOpenReport` finds none: no `pending` report with a resident message on the channel in 30 minutes |
+| Asking a field                         | The first of `missingFields`                                                                          |
+| Asking about a person                  | `IntakeState.victim` for this report                                                                  |
+| Review card, picking, editing          | `IntakeState.review` for this report, `step` `card`, `pick` or `edit` (with its `field`)              |
+| Cancel? (from the card, after Confirm) | `IntakeState.review` for this report, `step` `cancel`, with `confirmed` after Confirm                 |
+| Confirmed                              | Nothing missing and no review state                                                                   |
+
+Thread state belongs to one report, so state left from an older report is ignored. If it expires, the conversation falls back on the report: a person half asked about is asked over, and a report at the card counts as confirmed. A report never confirmed still stands in the feed.
 
 ### People hurt
 
@@ -115,7 +175,17 @@ Names are never asked for, and victims have no name field (FR9). A name typed an
 
 The location answer is matched as a barangay name first (`BarangayService.findByName`), which sets only `barangay_id`. Otherwise it goes to `GeocodingService.geocode`; a place inside a barangay saves the text as `location_text`, the point as `location` and its barangay. Anything else gets the question again. Messenger has no location sharing, so chat takes text only.
 
-Each field's question, retry text, choices and answer parsing live in `QUESTIONS` (`apps/api/src/intake/questions.ts`); add a field there and to `INTAKE_FIELDS`. Apart from the person being asked about, no question state is stored. Each follow-up message answers the first field still missing (`IntakeService.missingFields`), so a field filled any other way is never asked. Missing fields are rechecked after each answer, since one answer can add a question. An answer that doesn't fit gets the question again. After the last answer the bot thanks the resident once, with a "New report" quick reply. Later messages stay on the report as updates (the victim's condition, say), and each gets `FOLLOW_UP_REPLY` with the same quick reply, so no message goes unanswered.
+Each field's question, retry text, choices and answer parsing live in `QUESTIONS` (`apps/api/src/intake/questions.ts`); add a field there and to `INTAKE_FIELDS`. Apart from the person being asked about and the review card, no question state is stored ([States](#states)). Each follow-up message answers the first field still missing (`IntakeService.missingFields`), so a field filled any other way is never asked. Missing fields are rechecked after each answer, since one answer can add a question. An answer that doesn't fit gets the question again. After the last answer the bot shows the [review card](#review-card). Once it's confirmed, later messages stay on the report as updates (the victim's condition, say), and each gets `FOLLOW_UP_REPLY` with "New report" and "Cancel report" quick replies, so no message goes unanswered.
+
+### Review card
+
+Once nothing is missing, the bot sums up the report (`formatReview`: what happened, where, how serious, anyone hurt with the number of people, contact number) with Confirm, Edit and Cancel. A report whose fields the classifier filled goes straight to it. Where the resident is on the card lives in thread state (`IntakeState.review`), keyed by report like the victim draft ([States](#states)); the texts and parsers are in `apps/api/src/intake/review.ts`. Confirm replies with `DONE_REPLY`.
+
+- **Edit** asks the picked field with its usual question and parser, overwriting the old answer. A barangay given by name drops the old place and pin, which may lie outside it. Any other answer to Where is a place: it stays in the report's barangay unless the answer names another (`correctPlace`), and the pin is kept only when the place geocodes inside the barangay. One that neither names another barangay nor geocodes inside it is read as a correction first, so "baha pala" changes the type instead of becoming the place; if it changes nothing, it's kept as a landmark without a pin (`keepLandmark`), so "sa may sapa" (near the creek) is still taken. A malformed contact number gets its retry without being classified, since corrections never change it. "Anyone hurt" changed away from Yes retires the report's victims (`removed_at`), each with a `report_edit` row; changed to Yes, the bot asks about each person, then shows the card again.
+- **Cancel** asks first, since one wrong tap could drop a real emergency. `IntakeService.cancelReport` marks the report `invalid` only while it's still `pending`, with a `status` `report_edit` row whose `responder_id` is null (the resident), and emits `report:updated`. The feed shows it as cancelled by the resident (`cancelledByResident`). Once a responder has moved it on, the resident is told to call the hotline instead. A cancelled report is no longer open, so the next message starts a new report.
+- **After Confirm**, the fields are the responders' to correct: the resident can't edit them, but anything they send stays on the report. They can still cancel while it's `pending` with the "Cancel report" quick reply (`CANCEL_REPORT_CHOICE`), since an emergency often ends after the report is sent. It asks the same question; No keeps the report (`KEPT_REPLY`) without reopening the card. Anything else sent at that question is an update, answered with `FOLLOW_UP_REPLY`. Sent after the report went quiet (30 minutes without a message), the tap still asks to cancel it while it's `pending` (`IntakeService.reopenToCancel` files the tap under it, reopening it to chat); with no such report, it starts no report and gets `CANT_CANCEL_REPLY`.
+- **Corrections in plain language**: text that isn't the step's answer, typed at the card, instead of a field to pick, or as an answer that doesn't fit the picked field, is read as a correction to any field (`ChatIntakeService.correctFromText`). It's classified like any message, Clairic first, with the report as context: the card, and an instruction to answer only the fields the message says were wrong, so new details ("may naipit pa") don't change the incident type. Clairic takes no context and reads the message alone; the Gemini fallback reads it. Clairic is often unsure of a place in correction phrasing (0.33 for "church" in "sa may church pala"), and such a message stays a detail; Edit's Where question takes it instead. Fields at or above `ACCEPT_CONFIDENCE` that differ from the report's are saved through `IntakeService.answer`: the incident type, the place, the severity and whether anyone is hurt. The place follows `correctPlace`: a barangay counts only if the message names it, as for a first message; otherwise the place is a landmark in the report's barangay, since "church" alone geocodes to the town church in Igtuba. It replaces the old place, and keeps a pin only inside the barangay. People and the contact number are never changed this way; they go through Edit. The bot then lists what changed (`formatChanges`: "How serious: High → Critical") above the card, or above the questions about each person when the correction says someone is hurt. This is the one place a parse replaces an answer, because the resident sees the change before confirming. `parsed_automatically` and `parse_confidence` still describe the first message.
+- Text the classifier can't use (failed, unsure, a question, or the same values) stays on the report as a detail, and the bot offers the step's choices again (`CARD_RETRY` at the card). Confirm, Edit, Cancel and field names are matched first and never classified, and nothing is read as a correction after Confirm.
 
 ### Another report
 
@@ -174,13 +244,13 @@ Within a tier and across tiers, `FallbackClassifier` tries each classifier in or
 
 What every classifier reads is defined once, in no vendor's format, by `ExtractionSpecService` (`extraction.ts`). Its `FieldSpec`s ask for `intent` and each report field: enums of the active incident type codes and the severities; `locationText` as text, keeping a barangay the message names; `incidentAt` as a Manila datetime without an offset, counted from the current Manila time its instructions give; `isProxy` as a boolean; and `hurtCount`, how many people are hurt, as an integer. Each field carries its own instructions, which tell every classifier to choose `incident` when a message could be either, so an emergency never waits. The spec also holds context for models that take it, and today's Manila date.
 
-Each classifier translates the spec into its own request and returns answers by field name as `{ value, confidence, p_null? }`, which `toClassified` turns into a `ClassifiedMessage`. A time without an offset is Manila time. A null value takes the model's confidence that the message doesn't say (Clairic's `p_null`), and an invalid value gets 0. `hurtCount` only answers `anyoneHurt` (`yes` above 0, `no` at 0): who is hurt is always asked person by person, since a list of people costs about three quarters of a Clairic call and models miscounted them. To add a vendor, write a classifier that translates the spec and add it to its tier.
+Each classifier translates the spec into its own request and returns answers by field name as `{ value, confidence, p_null? }`, which `toClassified` turns into a `ClassifiedMessage`. A time without an offset is Manila time. A null value takes the model's confidence that the message doesn't say (Clairic's `p_null`), and an invalid value gets 0. `hurtCount` only answers `anyoneHurt` (`yes` above 0, `no` at 0): who is hurt is always asked person by person, since a list of people costs about three quarters of a Clairic call and models miscounted them. `classify(text, context?)` takes optional context for models that read it; others ignore it. To add a vendor, write a classifier that translates the spec and add it to its tier.
 
 `ClairicClassifier` (`clairic-classifier.ts`) posts the message to Cloudflare's Clairic on Workers AI over REST (it isn't in the AI SDK), with the spec as Clairic `fields` and `reference_date` set to today. Clairic is a typed extraction model: it answers each field in a forward pass instead of generating text. It takes no context, so each field's instructions stand alone. Calls time out after `CLAIRIC_TIMEOUT_MS` (3s), so the Gemini fallback still fits. `CLAIRIC_MODEL` picks the model (default `@cf/cloudflare/clairic-flash`; `@cf/cloudflare/clairic` is the larger one).
 
-`GeminiClassifier` (`gemini-classifier.ts`) sends the message to Gemini through the AI SDK (`generateText` with `Output.object`). The system prompt is the spec's context, then each field's instructions and choices; the output schema asks for a value and a confidence per field. Calls time out after `CLASSIFY_TIMEOUT_MS` (10s), counted from when Clairic gives up, so a resident waits up to 13s before the guided form. `GEMINI_MODEL` changes the model (default `gemini-2.5-flash`).
+`GeminiClassifier` (`gemini-classifier.ts`) sends the message to Gemini through the AI SDK (`generateText` with `Output.object`). The system prompt is the spec's context, then each field's instructions and choices. Any context `classify` is given (a correction's report) goes in the user prompt before the message, since it quotes the resident. The output schema asks for a value and a confidence per field. Calls time out after `CLASSIFY_TIMEOUT_MS` (10s), counted from when Clairic gives up, so a resident waits up to 13s before the guided form. `GEMINI_MODEL` changes the model (default `gemini-2.5-flash`).
 
-`ChatIntakeService` classifies a conversation's first message before `receiveMessage`, so a `question` at or above `ACCEPT_CONFIDENCE` is answered by the info module and starts no report (`ChatIntakeService.answerQuestion`). Everything else, including a failed, unclear or unsure classification, starts a report. The first message is not classified again after `RECEIVED_REPLY`: its `fields` are saved directly. A later message that doesn't fit the question asked, such as a description typed after "New report", is classified then (`ChatIntakeService.fillFromParse`). "New report" itself is never classified. Only fields still missing are filled, so a parse never overwrites an answer. Fields at or above `ACCEPT_CONFIDENCE` (0.7) are saved through `IntakeService.saveParse`, along with `parsed_automatically = true` and `parse_confidence` for every field:
+`ChatIntakeService` classifies a conversation's first message before `receiveMessage`, so a `question` at or above `ACCEPT_CONFIDENCE` is answered by the info module and starts no report (`ChatIntakeService.answerQuestion`). Everything else, including a failed, unclear or unsure classification, starts a report. The first message is not classified again after `RECEIVED_REPLY`: its `fields` are saved directly. A later message that doesn't fit the question asked, such as a description typed after "New report", is classified then (`ChatIntakeService.fillFromParse`). "New report" itself is never classified. Only fields still missing are filled, so a parse never overwrites an answer, except a correction at the review card ([Review card](#review-card)). Fields at or above `ACCEPT_CONFIDENCE` (0.7) are saved through `IntakeService.saveParse`, along with `parsed_automatically = true` and `parse_confidence` for every field:
 
 - `incidentType`: the code resolved to an active type; an unknown code is dropped
 - `barangay` / `locationText`: the barangay named in the place through `BarangayService.findIn`, then the place through `geocode`. The barangay isn't a classifier field: residents rarely name it, and listing all 119 was a third of a Clairic call. `findIn` reads `locationText` at any confidence, since the classifier may be unsure only where the place starts and ends, but its barangay counts only if `mentionedIn` finds it in the resident's own message: an LLM can reword a place or make one up. The place itself is saved and geocoded only at `ACCEPT_CONFIDENCE`. It's saved as `location_text` even if it doesn't geocode. Its point, and the barangay it falls in, are saved only when that is the barangay found in the place, or the place names none.

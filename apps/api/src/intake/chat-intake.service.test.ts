@@ -13,7 +13,7 @@ import {
   type IntakeState,
   RECEIVED_REPLY,
 } from './chat-intake.service.js';
-import type { IntakeService } from './intake.service.js';
+import type { IntakeService, ReviewSummary } from './intake.service.js';
 import {
   COMMON_CONDITIONS,
   firstVictimDraft,
@@ -21,6 +21,21 @@ import {
   VICTIM_STEPS,
   type VictimDraft,
 } from './questions.js';
+import {
+  CANCEL_ASK,
+  CANCEL_CHOICES,
+  CANCEL_REPORT_CHOICE,
+  CANCELLED_REPLY,
+  CANT_CANCEL_REPLY,
+  CARD_RETRY,
+  EDIT_ASK,
+  FIELD_LABELS,
+  formatReview,
+  KEPT_REPLY,
+  REVIEW_CHOICES,
+  REVIEW_RETRY,
+  type ReviewState,
+} from './review.js';
 
 vi.mock('../config/env.js', () => ({ env: {} }));
 
@@ -45,6 +60,9 @@ describe('ChatIntakeService', () => {
     withVictimLock: vi.fn(),
     saveContactNumber: vi.fn(),
     incidentTypes: vi.fn(),
+    reviewSummary: vi.fn(),
+    cancelReport: vi.fn(),
+    reopenToCancel: vi.fn(),
   };
   const barangays = {
     findByName: vi.fn(),
@@ -112,6 +130,29 @@ describe('ChatIntakeService', () => {
     });
   };
 
+  const summary: ReviewSummary = {
+    incidentTypeId: 'type-fire',
+    incidentType: 'Fire',
+    barangayId: 'brgy-1',
+    barangay: 'Kirayan Sur',
+    locationText: 'near the plaza',
+    severity: 'high',
+    anyoneHurt: 'yes',
+    victimCount: 2,
+    contactNumber: '09171234567',
+  };
+
+  /** At the review card, or the step after it. */
+  const reviewing = (review: Partial<ReviewState> = {}) => {
+    thread = threadWith({
+      review: { reportId: 'report-1', step: 'card', ...review } as ReviewState,
+    });
+    intake.receiveMessage.mockResolvedValue({
+      reportId: 'report-1',
+      created: false,
+    });
+  };
+
   /** The texts the bot sent, in order. */
   const sent = () => channels.send.mock.calls.map((call) => call[2] as string);
 
@@ -150,6 +191,7 @@ describe('ChatIntakeService', () => {
       { id: 'type-fire', code: 'fire', name: 'Fire' },
       { id: 'type-flood', code: 'flood', name: 'Flood' },
     ]);
+    intake.reviewSummary.mockResolvedValue(summary);
   });
 
   afterEach(() => vi.resetAllMocks());
@@ -297,7 +339,10 @@ describe('ChatIntakeService', () => {
 
       await service.handle('messenger', recorded, 'may sunog sa Tacas', thread);
 
-      expect(classifier.classify).toHaveBeenCalledWith('may sunog sa Tacas');
+      expect(classifier.classify).toHaveBeenCalledWith(
+        'may sunog sa Tacas',
+        undefined,
+      );
       expect(barangays.findIn).toHaveBeenCalledWith('Tacas');
       expect(barangays.mentionedIn).toHaveBeenCalledWith('may sunog sa Tacas');
       const { reportId, answers } = saved();
@@ -745,20 +790,558 @@ describe('ChatIntakeService', () => {
     });
   });
 
-  it('saves the contact number on the resident and thanks them', async () => {
+  it('saves the contact number on the resident and shows the review card', async () => {
     followUp(['contactNumber']);
     await service.handle('messenger', recorded, '+63 917 123 4567', thread);
     expect(intake.saveContactNumber).toHaveBeenCalledWith(
       'resident-1',
       '09171234567',
     );
-    expect(sent()).toEqual([DONE_REPLY]);
-    expect(channels.send).toHaveBeenLastCalledWith(
+    expect(thread.setState).toHaveBeenCalledWith({
+      review: { reportId: 'report-1', step: 'card' },
+    });
+    expect(channels.send).toHaveBeenCalledExactlyOnceWith(
       'resident-1',
       'messenger',
-      DONE_REPLY,
-      { ...options, choices: [NEW_REPORT_CHOICE] },
+      formatReview(summary),
+      { ...options, choices: ['Confirm', 'Edit', 'Cancel'] },
     );
+  });
+
+  describe('review card', () => {
+    it('sums up every field', () => {
+      expect(formatReview(summary)).toBe(
+        [
+          'Please check your report:',
+          'What happened: Fire',
+          'Where: Kirayan Sur, near the plaza',
+          'How serious: High',
+          'Anyone hurt: Yes, 2 people',
+          'Contact number: 09171234567',
+        ].join('\n'),
+      );
+      expect(
+        formatReview({
+          ...summary,
+          locationText: null,
+          anyoneHurt: 'unknown',
+          victimCount: 0,
+        }),
+      ).toContain(
+        "Where: Kirayan Sur\nHow serious: High\nAnyone hurt: Don't know",
+      );
+    });
+
+    it('names the barangay once when the place already does', () => {
+      expect(
+        formatReview({ ...summary, locationText: 'church sa Kirayan Sur' }),
+      ).toContain('Where: church sa Kirayan Sur\n');
+    });
+
+    it('thanks the resident on Confirm', async () => {
+      reviewing();
+      await service.handle('messenger', recorded, 'confirm', thread);
+      expect(classifier.classify).not.toHaveBeenCalled();
+      expect(thread.setState).toHaveBeenCalledWith({ review: null });
+      expect(channels.send).toHaveBeenCalledExactlyOnceWith(
+        'resident-1',
+        'messenger',
+        DONE_REPLY,
+        { ...options, choices: [NEW_REPORT_CHOICE, CANCEL_REPORT_CHOICE] },
+      );
+    });
+
+    it('keeps other messages as details and offers the choices again', async () => {
+      reviewing();
+      await service.handle('messenger', recorded, 'may naipit pa', thread);
+      expect(thread.setState).not.toHaveBeenCalled();
+      expect(channels.send).toHaveBeenCalledExactlyOnceWith(
+        'resident-1',
+        'messenger',
+        CARD_RETRY,
+        { ...options, choices: Object.values(REVIEW_CHOICES) },
+      );
+    });
+
+    it('asks which field to change on Edit', async () => {
+      reviewing();
+      await service.handle('messenger', recorded, 'Edit', thread);
+      expect(thread.setState).toHaveBeenCalledWith({
+        review: { reportId: 'report-1', step: 'pick' },
+      });
+      expect(channels.send).toHaveBeenCalledExactlyOnceWith(
+        'resident-1',
+        'messenger',
+        EDIT_ASK,
+        { ...options, choices: Object.values(FIELD_LABELS) },
+      );
+    });
+
+    it('asks the picked field again', async () => {
+      reviewing({ step: 'pick' });
+      await service.handle('messenger', recorded, 'How serious', thread);
+      expect(thread.setState).toHaveBeenCalledWith({
+        review: { reportId: 'report-1', step: 'edit', field: 'severity' },
+      });
+      expect(sent()).toEqual([QUESTIONS.severity.ask]);
+    });
+
+    it('asks again for a field it does not know', async () => {
+      reviewing({ step: 'pick' });
+      await service.handle('messenger', recorded, 'the name', thread);
+      expect(sent()).toEqual([`${REVIEW_RETRY} ${EDIT_ASK}`]);
+    });
+
+    it('saves the new answer and shows the card again', async () => {
+      reviewing({ step: 'edit', field: 'severity' });
+      intake.missingFields.mockResolvedValue([]);
+      await service.handle('messenger', recorded, 'Low', thread);
+      expect(intake.answer).toHaveBeenCalledWith('report-1', {
+        severity: 'low',
+      });
+      expect(sent()).toEqual([formatReview(summary)]);
+      expect(thread.setState).toHaveBeenLastCalledWith({
+        review: { reportId: 'report-1', step: 'card' },
+      });
+    });
+
+    it('asks about each person after an edit to Yes', async () => {
+      reviewing({ step: 'edit', field: 'anyoneHurt' });
+      intake.missingFields.mockResolvedValue(['victims']);
+      await service.handle('messenger', recorded, 'Yes', thread);
+      expect(thread.setState).toHaveBeenLastCalledWith({
+        victim: firstVictimDraft('report-1'),
+      });
+      expect(sent()).toEqual([
+        VICTIM_STEPS.sex.ask(firstVictimDraft('report-1')),
+      ]);
+    });
+
+    it('drops the old place when the barangay is changed by name', async () => {
+      reviewing({ step: 'edit', field: 'barangay' });
+      intake.missingFields.mockResolvedValue([]);
+      barangays.findByName.mockResolvedValue({ id: 'brgy-1' });
+      await service.handle('messenger', recorded, 'Kirayan Norte', thread);
+      expect(intake.answer).toHaveBeenCalledWith('report-1', {
+        barangayId: 'brgy-1',
+        locationText: null,
+        location: null,
+      });
+    });
+
+    it('takes a landmark in the barangay when the place is edited', async () => {
+      reviewing({ step: 'edit', field: 'barangay' });
+      intake.missingFields.mockResolvedValue([]);
+      barangays.findByName.mockResolvedValue(null);
+      barangays.findIn.mockResolvedValue(null);
+      barangays.mentionedIn.mockResolvedValue([]);
+      geocoding.geocode.mockResolvedValue(null);
+
+      await service.handle('messenger', recorded, 'sa may sapa', thread);
+
+      // Read as a correction first; it changed nothing.
+      expect(classifier.classify).toHaveBeenCalled();
+      expect(intake.answer).toHaveBeenCalledExactlyOnceWith('report-1', {
+        barangayId: 'brgy-1',
+        locationText: 'sa may sapa',
+        location: null,
+      });
+      expect(sent()).toEqual([formatReview(summary)]);
+    });
+
+    it('reads an edited place that is a correction as one', async () => {
+      reviewing({ step: 'edit', field: 'barangay' });
+      intake.reviewSummary.mockResolvedValueOnce(summary);
+      intake.reviewSummary.mockResolvedValueOnce(summary);
+      intake.reviewSummary.mockResolvedValue({
+        ...summary,
+        incidentTypeId: 'type-flood',
+        incidentType: 'Flood',
+      });
+      intake.missingFields.mockResolvedValue([]);
+      barangays.findByName.mockResolvedValue(null);
+      barangays.findIn.mockResolvedValue(null);
+      barangays.mentionedIn.mockResolvedValue([]);
+      geocoding.geocode.mockResolvedValue(null);
+      classifier.classify.mockResolvedValue(
+        classified({ incidentType: { value: 'flood', confidence: 0.9 } }),
+      );
+
+      await service.handle('messenger', recorded, 'baha pala', thread);
+
+      expect(intake.answer).toHaveBeenCalledExactlyOnceWith('report-1', {
+        incidentTypeId: 'type-flood',
+      });
+    });
+
+    it('asks again for a malformed contact number without classifying it', async () => {
+      reviewing({ step: 'edit', field: 'contactNumber' });
+      await service.handle('messenger', recorded, '12345', thread);
+      expect(classifier.classify).not.toHaveBeenCalled();
+      expect(sent()).toEqual([
+        `${QUESTIONS.contactNumber.retry} ${QUESTIONS.contactNumber.ask}`,
+      ]);
+    });
+
+    it('moves the place to a barangay the edited answer names', async () => {
+      reviewing({ step: 'edit', field: 'barangay' });
+      intake.missingFields.mockResolvedValue([]);
+      barangays.findByName.mockResolvedValue(null);
+      barangays.findIn.mockResolvedValue({ id: 'brgy-2' });
+      barangays.mentionedIn.mockResolvedValue([{ id: 'brgy-2' }]);
+      geocoding.geocode.mockResolvedValue(null);
+
+      await service.handle('messenger', recorded, 'church sa Tacas', thread);
+
+      expect(intake.answer).toHaveBeenCalledWith('report-1', {
+        barangayId: 'brgy-2',
+        locationText: 'church sa Tacas',
+        location: null,
+      });
+    });
+
+    it('asks the field again when the new answer does not fit', async () => {
+      reviewing({ step: 'edit', field: 'severity' });
+      await service.handle('messenger', recorded, 'grabe', thread);
+      expect(thread.setState).not.toHaveBeenCalled();
+      expect(sent()).toEqual([
+        `${QUESTIONS.severity.retry} ${QUESTIONS.severity.ask}`,
+      ]);
+    });
+
+    it('asks before cancelling', async () => {
+      reviewing();
+      await service.handle('messenger', recorded, 'Cancel', thread);
+      expect(intake.cancelReport).not.toHaveBeenCalled();
+      expect(channels.send).toHaveBeenCalledExactlyOnceWith(
+        'resident-1',
+        'messenger',
+        CANCEL_ASK,
+        { ...options, choices: Object.values(CANCEL_CHOICES) },
+      );
+    });
+
+    it('cancels once the resident is sure', async () => {
+      reviewing({ step: 'cancel' });
+      intake.cancelReport.mockResolvedValue(true);
+      await service.handle('messenger', recorded, CANCEL_CHOICES.yes, thread);
+      expect(intake.cancelReport).toHaveBeenCalledWith('report-1');
+      expect(thread.setState).toHaveBeenCalledWith({ review: null });
+      expect(sent()).toEqual([CANCELLED_REPLY]);
+    });
+
+    it('keeps the report when the resident changes their mind', async () => {
+      reviewing({ step: 'cancel' });
+      await service.handle('messenger', recorded, 'No', thread);
+      expect(intake.cancelReport).not.toHaveBeenCalled();
+      expect(sent()).toEqual([formatReview(summary)]);
+    });
+
+    it('says to call when a responder already has the report', async () => {
+      reviewing({ step: 'cancel' });
+      intake.cancelReport.mockResolvedValue(false);
+      await service.handle('messenger', recorded, 'oo', thread);
+      expect(sent()).toEqual([CANT_CANCEL_REPLY]);
+    });
+
+    it('asks again when the answer to cancelling is unclear', async () => {
+      reviewing({ step: 'cancel' });
+      await service.handle('messenger', recorded, 'ambot', thread);
+      expect(intake.cancelReport).not.toHaveBeenCalled();
+      expect(sent()).toEqual([`${REVIEW_RETRY} ${CANCEL_ASK}`]);
+    });
+
+    it('asks before cancelling a confirmed report', async () => {
+      followUp([]);
+      await service.handle('messenger', recorded, 'Cancel report', thread);
+      expect(thread.setState).toHaveBeenCalledWith({
+        review: { reportId: 'report-1', step: 'cancel', confirmed: true },
+      });
+      expect(sent()).toEqual([CANCEL_ASK]);
+    });
+
+    it('keeps a confirmed report locked when the resident changes their mind', async () => {
+      reviewing({ step: 'cancel', confirmed: true });
+      await service.handle('messenger', recorded, 'No', thread);
+      expect(intake.cancelReport).not.toHaveBeenCalled();
+      expect(thread.setState).toHaveBeenCalledWith({ review: null });
+      expect(sent()).toEqual([KEPT_REPLY]);
+    });
+
+    it('takes an update at the cancel question after Confirm', async () => {
+      reviewing({ step: 'cancel', confirmed: true });
+      await service.handle('messenger', recorded, 'may naipit pa', thread);
+      expect(intake.cancelReport).not.toHaveBeenCalled();
+      expect(thread.setState).toHaveBeenCalledWith({ review: null });
+      expect(sent()).toEqual([FOLLOW_UP_REPLY]);
+    });
+
+    it('still asks to cancel a pending report that went quiet', async () => {
+      intake.hasOpenReport.mockResolvedValue(false);
+      intake.reopenToCancel.mockResolvedValue('report-1');
+      await service.handle('messenger', recorded, 'Cancel report', thread);
+      expect(intake.reopenToCancel).toHaveBeenCalledWith({
+        ...recorded,
+        channel: 'messenger',
+      });
+      expect(intake.receiveMessage).not.toHaveBeenCalled();
+      expect(thread.setState).toHaveBeenCalledWith({
+        review: { reportId: 'report-1', step: 'cancel', confirmed: true },
+      });
+      expect(sent()).toEqual([CANCEL_ASK]);
+    });
+
+    it('never starts a report from "Cancel report"', async () => {
+      intake.hasOpenReport.mockResolvedValue(false);
+      intake.reopenToCancel.mockResolvedValue(null);
+      await service.handle('messenger', recorded, 'Cancel report', thread);
+      expect(intake.receiveMessage).not.toHaveBeenCalled();
+      expect(classifier.classify).not.toHaveBeenCalled();
+      expect(sent()).toEqual([CANT_CANCEL_REPLY]);
+    });
+
+    describe('corrections in plain language', () => {
+      /** The report as saved after the correction. */
+      const corrected = (after: Partial<ReviewSummary>) => {
+        intake.reviewSummary
+          .mockReset()
+          .mockResolvedValueOnce(summary)
+          .mockResolvedValue({ ...summary, ...after });
+        intake.missingFields.mockResolvedValue([]);
+      };
+
+      it('saves what the resident corrects and shows what changed', async () => {
+        reviewing();
+        corrected({ severity: 'critical' });
+        classifier.classify.mockResolvedValue(
+          classified({ severity: { value: 'critical', confidence: 0.9 } }),
+        );
+
+        await service.handle('messenger', recorded, 'grabe na', thread);
+
+        expect(intake.answer).toHaveBeenCalledWith('report-1', {
+          severity: 'critical',
+        });
+        expect(sent()).toEqual([
+          [
+            'We updated your report:',
+            'How serious: High → Critical',
+            '',
+            formatReview({ ...summary, severity: 'critical' }),
+          ].join('\n'),
+        ]);
+        expect(thread.setState).toHaveBeenLastCalledWith({
+          review: { reportId: 'report-1', step: 'card' },
+        });
+      });
+
+      it('changes the incident type by code', async () => {
+        reviewing();
+        corrected({ incidentTypeId: 'type-flood', incidentType: 'Flood' });
+        classifier.classify.mockResolvedValue(
+          classified({ incidentType: { value: 'flood', confidence: 0.9 } }),
+        );
+        await service.handle('messenger', recorded, 'baha pala', thread);
+        expect(intake.answer).toHaveBeenCalledWith('report-1', {
+          incidentTypeId: 'type-flood',
+        });
+        expect(sent()[0]).toContain('What happened: Fire → Flood');
+      });
+
+      it('moves the report to a barangay the message names', async () => {
+        reviewing();
+        corrected({ barangayId: 'brgy-2', barangay: 'Kirayan Norte' });
+        classifier.classify.mockResolvedValue(
+          classified({
+            locationText: { value: 'Kirayan Norte', confidence: 0.9 },
+          }),
+        );
+        barangays.findIn.mockResolvedValue({ id: 'brgy-2' });
+        barangays.mentionedIn.mockResolvedValue([{ id: 'brgy-2' }]);
+        geocoding.geocode.mockResolvedValue(null);
+
+        await service.handle('messenger', recorded, 'Norte, not Sur', thread);
+
+        expect(intake.answer).toHaveBeenCalledWith('report-1', {
+          barangayId: 'brgy-2',
+          locationText: 'Kirayan Norte',
+          location: null,
+        });
+      });
+
+      it('keeps a landmark in the barangay unless the message names another', async () => {
+        reviewing();
+        classifier.classify.mockResolvedValue(
+          classified({ locationText: { value: 'church', confidence: 0.9 } }),
+        );
+        barangays.findIn.mockResolvedValue(null);
+        barangays.mentionedIn.mockResolvedValue([]);
+        // The town church, in another barangay.
+        geocoding.geocode.mockResolvedValue({
+          point: { lng: 122.24, lat: 10.64 },
+          barangay: { id: 'brgy-igtuba' },
+        });
+
+        await service.handle(
+          'messenger',
+          recorded,
+          'sa may church pala',
+          thread,
+        );
+
+        expect(intake.answer).toHaveBeenCalledWith('report-1', {
+          barangayId: 'brgy-1',
+          locationText: 'church',
+          location: null,
+        });
+      });
+
+      it('pins a landmark found inside the barangay', async () => {
+        reviewing();
+        classifier.classify.mockResolvedValue(
+          classified({ locationText: { value: 'creek', confidence: 0.9 } }),
+        );
+        barangays.findIn.mockResolvedValue(null);
+        barangays.mentionedIn.mockResolvedValue([]);
+        const point = { lng: 122.22, lat: 10.64 };
+        geocoding.geocode.mockResolvedValue({
+          point,
+          barangay: { id: 'brgy-1' },
+        });
+
+        await service.handle('messenger', recorded, 'sa may sapa pala', thread);
+
+        expect(intake.answer).toHaveBeenCalledWith('report-1', {
+          barangayId: 'brgy-1',
+          locationText: 'creek',
+          location: point,
+        });
+      });
+
+      it("doesn't move to a barangay the message doesn't name", async () => {
+        reviewing();
+        classifier.classify.mockResolvedValue(
+          classified({
+            locationText: { value: 'Kirayan Norte', confidence: 0.3 },
+          }),
+        );
+        barangays.findIn.mockResolvedValue({ id: 'brgy-2' });
+        barangays.mentionedIn.mockResolvedValue([]);
+
+        await service.handle('messenger', recorded, 'sa may Norte', thread);
+
+        expect(intake.answer).not.toHaveBeenCalled();
+        expect(sent()).toEqual([CARD_RETRY]);
+      });
+
+      it('gives the classifier the report as context', async () => {
+        reviewing();
+        await service.handle('messenger', recorded, 'ok lang', thread);
+        expect(classifier.classify).toHaveBeenCalledWith(
+          'ok lang',
+          expect.stringContaining(formatReview(summary)),
+        );
+      });
+
+      it('asks about each person when someone turns out to be hurt', async () => {
+        reviewing();
+        intake.reviewSummary.mockResolvedValueOnce({
+          ...summary,
+          anyoneHurt: 'no',
+          victimCount: 0,
+        });
+        intake.reviewSummary.mockResolvedValueOnce({
+          ...summary,
+          anyoneHurt: 'yes',
+          victimCount: 0,
+        });
+        intake.missingFields.mockResolvedValue(['victims']);
+        classifier.classify.mockResolvedValue(
+          classified({ anyoneHurt: { value: 'yes', confidence: 0.9 } }),
+        );
+
+        await service.handle('messenger', recorded, 'may napilasan', thread);
+
+        expect(intake.answer).toHaveBeenCalledWith('report-1', {
+          anyoneHurt: 'yes',
+        });
+        expect(thread.setState).toHaveBeenLastCalledWith({
+          victim: firstVictimDraft('report-1'),
+        });
+        expect(sent()).toEqual([
+          `We updated your report:\nAnyone hurt: No → Yes\n\n${VICTIM_STEPS.sex.ask(firstVictimDraft('report-1'))}`,
+        ]);
+      });
+
+      it.each([
+        [
+          'is unsure',
+          classified({ severity: { value: 'low', confidence: 0.5 } }),
+        ],
+        [
+          'reads what is saved',
+          classified({ severity: { value: 'high', confidence: 0.9 } }),
+        ],
+        [
+          'reads a question',
+          classified(
+            { severity: { value: 'low', confidence: 0.9 } },
+            'question',
+          ),
+        ],
+        ['fails', null],
+      ])(
+        'keeps the message as a detail when the classifier %s',
+        async (_, result) => {
+          reviewing();
+          classifier.classify.mockResolvedValue(result);
+          await service.handle('messenger', recorded, 'ok lang', thread);
+          expect(intake.answer).not.toHaveBeenCalled();
+          expect(sent()).toEqual([CARD_RETRY]);
+        },
+      );
+
+      it('takes a correction instead of a field to pick', async () => {
+        reviewing({ step: 'pick' });
+        corrected({ severity: 'low' });
+        classifier.classify.mockResolvedValue(
+          classified({ severity: { value: 'low', confidence: 0.9 } }),
+        );
+        await service.handle('messenger', recorded, 'gamay lang', thread);
+        expect(intake.answer).toHaveBeenCalledWith('report-1', {
+          severity: 'low',
+        });
+        expect(sent()[0]).toContain('How serious: High → Low');
+      });
+
+      it('takes a correction to another field than the one asked', async () => {
+        reviewing({ step: 'edit', field: 'severity' });
+        corrected({ incidentTypeId: 'type-flood', incidentType: 'Flood' });
+        classifier.classify.mockResolvedValue(
+          classified({ incidentType: { value: 'flood', confidence: 0.9 } }),
+        );
+        await service.handle('messenger', recorded, 'baha gali', thread);
+        expect(intake.answer).toHaveBeenCalledExactlyOnceWith('report-1', {
+          incidentTypeId: 'type-flood',
+        });
+        expect(sent()[0]).toContain('What happened: Fire → Flood');
+      });
+
+      it('reads the asked field before classifying', async () => {
+        reviewing({ step: 'edit', field: 'severity' });
+        intake.missingFields.mockResolvedValue([]);
+        await service.handle('messenger', recorded, 'Critical', thread);
+        expect(classifier.classify).not.toHaveBeenCalled();
+      });
+    });
+
+    it('ignores a review from another report', async () => {
+      thread = threadWith({ review: { reportId: 'report-0', step: 'cancel' } });
+      followUp([]);
+      await service.handle('messenger', recorded, 'Yes', thread);
+      expect(intake.cancelReport).not.toHaveBeenCalled();
+      expect(sent()).toEqual([FOLLOW_UP_REPLY]);
+    });
   });
 
   it('starts another report on request', async () => {
@@ -784,7 +1367,7 @@ describe('ChatIntakeService', () => {
       'resident-1',
       'messenger',
       FOLLOW_UP_REPLY,
-      { ...options, choices: [NEW_REPORT_CHOICE] },
+      { ...options, choices: [NEW_REPORT_CHOICE, CANCEL_REPORT_CHOICE] },
     );
   });
 });

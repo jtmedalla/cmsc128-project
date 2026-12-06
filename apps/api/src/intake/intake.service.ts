@@ -21,6 +21,8 @@ import {
   type ParsedAnswers,
 } from './intake.repository.js';
 
+export type { ReviewSummary } from './intake.repository.js';
+
 export interface IncomingMessage {
   residentId: string;
   messageId: string;
@@ -134,6 +136,28 @@ export class IntakeService {
     return (await this.repository.findOpenReport(residentId, channel)) !== null;
   }
 
+  /**
+   * Files a "Cancel report" tap sent after the report went quiet under the
+   * report the resident last wrote about, if it's still pending, so it's open
+   * to chat again for the cancel question. Null, linking nothing, otherwise.
+   */
+  async reopenToCancel({
+    residentId,
+    messageId,
+    channel,
+  }: IncomingMessage): Promise<string | null> {
+    return this.repository.transaction(async (tx) => {
+      await this.repository.lock(`intake:${residentId}`, tx);
+      const pending = await this.repository.findLastPendingReport(
+        residentId,
+        channel,
+        tx,
+      );
+      if (pending) await this.repository.linkMessage(messageId, pending, tx);
+      return pending;
+    });
+  }
+
   /** Intake fields the report and its resident still lack, in asking order. */
   async missingFields(reportId: string): Promise<IntakeField[]> {
     const progress = await this.repository.findProgress(reportId);
@@ -150,7 +174,26 @@ export class IntakeService {
     return INTAKE_FIELDS.filter((field) => known[field] == null);
   }
 
-  /** Fills in report fields from the resident's answers. */
+  /** The report's fields for the review card. */
+  reviewSummary(reportId: string) {
+    return this.repository.findReviewSummary(reportId);
+  }
+
+  /**
+   * The resident takes back their report: it's marked `invalid` and kept,
+   * since records are permanent. False, changing nothing, once it's no longer
+   * pending, since a responder has taken it up.
+   */
+  async cancelReport(reportId: string): Promise<boolean> {
+    const cancelled = await this.repository.cancelReport(reportId);
+    if (cancelled) await this.publish('updated', reportId);
+    return cancelled;
+  }
+
+  /**
+   * Fills in report fields from the resident's answers. An `anyoneHurt`
+   * other than `yes` retires the report's victims.
+   */
   async answer(reportId: string, answers: IntakeAnswers) {
     await this.repository.updateReport(reportId, answers);
     await this.publish('updated', reportId);

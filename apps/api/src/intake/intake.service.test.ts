@@ -16,8 +16,10 @@ const repository = {
   lock: vi.fn(),
   insertReport: vi.fn(),
   findOpenReport: vi.fn(),
+  findLastPendingReport: vi.fn(),
   linkMessage: vi.fn(),
   insertResident: vi.fn(),
+  cancelReport: vi.fn(),
 };
 const asRepository = repository as unknown as IntakeRepository;
 
@@ -262,5 +264,68 @@ describe('IntakeService.hasOpenReport', () => {
   it('is false when no report is open', async () => {
     repository.findOpenReport.mockResolvedValue(null);
     await expect(intake.hasOpenReport(id, 'messenger')).resolves.toBe(false);
+  });
+});
+
+describe('IntakeService.reopenToCancel', () => {
+  const intake = new IntakeService(
+    asRepository,
+    { toDashboard: vi.fn() } as unknown as RealtimeService,
+    asReports,
+    asBarangays,
+  );
+  const message = {
+    residentId: id,
+    messageId: 'msg-1',
+    channel: 'messenger',
+  } as const;
+
+  afterEach(() => vi.clearAllMocks());
+
+  it('files the tap under the last report while it is pending', async () => {
+    repository.findLastPendingReport.mockResolvedValue(id);
+    await expect(intake.reopenToCancel(message)).resolves.toBe(id);
+    expect(repository.lock).toHaveBeenCalledWith(`intake:${id}`, tx);
+    expect(repository.linkMessage).toHaveBeenCalledWith('msg-1', id, tx);
+  });
+
+  it('links nothing once no report is pending', async () => {
+    repository.findLastPendingReport.mockResolvedValue(null);
+    await expect(intake.reopenToCancel(message)).resolves.toBeNull();
+    expect(repository.linkMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('IntakeService.cancelReport', () => {
+  const realtime = { toDashboard: vi.fn() };
+  const intake = new IntakeService(
+    asRepository,
+    realtime as unknown as RealtimeService,
+    asReports,
+    asBarangays,
+  );
+
+  afterEach(() => vi.clearAllMocks());
+
+  it('pushes the cancelled report to the feed', async () => {
+    repository.cancelReport.mockResolvedValue(true);
+    reports.findFeedItem.mockResolvedValue({
+      ...item,
+      status: 'invalid',
+      cancelledByResident: true,
+    });
+
+    await expect(intake.cancelReport(id)).resolves.toBe(true);
+    expect(realtime.toDashboard).toHaveBeenCalledWith(
+      'report:updated',
+      expect.objectContaining({ id, cancelledByResident: true }),
+    );
+  });
+
+  it('changes nothing once the report is no longer pending', async () => {
+    repository.cancelReport.mockResolvedValue(false);
+
+    await expect(intake.cancelReport(id)).resolves.toBe(false);
+    expect(realtime.toDashboard).not.toHaveBeenCalled();
   });
 });

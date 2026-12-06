@@ -27,13 +27,18 @@ export class GeminiClassifier implements MessageClassifier {
 
   constructor(private readonly extraction: ExtractionSpecService) {}
 
-  async classify(text: string): Promise<ClassifiedMessage | null> {
+  async classify(
+    text: string,
+    context?: string,
+  ): Promise<ClassifiedMessage | null> {
     try {
       const spec = await this.extraction.spec();
       const { output } = await generateText({
         model: this.model,
         system: toPrompt(spec),
-        prompt: text,
+        // The context can quote the resident, so it stays out of the system
+        // prompt.
+        prompt: context ? `${context}\n\nTheir message:\n${text}` : text,
         output: Output.object({ schema: toSchema(spec.fields) }),
         maxRetries: 1,
         abortSignal: AbortSignal.timeout(CLASSIFY_TIMEOUT_MS),

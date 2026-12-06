@@ -1,5 +1,6 @@
 import {
   ANYONE_HURT_LABELS,
+  type GeoPoint,
   contactNumberSchema,
   DONT_KNOW,
   type IntakeField,
@@ -19,6 +20,43 @@ import {
 import type { BarangayService } from '../geo/barangay.service.js';
 import type { GeocodingService } from '../geo/geocoding.service.js';
 import type { IntakeService } from './intake.service.js';
+
+/** Where a report is, as an answer or correction sets it. */
+export interface CorrectedPlace {
+  barangayId: string;
+  locationText: string | null;
+  location: GeoPoint | null;
+}
+
+/**
+ * Where a correction puts a report that already has a barangay. A barangay
+ * found in `written` counts only if `text`, the resident's own words, names
+ * it. Otherwise `place` is read as inside the report's `current` barangay
+ * ("sa may church"), since a landmark alone can geocode to a namesake in
+ * another barangay. The pin is kept only inside the barangay. Null when
+ * there's neither a named barangay nor a place.
+ */
+export async function correctPlace(
+  text: string,
+  written: string | null,
+  place: string | null,
+  current: string | null,
+  { barangays, geocoding }: QuestionDeps,
+): Promise<CorrectedPlace | null> {
+  const found = written ? await barangays.findIn(written) : null;
+  const named =
+    found && (await barangays.mentionedIn(text)).some((b) => b.id === found.id)
+      ? found
+      : null;
+  const barangayId = named?.id ?? current;
+  if (!barangayId || (!named && !place)) return null;
+  const geocoded = place ? await geocoding.geocode(place) : null;
+  return {
+    barangayId,
+    locationText: place,
+    location: geocoded?.barangay?.id === barangayId ? geocoded.point : null,
+  };
+}
 
 /** The resident and report a chat message belongs to. */
 export interface Turn {
@@ -40,8 +78,37 @@ export interface Question {
   retry: string;
   /** Answers the resident can tap. */
   choices?(deps: QuestionDeps): Promise<string[]> | string[];
-  /** Saves the answer; false if it doesn't fit the question. */
-  answer(text: string, turn: Turn, deps: QuestionDeps): Promise<boolean>;
+  /**
+   * Saves the answer; false if it doesn't fit the question. `again` when it
+   * replaces an earlier answer, from the review card's Edit.
+   */
+  answer(
+    text: string,
+    turn: Turn,
+    deps: QuestionDeps,
+    again?: boolean,
+  ): Promise<boolean>;
+}
+
+/**
+ * Saves an edited answer to Where as a landmark in the report's barangay,
+ * without a pin, once it turned out to be no correction ("sa may sapa").
+ * False if the report has no barangay to keep it in.
+ */
+export async function keepLandmark(
+  text: string,
+  turn: Turn,
+  { intake }: QuestionDeps,
+): Promise<boolean> {
+  if (!text) return false;
+  const { barangayId } = await intake.reviewSummary(turn.reportId);
+  if (!barangayId) return false;
+  await intake.answer(turn.reportId, {
+    barangayId,
+    locationText: text,
+    location: null,
+  });
+  return true;
 }
 
 /**
@@ -69,11 +136,32 @@ export const QUESTIONS: Record<Exclude<IntakeField, 'victims'>, Question> = {
     ask: 'Where is it? Send the barangay, or a street or landmark.',
     retry: "We couldn't find that place in Miagao. Please send the barangay.",
     // A barangay name first, then Nominatim (docs/geo.md).
-    async answer(text, turn, { intake, barangays, geocoding }) {
+    async answer(text, turn, { intake, barangays, geocoding }, again) {
       if (!text) return false;
       const barangay = await barangays.findByName(text);
       if (barangay) {
-        await intake.answer(turn.reportId, { barangayId: barangay.id });
+        // A new barangay replaces the old place, which may lie outside it.
+        await intake.answer(turn.reportId, {
+          barangayId: barangay.id,
+          ...(again && { locationText: null, location: null }),
+        });
+        return true;
+      }
+      // A landmark replacing the place stays in the report's barangay
+      // unless the answer names another. One that neither names another
+      // barangay nor geocodes inside it may be a correction ("baha pala"),
+      // so it's read as one first; keepLandmark takes it if it isn't.
+      if (again) {
+        const { barangayId } = await intake.reviewSummary(turn.reportId);
+        const place = await correctPlace(text, text, text, barangayId, {
+          intake,
+          barangays,
+          geocoding,
+        });
+        if (!place || (place.barangayId === barangayId && !place.location)) {
+          return false;
+        }
+        await intake.answer(turn.reportId, place);
         return true;
       }
       const place = await geocoding.geocode(text);
