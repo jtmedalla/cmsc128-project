@@ -144,12 +144,15 @@ flowchart TD
     REV["Summary: type, location, severity,<br/>anyone hurt, contact"] --> D{"Resident taps"}
     D -->|Confirm| OK(["Confirmation with status link<br/>and hotline"])
     D -->|Edit| E["Pick a field, answer again"] --> REV
+    D -->|"Types a correction"| T["Apply what the AI is sure of,<br/>show what changed"] --> REV
     D -->|Cancel| C{"Cancel this report?"}
     C -->|Yes| X(["Marked invalid and kept"])
     C -->|No| REV
 ```
 
 - A report that's never confirmed still stands in the feed.
+- Residents can correct the report in their own words ("baha pala, hindi sunog") at the card or anywhere in Edit. Only fields the AI is sure of change, and the bot shows what it changed before the card again; anything it isn't sure of stays on the report as a detail. Corrections never change the people hurt or the contact number, which go through Edit's questions, and stop at Confirm.
+- After Confirm, the details are the responders' to correct; the resident can still send details or cancel.
 - Residents can cancel only while the report is pending. Once a responder validates it, cancelling goes through the hotline.
 - A cancelled report shows in the feed as cancelled by the resident.
 - A message after cancelling starts a new report.
