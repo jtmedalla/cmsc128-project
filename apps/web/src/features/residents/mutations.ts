@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ResidentUpdate, residentProfileSchema } from '@repo/shared';
+import { type ResidentUpdate, residentProfileSchema } from '@repo/shared';
 import { residentQueries } from './queries';
 import { api } from '@/lib/api';
 
