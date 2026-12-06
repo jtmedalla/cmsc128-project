@@ -13,6 +13,14 @@ import {
 import { BarangayService } from '../geo/barangay.service.js';
 import { GeocodingService } from '../geo/geocoding.service.js';
 import { InfoService } from '../info/info.service.js';
+import {
+  EDIT_PROFILE_CHOICE,
+  isActiveProfile,
+  isEditProfile,
+  ProfileChatService,
+  type ProfileReply,
+  type ProfileState,
+} from '../residents/profile-chat.service.js';
 import { ResidentsService } from '../residents/residents.service.js';
 import {
   ACCEPT_CONFIDENCE,
@@ -72,6 +80,8 @@ export interface IntakeState {
   victim?: VictimDraft | null;
   /** Where the resident is on the review card; null once it's answered. */
   review?: ReviewState | null;
+  /** Where the resident is in editing their profile; null when they aren't. */
+  profile?: ProfileState | null;
 }
 
 /** The Chat SDK thread state intake reads and writes. */
@@ -85,7 +95,9 @@ export type IntakeThread = Pick<Thread<IntakeState>, 'state' | 'setState'>;
  * the classifier isn't sure of is asked. A message that isn't a report's first is
  * read as the answer to the question asked last. Once nothing is missing,
  * the resident confirms, edits or cancels the report on a review card.
- * Sending {@link NEW_REPORT_CHOICE} starts another report.
+ * Sending {@link NEW_REPORT_CHOICE} starts another report, and
+ * {@link EDIT_PROFILE_CHOICE} lets the resident edit their profile
+ * ({@link ProfileChatService}), outside any report.
  */
 @Injectable()
 export class ChatIntakeService implements OnModuleInit {
@@ -100,6 +112,7 @@ export class ChatIntakeService implements OnModuleInit {
     @Inject(MESSAGE_CLASSIFIER) private readonly classifier: MessageClassifier,
     private readonly info: InfoService,
     residents: ResidentsService,
+    private readonly profiles: ProfileChatService,
   ) {
     this.deps = { intake, barangays, geocoding, residents };
   }
@@ -125,6 +138,26 @@ export class ChatIntakeService implements OnModuleInit {
     const newReport = text.toLowerCase() === NEW_REPORT_CHOICE.toLowerCase();
     const cancelReport =
       text.toLowerCase() === CANCEL_REPORT_CHOICE.toLowerCase();
+    const { residentId } = recorded;
+    if (isEditProfile(text)) {
+      return this.replyProfile(
+        channel,
+        residentId,
+        thread,
+        await this.profiles.start(residentId),
+      );
+    }
+    const profile = (await thread.state)?.profile;
+    if (profile) {
+      // "New report" and "Cancel report" always work, and a profile left
+      // half-done long ago doesn't swallow a new emergency.
+      if (isActiveProfile(profile) && !newReport && !cancelReport) {
+        const reply = await this.profiles.answer(residentId, profile, text);
+        if (reply) return this.replyProfile(channel, residentId, thread, reply);
+      }
+      // Not a profile answer: handled like any message.
+      await thread.setState({ profile: null });
+    }
     // Only a conversation's first message can be something other than a report.
     const first =
       !newReport && !(await intake.hasOpenReport(recorded.residentId, channel));
@@ -609,9 +642,44 @@ export class ChatIntakeService implements OnModuleInit {
     return this.reply(turn, withPrefix(ask(draft), prefix), choices);
   }
 
-  /** Replies after Confirm, offering another report or cancelling this one. */
+  /**
+   * Replies after Confirm, offering another report, the profile, or
+   * cancelling this one.
+   */
   private finish(turn: Turn, text: string) {
-    return this.reply(turn, text, [NEW_REPORT_CHOICE, CANCEL_REPORT_CHOICE]);
+    return this.reply(turn, text, [
+      NEW_REPORT_CHOICE,
+      EDIT_PROFILE_CHOICE,
+      CANCEL_REPORT_CHOICE,
+    ]);
+  }
+
+  /**
+   * Sends a profile step's reply and saves where the resident is. After Done,
+   * a report still missing answers gets its next question, so the resident
+   * picks up where they left off.
+   */
+  private async replyProfile(
+    channel: SourceChannel,
+    residentId: string,
+    thread: IntakeThread,
+    reply: ProfileReply,
+  ) {
+    await thread.setState({ profile: reply.state });
+    if (!reply.state) {
+      const reportId = await this.deps.intake.openReport(residentId, channel);
+      const turn = reportId && { channel, residentId, reportId };
+      if (turn && (await this.deps.intake.missingFields(reportId)).length) {
+        return this.askNext(turn, thread, reply.text);
+      }
+      await this.channels.send(residentId, channel, reply.text, {
+        choices: [NEW_REPORT_CHOICE],
+      });
+      return;
+    }
+    await this.channels.send(residentId, channel, reply.text, {
+      choices: reply.choices,
+    });
   }
 
   /**
@@ -625,7 +693,7 @@ export class ChatIntakeService implements OnModuleInit {
   ) {
     const answer = await this.info.answer(question);
     await this.channels.send(residentId, channel, answer, {
-      choices: [NEW_REPORT_CHOICE],
+      choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE],
     });
   }
 

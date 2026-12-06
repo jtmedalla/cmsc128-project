@@ -4,6 +4,12 @@ import type { ChannelsService } from '../channels/channels.service.js';
 import type { BarangayService } from '../geo/barangay.service.js';
 import type { GeocodingService } from '../geo/geocoding.service.js';
 import type { InfoService } from '../info/info.service.js';
+import {
+  EDIT_PROFILE_CHOICE,
+  PROFILE_SAVED_REPLY,
+  type ProfileChatService,
+  type ProfileState,
+} from '../residents/profile-chat.service.js';
 import type { ResidentsService } from '../residents/residents.service.js';
 import type { ClassifiedMessage } from './classifier.js';
 import {
@@ -55,6 +61,7 @@ describe('ChatIntakeService', () => {
   const intake = {
     receiveMessage: vi.fn(),
     hasOpenReport: vi.fn(),
+    openReport: vi.fn(),
     missingFields: vi.fn(),
     answer: vi.fn(),
     addVictims: vi.fn(),
@@ -74,6 +81,7 @@ describe('ChatIntakeService', () => {
   const classifier = { classify: vi.fn() };
   const info = { answer: vi.fn() };
   const residents = { saveDetails: vi.fn() };
+  const profiles = { start: vi.fn(), answer: vi.fn() };
   const service = new ChatIntakeService(
     channels as unknown as ChannelsService,
     intake as unknown as IntakeService,
@@ -82,6 +90,7 @@ describe('ChatIntakeService', () => {
     classifier,
     info as unknown as InfoService,
     residents as unknown as ResidentsService,
+    profiles as unknown as ProfileChatService,
   );
   const recorded = { residentId: 'resident-1', messageId: 'msg-1' };
   const options = { reportId: 'report-1' };
@@ -251,7 +260,7 @@ describe('ChatIntakeService', () => {
       'resident-1',
       'messenger',
       'MDRRMO Miagao is at the Municipal Hall.',
-      { choices: [NEW_REPORT_CHOICE] },
+      { choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE] },
     );
   });
 
@@ -851,7 +860,14 @@ describe('ChatIntakeService', () => {
         'resident-1',
         'messenger',
         DONE_REPLY,
-        { ...options, choices: [NEW_REPORT_CHOICE, CANCEL_REPORT_CHOICE] },
+        {
+          ...options,
+          choices: [
+            NEW_REPORT_CHOICE,
+            EDIT_PROFILE_CHOICE,
+            CANCEL_REPORT_CHOICE,
+          ],
+        },
       );
     });
 
@@ -1395,7 +1411,128 @@ describe('ChatIntakeService', () => {
       'resident-1',
       'messenger',
       FOLLOW_UP_REPLY,
-      { ...options, choices: [NEW_REPORT_CHOICE, CANCEL_REPORT_CHOICE] },
+      {
+        ...options,
+        choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE, CANCEL_REPORT_CHOICE],
+      },
     );
+  });
+
+  describe('profile', () => {
+    const askedAt = new Date().toISOString();
+    const card: ProfileState = { step: 'card', askedAt };
+    const editing = (profile: ProfileState) => {
+      thread = threadWith({ profile });
+    };
+
+    it('starts editing the profile without filing the message', async () => {
+      const state: ProfileState = {
+        step: 'field',
+        field: 'contactNumber',
+        setup: true,
+        askedAt,
+      };
+      profiles.start.mockResolvedValue({
+        text: 'What number?',
+        choices: ['Skip'],
+        state,
+      });
+
+      await service.handle('messenger', recorded, 'edit PROFILE', thread);
+
+      expect(profiles.start).toHaveBeenCalledWith('resident-1');
+      expect(intake.receiveMessage).not.toHaveBeenCalled();
+      expect(thread.setState).toHaveBeenCalledWith({ profile: state });
+      expect(channels.send).toHaveBeenCalledExactlyOnceWith(
+        'resident-1',
+        'messenger',
+        'What number?',
+        { choices: ['Skip'] },
+      );
+    });
+
+    it('reads a message as the answer to the profile question', async () => {
+      editing(card);
+      profiles.answer.mockResolvedValue({ text: 'How old?', state: card });
+
+      await service.handle('messenger', recorded, 'Age', thread);
+
+      expect(profiles.answer).toHaveBeenCalledWith('resident-1', card, 'Age');
+      expect(intake.receiveMessage).not.toHaveBeenCalled();
+      expect(sent()).toEqual(['How old?']);
+    });
+
+    it('handles a message that is not a profile answer as usual', async () => {
+      editing(card);
+      profiles.answer.mockResolvedValue(null);
+      followUp(['severity', 'contactNumber']);
+
+      await service.handle('messenger', recorded, 'High', thread);
+
+      expect(thread.setState).toHaveBeenCalledWith({ profile: null });
+      expect(intake.answer).toHaveBeenCalledWith('report-1', {
+        severity: 'high',
+      });
+    });
+
+    it('ignores a profile left long ago', async () => {
+      editing({ ...card, askedAt: '2020-01-01T00:00:00.000Z' });
+      followUp(['severity', 'contactNumber']);
+
+      await service.handle('messenger', recorded, 'High', thread);
+
+      expect(profiles.answer).not.toHaveBeenCalled();
+      expect(intake.answer).toHaveBeenCalledWith('report-1', {
+        severity: 'high',
+      });
+    });
+
+    it('starts a new report mid-profile', async () => {
+      editing(card);
+      intake.receiveMessage.mockResolvedValue({
+        reportId: 'report-2',
+        created: true,
+      });
+      intake.missingFields.mockResolvedValue(['incidentType']);
+
+      await service.handle('messenger', recorded, NEW_REPORT_CHOICE, thread);
+
+      expect(profiles.answer).not.toHaveBeenCalled();
+      expect(sent()).toEqual([RECEIVED_REPLY, QUESTIONS.incidentType.ask]);
+    });
+
+    it('goes back to an unfinished report after Done', async () => {
+      editing(card);
+      profiles.answer.mockResolvedValue({
+        text: PROFILE_SAVED_REPLY,
+        state: null,
+      });
+      intake.openReport.mockResolvedValue('report-1');
+      intake.missingFields.mockResolvedValue(['severity']);
+
+      await service.handle('messenger', recorded, 'Done', thread);
+
+      expect(sent()).toEqual([
+        `${PROFILE_SAVED_REPLY} ${QUESTIONS.severity.ask}`,
+      ]);
+    });
+
+    it('offers a new report after Done when none is unfinished', async () => {
+      editing(card);
+      profiles.answer.mockResolvedValue({
+        text: PROFILE_SAVED_REPLY,
+        state: null,
+      });
+      intake.openReport.mockResolvedValue(null);
+
+      await service.handle('messenger', recorded, 'Done', thread);
+
+      expect(channels.send).toHaveBeenCalledExactlyOnceWith(
+        'resident-1',
+        'messenger',
+        PROFILE_SAVED_REPLY,
+        { choices: [NEW_REPORT_CHOICE] },
+      );
+    });
   });
 });

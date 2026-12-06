@@ -196,6 +196,10 @@ Sending "New report" (`NEW_REPORT_CHOICE`, tapped or typed in any case) starts a
 
 Answers go through `IntakeService.answer`, which emits `report:updated`. The contact number is saved on the resident through `ResidentsService.saveDetails` (see [residents.md](residents.md#details-from-residents)), so their next report skips it.
 
+### Profile
+
+Sending "Edit profile" (`EDIT_PROFILE_CHOICE`, tapped or typed in any case) hands the chat to `ProfileChatService` (see [residents.md](residents.md#profile-in-chat)) at any point, without filing the message under a report. It's offered after Confirm and with answers to general questions. While `IntakeState.profile` is set, messages are profile answers; "New report", "Cancel report", text at the profile card that isn't a choice, and a profile untouched for `OPEN_REPORT_MINUTES` clear it, and the message is handled as usual, so an emergency is never read as a profile answer at the card. After Done, a report still missing answers gets its next question, prefixed with `PROFILE_SAVED_REPLY`.
+
 ### From known fields
 
 ```ts

@@ -135,7 +135,12 @@ export class IntakeService {
     residentId: string,
     channel: SourceChannel,
   ): Promise<boolean> {
-    return (await this.repository.findOpenReport(residentId, channel)) !== null;
+    return (await this.openReport(residentId, channel)) !== null;
+  }
+
+  /** The report the resident's chat messages on `channel` go to, or null. */
+  openReport(residentId: string, channel: SourceChannel) {
+    return this.repository.findOpenReport(residentId, channel);
   }
 
   /**
