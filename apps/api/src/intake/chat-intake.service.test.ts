@@ -1535,7 +1535,7 @@ describe('ChatIntakeService', () => {
       ]);
     });
 
-    it('offers a new report after Done when none is unfinished', async () => {
+    it('offers a new report or the profile again after Done when no report is unfinished', async () => {
       editing(card);
       profiles.answer.mockResolvedValue({
         text: PROFILE_SAVED_REPLY,
@@ -1549,7 +1549,7 @@ describe('ChatIntakeService', () => {
         'resident-1',
         'messenger',
         PROFILE_SAVED_REPLY,
-        { choices: [NEW_REPORT_CHOICE] },
+        { choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE] },
       );
     });
   });

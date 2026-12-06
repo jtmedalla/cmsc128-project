@@ -660,8 +660,9 @@ export class ChatIntakeService implements OnModuleInit {
       if (turn && (await this.deps.intake.missingFields(reportId)).length) {
         return this.askNext(turn, thread, reply.text);
       }
+      // Edit profile again, in case they missed a detail.
       await this.channels.send(residentId, channel, reply.text, {
-        choices: [NEW_REPORT_CHOICE],
+        choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE],
       });
       return;
     }

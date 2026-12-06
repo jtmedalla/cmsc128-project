@@ -198,7 +198,7 @@ Answers go through `IntakeService.answer`, which emits `report:updated`. The con
 
 ### Profile
 
-Sending "Edit profile" (`EDIT_PROFILE_CHOICE`, tapped or typed in any case) hands the chat to `ProfileChatService` (see [residents.md](residents.md#profile-in-chat)) at any point, without filing the message under a report. It's offered after Confirm and with answers to general questions. While `IntakeState.profile` is set, messages are profile answers; "New report", "Cancel report", text at the profile card that isn't a choice, and a profile untouched for `OPEN_REPORT_MINUTES` clear it, and the message is handled as usual, so an emergency is never read as a profile answer at the card. After Done, a report still missing answers gets its next question, prefixed with `PROFILE_SAVED_REPLY`.
+Sending "Edit profile" (`EDIT_PROFILE_CHOICE`, tapped or typed in any case) hands the chat to `ProfileChatService` (see [residents.md](residents.md#profile-in-chat)) at any point, without filing the message under a report. It's offered after Confirm and with answers to general questions. While `IntakeState.profile` is set, messages are profile answers; "New report", "Cancel report", text at the profile card that isn't a choice, and a profile untouched for `OPEN_REPORT_MINUTES` clear it, and the message is handled as usual, so an emergency is never read as a profile answer at the card. After Done, a report still missing answers gets its next question, prefixed with `PROFILE_SAVED_REPLY`; otherwise the reply offers "New report" and "Edit profile".
 
 ### From known fields
 
