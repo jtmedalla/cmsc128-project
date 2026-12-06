@@ -207,14 +207,40 @@ export class IntakeRepository {
   }
 
   /**
-   * Saves answers. An `anyoneHurt` other than `yes` retires the report's
+   * Adds anonymous victims to a pending report. False, adding none, once
+   * it's no longer pending, since its victims are then the responders' to
+   * correct.
+   */
+  addVictims(reportId: string, victims: VictimInput[]): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      // Locks the report so a status change waits for the insert.
+      const [pending] = await tx
+        .select({ id: report.id })
+        .from(report)
+        .where(and(eq(report.id, reportId), eq(report.status, 'pending')))
+        .for('update');
+      if (!pending) return false;
+      await this.insertVictims(reportId, victims, tx);
+      return true;
+    });
+  }
+
+  /**
+   * Saves answers on a pending report. False, saving nothing, once it's no
+   * longer pending, so a late answer or parse can't replace a responder's
+   * correction. An `anyoneHurt` other than `yes` retires the report's
    * victims, each with a `report_edit` row by the resident, so a resident
    * who changes their answer leaves no one hurt on the report.
    */
-  async updateReport(id: string, answers: ParsedAnswers) {
-    await this.db.transaction(async (tx) => {
-      await tx.update(report).set(answers).where(eq(report.id, id));
-      if (!answers.anyoneHurt || answers.anyoneHurt === 'yes') return;
+  updateReport(id: string, answers: ParsedAnswers): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      const [saved] = await tx
+        .update(report)
+        .set(answers)
+        .where(and(eq(report.id, id), eq(report.status, 'pending')))
+        .returning({ id: report.id });
+      if (!saved) return false;
+      if (!answers.anyoneHurt || answers.anyoneHurt === 'yes') return true;
       const removed = await tx
         .update(victim)
         .set({ removedAt: new Date() })
@@ -226,7 +252,7 @@ export class IntakeRepository {
           ageMax: victim.ageMax,
           medicalCondition: victim.medicalCondition,
         });
-      if (!removed.length) return;
+      if (!removed.length) return true;
       await tx.insert(reportEdit).values(
         removed.map((oldValue) => ({
           reportId: id,
@@ -236,6 +262,7 @@ export class IntakeRepository {
           newValue: null,
         })),
       );
+      return true;
     });
   }
 

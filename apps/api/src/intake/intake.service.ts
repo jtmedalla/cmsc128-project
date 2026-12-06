@@ -208,23 +208,30 @@ export class IntakeService {
 
   /**
    * Fills in report fields from the resident's answers. An `anyoneHurt`
-   * other than `yes` retires the report's victims.
+   * other than `yes` retires the report's victims. Saves nothing once the
+   * report is no longer pending, since a responder has taken it up.
    */
   async answer(reportId: string, answers: IntakeAnswers) {
-    await this.repository.updateReport(reportId, answers);
-    await this.publish('updated', reportId);
+    const saved = await this.repository.updateReport(reportId, answers);
+    if (saved) await this.publish('updated', reportId);
   }
 
-  /** Saves what the parser read from the report's first message. */
+  /**
+   * Saves what the parser read from the report's first message, unless the
+   * report is no longer pending.
+   */
   async saveParse(reportId: string, answers: ParsedAnswers) {
-    await this.repository.updateReport(reportId, answers);
-    await this.publish('updated', reportId);
+    const saved = await this.repository.updateReport(reportId, answers);
+    if (saved) await this.publish('updated', reportId);
   }
 
-  /** Adds anonymous victims to a report; names have no field (FR9). */
+  /**
+   * Adds anonymous victims to a report; names have no field (FR9). Adds none
+   * once the report is no longer pending.
+   */
   async addVictims(reportId: string, victims: VictimInput[]) {
-    await this.repository.insertVictims(reportId, victims);
-    await this.publish('updated', reportId);
+    const added = await this.repository.addVictims(reportId, victims);
+    if (added) await this.publish('updated', reportId);
   }
 
   /**
