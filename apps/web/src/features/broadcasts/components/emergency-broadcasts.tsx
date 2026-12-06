@@ -331,7 +331,8 @@ function ComposeCard() {
             createAdvisory.mutate({
               title,
               message,
-              targetBarangayIds: selectedIds ?? [],
+              targetBarangayIds:
+                targetBarangays?.map((barangay) => barangay.id) ?? [],
               targetHazards,
               targetLandTypes,
             })

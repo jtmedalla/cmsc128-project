@@ -6,23 +6,12 @@ import type {
   HazardType,
   SourceChannel,
 } from '@repo/shared';
-import {
-  and,
-  arrayOverlaps,
-  count,
-  desc,
-  eq,
-  exists,
-  inArray,
-  isNotNull,
-  or,
-} from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull } from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
 import {
   broadcast,
   broadcastDelivery,
-  barangay,
   resident,
   residentChannel,
 } from '../database/schema/index.js';
@@ -73,33 +62,6 @@ export class BroadcastsRepository {
         .returning({ id: broadcast.id });
       if (!created) throw new Error('Failed to create broadcast');
 
-      const landTypeCondition = input.targetLandTypes.length
-        ? or(
-            ...input.targetLandTypes.map((landType) =>
-              landType === 'coastal'
-                ? eq(barangay.isCoastal, true)
-                : eq(barangay.isUpland, true),
-            ),
-          )
-        : undefined;
-      const barangayClassificationCondition =
-        input.targetHazards.length || input.targetLandTypes.length
-          ? exists(
-              tx
-                .select({ id: barangay.id })
-                .from(barangay)
-                .where(
-                  and(
-                    eq(barangay.id, resident.barangayId),
-                    input.targetHazards.length
-                      ? arrayOverlaps(barangay.hazards, input.targetHazards)
-                      : undefined,
-                    landTypeCondition,
-                  ),
-                ),
-            )
-          : undefined;
-
       const rows = await tx
         .select({
           residentId: resident.id,
@@ -116,7 +78,6 @@ export class BroadcastsRepository {
             input.targetBarangayIds.length
               ? inArray(resident.barangayId, input.targetBarangayIds)
               : undefined,
-            barangayClassificationCondition,
           ),
         )
         .orderBy(desc(residentChannel.lastInboundAt));
