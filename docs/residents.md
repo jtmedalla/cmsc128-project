@@ -20,7 +20,7 @@ All need a signed-in responder or admin (`@Roles` on the controller); any other 
 
 ## Details from residents
 
-`ResidentsService` owns what residents tell MIGO about themselves: name, contact number, age, sex, home address and its barangay (`ResidentDetails`). Other modules don't write them directly; intake, profile chat and the `/report` form call it (`ResidentsModule` exports the service).
+`ResidentsService` owns what residents tell MIGO about themselves: name, contact number, age, sex, home address, its barangay and its geocoded point (`ResidentDetails`). Other modules don't write them directly; intake, profile chat and the `/report` form call it (`ResidentsModule` exports the service).
 
 - `details(id)`: the saved details, or null for an unknown resident. Intake reads it so it doesn't ask for a saved detail again.
 - `saveDetails(id, details)`: saves the fields given and keeps the rest, so the profile holds the latest of each. Each changed field gets a `ResidentEdit` row with a null `responder_id`, which the edit history shows as "Resident". The barangay isn't logged, since it follows the address. 404 for an unknown resident.
@@ -30,9 +30,9 @@ All need a signed-in responder or admin (`@Roles` on the controller); any other 
 
 Residents set and update their own profile from chat with `ProfileChatService` (`apps/api/src/residents/profile-chat.service.ts`), which intake starts on "Edit profile" ([intake.md](intake.md#profile)). It returns each reply and the next `ProfileState` instead of sending, and saves through `saveDetails`, so every change is audited.
 
-- **First setup**, when nothing is saved: the bot asks contact number, name, age, sex and address in turn, the contact number first since responders call it back. Each question has Skip, and saved or skipped details aren't asked again in that round.
+- **First setup**, when nothing is saved: the bot asks contact number, name, age, sex, address and barangay in turn, the contact number first since responders call it back. Each question has Skip, and saved or skipped details aren't asked again in that round.
 - **Later**: a card lists the saved details ("Not given" where unset) with a button for each and Done. A tapped detail is asked, then the card returns.
-- Answers: a PH mobile number (`contactNumberSchema`); a name with a letter, up to 100 characters; an age from 0 to 120 ("34", "34 years old"); a sex through `parseSex`; an address up to 200 characters. The address sets the barangay it names (`findByName`, then `findIn`), or clears it, since an old barangay may no longer apply. An answer that doesn't fit gets the question again.
+- Answers: a PH mobile number (`contactNumberSchema`); a name with a letter, up to 100 characters; an age from 0 to 120 ("34", "34 years old"); a sex through `parseSex`; an address up to 200 characters; a barangay by name (`findByName`, then `findIn`). An address that is just a barangay name sets that barangay; otherwise it goes through `resolvePlace` ([geo.md](geo.md#resolving-a-place)), as intake reads places, which sets the barangay it names or its geocoded point falls in, and the point inside it. A new address replaces the old barangay and point. When it resolves to no barangay, the bot says so and asks for the barangay, since advisories target by barangay. Setting the barangay alone drops the point, which may lie outside it. The card shows the barangay's name. An answer that doesn't fit gets the question again.
 - The state lives in chat thread state with when it was asked (`askedAt`), and expires after `OPEN_REPORT_MINUTES`.
 
 On a resident's first message, `PlatformNameService` saves the name they go by on the platform (`ChannelsService.senderName`, their Facebook name on Messenger) through `fillName`, which never replaces a name already given. It runs in the background so the first reply doesn't wait on the Graph API, and is audited like a resident's own change. A Facebook name can be a nickname, so it's a starting point: the resident sees it on their profile card and can change it.

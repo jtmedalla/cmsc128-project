@@ -38,6 +38,8 @@ const detailColumns = {
   sex: resident.sex,
   locationText: resident.locationText,
   barangayId: resident.barangayId,
+  /** The geocoded home address, inside the barangay. */
+  location: resident.location,
 };
 
 export type ResidentDetails = Pick<

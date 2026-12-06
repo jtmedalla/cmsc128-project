@@ -7,6 +7,8 @@ import {
   SEX_LABELS,
 } from '@repo/shared';
 import { BarangayService } from '../geo/barangay.service.js';
+import { GeocodingService } from '../geo/geocoding.service.js';
+import { type PlaceDeps, resolvePlace } from '../geo/place.js';
 import { type ResidentDetails, ResidentsService } from './residents.service.js';
 
 /** Starts profile editing, tapped or typed in any case, at any point. */
@@ -20,7 +22,8 @@ export const PROFILE_CARD_ASK = 'Tap a detail to change it, or Done.';
 export const PROFILE_SAVED_REPLY =
   'Your profile is saved. It will be used on your next reports.';
 
-export type ProfileField = 'contactNumber' | 'name' | 'age' | 'sex' | 'address';
+export type ProfileField =
+  'contactNumber' | 'name' | 'age' | 'sex' | 'address' | 'barangay';
 
 /** Asking order: the contact number first, since responders call it back. */
 export const PROFILE_FIELDS: readonly ProfileField[] = [
@@ -29,6 +32,7 @@ export const PROFILE_FIELDS: readonly ProfileField[] = [
   'age',
   'sex',
   'address',
+  'barangay',
 ];
 
 export const PROFILE_LABELS: Record<ProfileField, string> = {
@@ -37,7 +41,11 @@ export const PROFILE_LABELS: Record<ProfileField, string> = {
   age: 'Age',
   sex: 'Sex',
   address: 'Address',
+  barangay: 'Barangay',
 };
+
+/** Sent before the barangay question when the address names none. */
+export const NO_BARANGAY_REPLY = "We couldn't tell the barangay from that.";
 
 /** Where a resident is in editing their profile, kept in chat thread state. */
 export type ProfileState = {
@@ -67,7 +75,7 @@ interface ProfileQuestion {
   /** The details to save, or null when the answer doesn't fit. */
   parse(
     text: string,
-    barangays: BarangayService,
+    deps: PlaceDeps & { barangays: BarangayService },
   ): Promise<Partial<ResidentDetails> | null>;
 }
 
@@ -112,16 +120,31 @@ const QUESTIONS: Record<ProfileField, ProfileQuestion> = {
   address: {
     ask: 'Where do you live? Include your barangay, like "Purok 3, Tacas".',
     retry: 'Please send your address.',
-    async parse(text, barangays) {
+    async parse(text, deps) {
       const locationText = text.trim();
       if (!/\p{L}/u.test(locationText) || locationText.length > 200) {
         return null;
       }
-      // A new address replaces the old barangay, which may no longer apply.
+      // Read like any place a resident writes (resolvePlace). A new address
+      // replaces the old barangay and point, which may no longer apply.
+      const exact = await deps.barangays.findByName(locationText);
+      if (exact) return { locationText, barangayId: exact.id, location: null };
+      const place = await resolvePlace(locationText, {}, deps);
+      return {
+        locationText,
+        barangayId: place.barangayId,
+        location: place.location,
+      };
+    },
+  },
+  barangay: {
+    ask: 'Which barangay do you live in?',
+    retry: "We couldn't find that barangay in Miagao. Please send its name.",
+    async parse(text, { barangays }) {
       const barangay =
-        (await barangays.findByName(locationText)) ??
-        (await barangays.findIn(locationText));
-      return { locationText, barangayId: barangay?.id ?? null };
+        (await barangays.findByName(text)) ?? (await barangays.findIn(text));
+      // The old point may lie outside the new barangay.
+      return barangay ? { barangayId: barangay.id, location: null } : null;
     },
   },
 };
@@ -134,16 +157,20 @@ function shown(field: ProfileField, details: ResidentDetails) {
     age: details.age,
     sex: details.sex && SEX_LABELS[details.sex],
     address: details.locationText,
+    barangay: details.barangayId,
   }[field];
   return value == null ? null : String(value);
 }
 
 /** The profile card: each detail, "Not given" where unset. */
-export function formatProfile(details: ResidentDetails) {
-  const lines = PROFILE_FIELDS.map(
-    (field) =>
-      `${PROFILE_LABELS[field]}: ${shown(field, details) ?? 'Not given'}`,
-  );
+export function formatProfile(
+  details: ResidentDetails,
+  barangay: string | null,
+) {
+  const lines = PROFILE_FIELDS.map((field) => {
+    const value = field === 'barangay' ? barangay : shown(field, details);
+    return `${PROFILE_LABELS[field]}: ${value ?? 'Not given'}`;
+  });
   return `Your profile:\n${lines.join('\n')}`;
 }
 
@@ -176,6 +203,7 @@ export class ProfileChatService {
   constructor(
     private readonly residents: ResidentsService,
     private readonly barangays: BarangayService,
+    private readonly geocoding: GeocodingService,
   ) {}
 
   /** The first question, or the card when the resident has given anything. */
@@ -208,9 +236,16 @@ export class ProfileChatService {
 
     const { field, setup } = state;
     if (!matchChoice(text, [PROFILE_SKIP_CHOICE], (c) => [c])) {
-      const values = await QUESTIONS[field].parse(text, this.barangays);
+      const values = await QUESTIONS[field].parse(text, {
+        barangays: this.barangays,
+        geocoding: this.geocoding,
+      });
       if (!values) return this.ask(field, setup, QUESTIONS[field].retry);
       await this.residents.saveDetails(residentId, values);
+      // Advisories go by barangay, so an address needs one.
+      if (field === 'address' && !values.barangayId) {
+        return this.ask('barangay', setup, NO_BARANGAY_REPLY);
+      }
     }
     const details = await this.details(residentId);
     if (setup) {
@@ -236,8 +271,15 @@ export class ProfileChatService {
     } satisfies ProfileReply;
   }
 
-  private card(details: ResidentDetails, prefix?: string): ProfileReply {
-    const card = `${formatProfile(details)}\n\n${PROFILE_CARD_ASK}`;
+  private async card(
+    details: ResidentDetails,
+    prefix?: string,
+  ): Promise<ProfileReply> {
+    const barangay = details.barangayId
+      ? ((await this.barangays.list()).find((b) => b.id === details.barangayId)
+          ?.name ?? null)
+      : null;
+    const card = `${formatProfile(details, barangay)}\n\n${PROFILE_CARD_ASK}`;
     return {
       text: prefix ? `${prefix}\n\n${card}` : card,
       choices: [

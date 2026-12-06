@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BarangayService } from '../geo/barangay.service.js';
+import type { GeocodingService } from '../geo/geocoding.service.js';
 import {
   formatProfile,
   isActiveProfile,
@@ -9,6 +10,7 @@ import {
   PROFILE_LABELS,
   PROFILE_SAVED_REPLY,
   PROFILE_SKIP_CHOICE,
+  NO_BARANGAY_REPLY,
   ProfileChatService,
   type ProfileField,
   type ProfileState,
@@ -24,6 +26,7 @@ const empty: ResidentDetails = {
   sex: null,
   locationText: null,
   barangayId: null,
+  location: null,
 };
 
 describe('ProfileChatService', () => {
@@ -35,10 +38,17 @@ describe('ProfileChatService', () => {
       return Promise.resolve();
     }),
   };
-  const barangays = { findByName: vi.fn(), findIn: vi.fn() };
+  const barangays = {
+    findByName: vi.fn(),
+    findIn: vi.fn(),
+    mentionedIn: vi.fn(),
+    list: vi.fn(() => Promise.resolve([{ id: 'brgy-tacas', name: 'Tacas' }])),
+  };
+  const geocoding = { geocode: vi.fn() };
   const service = new ProfileChatService(
     residents as unknown as ResidentsService,
     barangays as unknown as BarangayService,
+    geocoding as unknown as GeocodingService,
   );
   const askedAt = new Date().toISOString();
   const asking = (field: ProfileField, setup = true): ProfileState => ({
@@ -53,6 +63,13 @@ describe('ProfileChatService', () => {
     saved = { ...empty };
   });
   afterEach(() => vi.clearAllMocks());
+
+  /** No barangay name or geocoder match unless a test sets one. */
+  beforeEach(() => {
+    barangays.findByName.mockResolvedValue(null);
+    barangays.findIn.mockResolvedValue(null);
+    geocoding.geocode.mockResolvedValue(null);
+  });
 
   it('asks for the contact number first on a new profile', async () => {
     const reply = await service.start('r1');
@@ -70,7 +87,7 @@ describe('ProfileChatService', () => {
   it('shows the card when the resident gave details before', async () => {
     saved = { ...empty, contactNumber: '09171234567' };
     const reply = await service.start('r1');
-    expect(reply.text).toContain(formatProfile(saved));
+    expect(reply.text).toContain(formatProfile(saved, null));
     expect(reply.choices).toEqual([
       ...PROFILE_FIELDS.map((f) => PROFILE_LABELS[f]),
       PROFILE_DONE_CHOICE,
@@ -95,27 +112,69 @@ describe('ProfileChatService', () => {
     expect(reply?.state).toMatchObject({ field: 'name' });
   });
 
-  it('shows the card after the last detail', async () => {
-    barangays.findByName.mockResolvedValue(null);
+  it('resolves the barangay and point an address names, then shows the card', async () => {
+    const point = { lng: 122.23, lat: 10.64 };
     barangays.findIn.mockResolvedValue({ id: 'brgy-tacas' });
+    geocoding.geocode.mockResolvedValue({
+      point,
+      barangay: { id: 'brgy-tacas' },
+    });
+
     const reply = await service.answer(
       'r1',
       asking('address'),
       'Purok 3, Tacas',
     );
+
     expect(residents.saveDetails).toHaveBeenCalledWith('r1', {
       locationText: 'Purok 3, Tacas',
       barangayId: 'brgy-tacas',
+      location: point,
     });
     expect(reply?.state).toMatchObject({ step: 'card' });
+    expect(reply?.text).toContain('Barangay: Tacas');
   });
 
-  it('clears the barangay when a new address names none', async () => {
-    saved = { ...empty, barangayId: 'brgy-tacas' };
-    barangays.findByName.mockResolvedValue(null);
-    barangays.findIn.mockResolvedValue(null);
-    await service.answer('r1', asking('address', false), 'near the plaza');
+  it('places a landmark-only address through the geocoder', async () => {
+    const point = { lng: 122.23, lat: 10.64 };
+    geocoding.geocode.mockResolvedValue({
+      point,
+      barangay: { id: 'brgy-tacas' },
+    });
+
+    await service.answer('r1', asking('address'), 'Miagao Church');
+
+    expect(saved).toMatchObject({ barangayId: 'brgy-tacas', location: point });
+  });
+
+  it('asks for the barangay when the address resolves to none', async () => {
+    saved = { ...empty, barangayId: 'brgy-old' };
+
+    const reply = await service.answer(
+      'r1',
+      asking('address', false),
+      'near the plaza',
+    );
+
     expect(saved.barangayId).toBeNull();
+    expect(reply?.text).toBe(
+      `${NO_BARANGAY_REPLY} Which barangay do you live in?`,
+    );
+    expect(reply?.state).toMatchObject({ field: 'barangay', setup: false });
+  });
+
+  it('sets the barangay by name and drops the old point', async () => {
+    saved = { ...empty, location: { lng: 1, lat: 1 } };
+    barangays.findByName.mockResolvedValue({ id: 'brgy-tacas' });
+
+    const reply = await service.answer(
+      'r1',
+      asking('barangay', false),
+      'tacas',
+    );
+
+    expect(saved).toMatchObject({ barangayId: 'brgy-tacas', location: null });
+    expect(reply?.state).toMatchObject({ step: 'card' });
   });
 
   it.each([
@@ -124,6 +183,7 @@ describe('ProfileChatService', () => {
     ['age', 'old'],
     ['age', '150'],
     ['sex', 'maybe'],
+    ['barangay', 'somewhere'],
   ] as const)('asks %s again for "%s"', async (field, text) => {
     const reply = await service.answer('r1', asking(field), text);
     expect(residents.saveDetails).not.toHaveBeenCalled();
