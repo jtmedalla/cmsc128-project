@@ -3,7 +3,54 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MIGO</title>
+
+    <!--
+      Defaults for crawlers that don't run JS. Route head tags replace the
+      `data-seo-default` nodes once the app boots (see main.tsx); network and
+      theme tags stay.
+    -->
+    <title data-seo-default>MIGO · MDRRMO Miagao</title>
+    <meta
+      data-seo-default
+      name="description"
+      content="Report an incident to MDRRMO Miagao through MIGO, MDRRMO Miagao's incident reporting service."
+    />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="MIGO" />
+    <meta
+      data-seo-default
+      property="og:title"
+      content="MIGO · MDRRMO Miagao"
+    />
+    <meta
+      data-seo-default
+      property="og:description"
+      content="Report an incident to MDRRMO Miagao through MIGO, MDRRMO Miagao's incident reporting service"
+    />
+    <meta property="og:image" content="%VITE_SITE_URL%/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="MIGO — MDRRMO Miagao. One Chat Away From Help."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      data-seo-default
+      name="twitter:title"
+      content="MIGO · MDRRMO Miagao"
+    />
+    <meta
+      data-seo-default
+      name="twitter:description"
+      content="Report an incident to MDRRMO Miagao through MIGO, MDRRMO Miagao's incident reporting service"
+    />
+    <meta name="twitter:image" content="%VITE_SITE_URL%/og.png" />
+
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <meta name="theme-color" content="#233052" />
+
     <script>
       // Apply the saved theme before first paint; keep the key in sync with use-theme.ts.
       try {

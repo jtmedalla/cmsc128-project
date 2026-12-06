@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from '@tanstack/react-router';
 import { RouteError } from '@/components/route-error';
 import { authQueries, LoginForm } from '@/features/auth';
+import { noindexHead } from '@/lib/seo';
 
 /**
  * Only same-site paths, so `?redirect=` can't send users to another site.
@@ -19,6 +20,7 @@ function safePath(value: unknown) {
 }
 
 export const Route = createFileRoute('/login')({
+  head: () => noindexHead('Responder sign in · MIGO'),
   validateSearch: (search): { redirect?: string } => ({
     redirect: safePath(search.redirect),
   }),

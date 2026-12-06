@@ -7,6 +7,12 @@ import { queryClient } from './lib/query-client';
 import { routeTree } from './routeTree.gen';
 import './index.css';
 
+// Route head tags take over from the static defaults in index.html; leaving
+// both would let the defaults shadow the per-page tags.
+document.head
+  .querySelectorAll('[data-seo-default]')
+  .forEach((element) => element.remove());
+
 const router = createRouter({ routeTree, context: { queryClient } });
 
 declare module '@tanstack/react-router' {

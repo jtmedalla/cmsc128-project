@@ -1,0 +1,10 @@
+# Report tokens, sign-in and the dashboard must never reach a search index,
+# even for crawlers that don't run JS and so never see the route `noindex` tag.
+/status/*
+  X-Robots-Tag: noindex
+
+/login
+  X-Robots-Tag: noindex
+
+/dashboard/*
+  X-Robots-Tag: noindex
