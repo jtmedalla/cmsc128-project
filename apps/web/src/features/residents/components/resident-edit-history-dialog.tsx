@@ -27,7 +27,7 @@ const FIELD_LABELS: Record<string, string> = {
   sex: 'Sex',
   locationText: 'Home address',
   languagePreference: 'Preferred language',
-  broadcastsOptIn: 'Broadcasts',
+  broadcastsOptIn: 'Receives Advisories',
 };
 
 /** A stored value as the profile shows it; null is "—". */
