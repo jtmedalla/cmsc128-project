@@ -16,12 +16,12 @@ import type {
   PublicAdvisoryPageQuery,
 } from '@repo/shared';
 import { ChannelsService } from '../channels/channels.service.js';
+import { MESSAGING_WINDOW_MS } from '../channels/messenger.js';
 import {
   BroadcastsRepository,
   type BroadcastRecipient,
 } from './broadcasts.repository.js';
 
-const MESSAGING_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_CONCURRENT_DELIVERIES = 5;
 const DELIVERY_RECOVERY_BATCH_SIZE = 100;
 
