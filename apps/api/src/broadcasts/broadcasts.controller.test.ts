@@ -183,7 +183,7 @@ describe('/broadcasts/advisories', () => {
     const input: AdvisoryCreate = {
       title: 'Gale warning',
       message: 'Stay clear of the shore.',
-      targetBarangayIds: [],
+      targetBarangayIds: ['2f8c7e21-5d4a-4b79-9f31-c0a6e2d71548'],
       targetHazards: ['storm_surge'],
       targetLandTypes: ['coastal'],
     };
