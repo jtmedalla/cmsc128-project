@@ -1,5 +1,6 @@
 import {
   contactNumberSchema,
+  PROXY_LABELS,
   type SeverityLevel,
   type WebReportInput,
 } from '@repo/shared';
@@ -20,6 +21,7 @@ import {
   FieldSeparator,
 } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { emptyLocation, LocationPicker } from '@/features/geo';
 import { ApiError } from '@/lib/api';
 import { toTelHref } from '@/lib/format';
@@ -40,6 +42,7 @@ const empty = {
   incidentTypeId: null as string | null,
   severity: null as SeverityLevel | null,
   location: emptyLocation,
+  isProxy: null as boolean | null,
   victims: { anyoneHurt: null, victims: [] } as VictimsValue,
 };
 type Values = typeof empty;
@@ -53,6 +56,7 @@ function toInput(values: Values): WebReportInput {
     barangayId: values.location.barangayId,
     locationText: values.location.text.trim() || null,
     location: values.location.point,
+    isProxy: values.isProxy,
     anyoneHurt: values.victims.anyoneHurt,
     victims: toVictimInputs(values.victims),
   };
@@ -266,6 +270,27 @@ export function ReportPage() {
             onChange={(location) => set('location', location)}
           />
           <FieldSeparator />
+          {/* Unanswered until picked; picking the chosen one again clears it. */}
+          <Field>
+            <FieldLabel id="report-proxy-label">
+              Did this happen to you?
+            </FieldLabel>
+            <ToggleGroup
+              aria-labelledby="report-proxy-label"
+              variant="outline"
+              value={values.isProxy === null ? [] : [String(values.isProxy)]}
+              onValueChange={([next]) =>
+                set('isProxy', next === undefined ? null : next === 'true')
+              }
+            >
+              <ToggleGroupItem value="false" className={touchTarget}>
+                {PROXY_LABELS.false}
+              </ToggleGroupItem>
+              <ToggleGroupItem value="true" className={touchTarget}>
+                {PROXY_LABELS.true}
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </Field>
           <VictimsField
             value={values.victims}
             onChange={(victims) => set('victims', victims)}

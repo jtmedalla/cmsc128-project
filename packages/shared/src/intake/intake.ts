@@ -23,6 +23,8 @@ export const intakeFieldSchema = z.enum([
    */
   'victims',
   'contactNumber',
+  /** Whether it's about the sender; last, since triage can act without it. */
+  'isProxy',
 ]);
 export type IntakeField = z.infer<typeof intakeFieldSchema>;
 export const INTAKE_FIELDS = intakeFieldSchema.options;
@@ -103,6 +105,34 @@ export function parseAnyoneHurt(text: string): AnyoneHurt | null {
     anyoneHurtSchema.options,
     (a) => [a, ANYONE_HURT_LABELS[a], ...ANYONE_HURT_WORDS[a]],
   );
+}
+
+/**
+ * Answers to "Did this happen to you?", keyed by `isProxy`. Witnesses and
+ * proxies both answer "someone else". Each fits a Messenger quick reply.
+ */
+export const PROXY_LABELS = {
+  false: 'It happened to me',
+  true: 'For someone else',
+} as const;
+
+// No yes/no: chat asks "you, or someone else?", so neither picks one.
+const PROXY_WORDS = {
+  false: ['me', 'to me', 'myself', 'ako', 'sa akon'],
+  true: ['someone else', 'not me', 'iba', 'iban', 'witness', 'saksi'],
+};
+
+/**
+ * Matches a "Did this happen to you?" answer as a label or known word: true
+ * when it's about someone else, false when it's about the sender.
+ */
+export function parseIsProxy(text: string): boolean | null {
+  const match = matchChoice(
+    text.replace(/[.!]+$/, ''),
+    ['false', 'true'] as const,
+    (key) => [PROXY_LABELS[key], ...PROXY_WORDS[key]],
+  );
+  return match === null ? null : match === 'true';
 }
 
 export const SEX_LABELS: Record<Sex, string> = {

@@ -48,7 +48,8 @@ interface Values {
   incidentDate: string;
   /** `HH:mm`; blank is midnight when a date is set. */
   incidentTime: string;
-  isProxy: boolean;
+  /** Null until someone says; the switch shows it as off. */
+  isProxy: boolean | null;
   victims: VictimsValue;
 }
 
@@ -97,7 +98,8 @@ function toChanges(
     changes.incidentTypeId = values.incidentTypeId;
   }
   if (values.severity !== initial.severity) changes.severity = values.severity;
-  if (values.isProxy !== initial.isProxy) changes.isProxy = values.isProxy;
+  if (values.isProxy !== initial.isProxy)
+    changes.isProxy = values.isProxy ?? false;
   if (values.location.text.trim() !== initial.location.text.trim()) {
     changes.locationText = values.location.text.trim() || null;
   }
@@ -268,7 +270,7 @@ export function EditReportDialog({ report }: { report: ReportDetail }) {
             <Field orientation="horizontal">
               <Switch
                 id="edit-isProxy"
-                checked={values.isProxy}
+                checked={values.isProxy ?? false}
                 onCheckedChange={(isProxy) =>
                   setValues((prev) => ({ ...prev, isProxy }))
                 }

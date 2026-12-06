@@ -37,6 +37,7 @@ export type IntakeAnswers = Partial<
     | 'location'
     | 'severity'
     | 'anyoneHurt'
+    | 'isProxy'
   >
 >;
 
@@ -45,7 +46,7 @@ export type ParsedAnswers = IntakeAnswers &
   Partial<
     Pick<
       typeof report.$inferInsert,
-      'incidentAt' | 'isProxy' | 'parsedAutomatically' | 'parseConfidence'
+      'incidentAt' | 'parsedAutomatically' | 'parseConfidence'
     >
   >;
 
@@ -55,6 +56,7 @@ export interface IntakeProgress {
   barangayId: string | null;
   severity: string | null;
   anyoneHurt: string | null;
+  isProxy: boolean | null;
   hasVictims: boolean;
   contactNumber: string | null;
 }
@@ -302,6 +304,7 @@ export class IntakeRepository {
         barangayId: true,
         severity: true,
         anyoneHurt: true,
+        isProxy: true,
       },
       with: {
         resident: { columns: { contactNumber: true } },

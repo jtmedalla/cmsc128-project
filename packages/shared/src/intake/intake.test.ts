@@ -4,6 +4,7 @@ import {
   matchChoice,
   isDontKnow,
   parseAnyoneHurt,
+  parseIsProxy,
   parseSeverity,
   parseSex,
 } from './intake.js';
@@ -88,5 +89,20 @@ describe('parseSex', () => {
 
   it('rejects anything else', () => {
     expect(parseSex('two of them')).toBeNull();
+  });
+});
+
+describe('parseIsProxy', () => {
+  it('reads labels and known words', () => {
+    expect(parseIsProxy('It happened to me')).toBe(false);
+    expect(parseIsProxy('ako.')).toBe(false);
+    expect(parseIsProxy('For someone else')).toBe(true);
+    expect(parseIsProxy('Saksi')).toBe(true);
+  });
+
+  it('returns null for anything else', () => {
+    expect(parseIsProxy('maybe')).toBeNull();
+    expect(parseIsProxy('yes')).toBeNull();
+    expect(parseIsProxy('no')).toBeNull();
   });
 });

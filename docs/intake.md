@@ -36,7 +36,7 @@ The dashboard header's New report button opens the form from any page and, once 
 
 ### From the report form
 
-`POST /intake/web-reports` is public and files a report from `/report` (FR39), for residents without Messenger. The body is `webReportInputSchema`: the dashboard fields without the incident time, plus a required `contactNumber` (PH mobile, `contactNumberSchema`). The report gets `source_channel` `web` and a new resident holding the number. Residents are never matched by number, so typing someone else's number can't add a report to their profile. A pinned point with no barangay gets the barangay it falls in. The route returns `{ trackingToken }`.
+`POST /intake/web-reports` is public and files a report from `/report` (FR39), for residents without Messenger. The body is `webReportInputSchema`: the dashboard fields without the incident time, plus a required `contactNumber` (PH mobile, `contactNumberSchema`) and an optional `isProxy`, which the form asks as "Did this happen to you?". The report gets `source_channel` `web` and a new resident holding the number. Residents are never matched by number, so typing someone else's number can't add a report to their profile. A pinned point with no barangay gets the barangay it falls in. The route returns `{ trackingToken }`.
 
 It's rate limited per IP to 5 a minute and 30 an hour (429 over that), loose enough for residents behind one carrier or barangay hall IP. The page uses geo's `LocationPicker` like the dashboard form, and after sending shows the `/status/:token` link, the tracking code and the hotlines.
 
@@ -65,14 +65,17 @@ flowchart TD
     M -->|No| FU["FOLLOW_UP_REPLY + 'New report' · 'Cancel report'"]
 ```
 
-| Field           | Asked as                                | Answer                                                   |
-| --------------- | --------------------------------------- | -------------------------------------------------------- |
-| `incidentType`  | What happened?                          | Tap or type an active incident type's name or code       |
-| `barangay`      | Where is it?                            | A barangay name (`findByName`), else geocoded (below)    |
-| `severity`      | How serious is it?                      | Tap or type a level (`parseSeverity`)                    |
-| `anyoneHurt`    | Is anyone hurt?                         | Yes, No or Don't know (`parseAnyoneHurt`)                |
-| `victims`       | Per person, see below                   | Tap or type each detail, or "Don't know"                 |
-| `contactNumber` | What number can responders call you on? | PH mobile (`contactNumberSchema`); saved on the resident |
+| Field           | Asked as                                                       | Answer                                                     |
+| --------------- | -------------------------------------------------------------- | ---------------------------------------------------------- |
+| `incidentType`  | What happened?                                                 | Tap or type an active incident type's name or code         |
+| `barangay`      | Where is it?                                                   | A barangay name (`findByName`), else geocoded (below)      |
+| `severity`      | How serious is it?                                             | Tap or type a level (`parseSeverity`)                      |
+| `anyoneHurt`    | Is anyone hurt?                                                | Yes, No or Don't know (`parseAnyoneHurt`)                  |
+| `victims`       | Per person, see below                                          | Tap or type each detail, or "Don't know"                   |
+| `contactNumber` | What number can responders call you on?                        | PH mobile (`contactNumberSchema`); saved on the resident   |
+| `isProxy`       | Did this happen to you, or are you reporting for someone else? | "It happened to me" or "For someone else" (`parseIsProxy`) |
+
+A proxy or witness report stays under the sender, who is the one responders call back; `is_proxy` only marks it as about someone else, and the people hurt are recorded as victims without names. `is_proxy` is null until the sender says; responders can set it when correcting a report.
 
 ### States
 
@@ -257,7 +260,7 @@ Each classifier translates the spec into its own request and returns answers by 
 - `severity` as given
 - `anyoneHurt` as given; after a `yes`, chat asks about each person
 
-`isProxy` and `incidentAt` are saved too, but only from a report's first message and only when its parse fills one of the fields above, so a later message can't replace them. Fields below the threshold stay empty, so the questions above ask for them. If parsing fails or fills nothing, nothing is saved: the first message gets the first question, and a later message gets the question again (the guided form).
+`isProxy` and `incidentAt` are saved too, but only from a report's first message and only when its parse fills one of the fields above, so a later message can't replace them. When the first message doesn't say whether it's about the sender, chat asks last. Fields below the threshold stay empty, so the questions above ask for them. If parsing fails or fills nothing, nothing is saved: the first message gets the first question, and a later message gets the question again (the guided form).
 
 ## Contracts
 

@@ -53,8 +53,11 @@ export const report = pgTable(
     residentId: uuid('resident_id').references(() => resident.id, {
       onDelete: 'restrict',
     }),
-    /** About someone other than the sender. */
-    isProxy: boolean('is_proxy').default(false).notNull(),
+    /**
+     * About someone other than the sender, who may be a proxy or a witness.
+     * Null until the reporter says.
+     */
+    isProxy: boolean('is_proxy'),
     /** The responder who entered it; null for resident reports. */
     createdBy: text('created_by').references(() => user.id, {
       onDelete: 'restrict',
