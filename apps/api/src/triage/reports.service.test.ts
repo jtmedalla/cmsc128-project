@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import type { ReportFeedItem } from '@repo/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FeedbackService } from '../feedback/feedback.service.js';
 import type { RealtimeService } from '../realtime/realtime.service.js';
 import { ReportsService } from './reports.service.js';
 import type {
@@ -85,9 +86,11 @@ describe('ReportsService', () => {
     findLatestEdit: vi.fn(),
   };
   const realtime = { toDashboard: vi.fn() };
+  const feedback = { statusChanged: vi.fn() };
   const service = new ReportsService(
     repository as unknown as TriageRepository,
     realtime as unknown as RealtimeService,
+    feedback as unknown as FeedbackService,
   );
 
   beforeEach(() => {
@@ -296,6 +299,7 @@ describe('ReportsService', () => {
         [{ field: 'status', oldValue: 'pending', newValue: 'validated' }],
         tx,
       );
+      expect(feedback.statusChanged).toHaveBeenCalledWith(id, 'pending');
     });
 
     it('keeps the first reviewer on later moves', async () => {
@@ -327,6 +331,7 @@ describe('ReportsService', () => {
         service.changeStatus(id, to, responder),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(repository.updateReport).not.toHaveBeenCalled();
+      expect(feedback.statusChanged).not.toHaveBeenCalled();
     });
   });
 
@@ -363,6 +368,7 @@ describe('ReportsService', () => {
         tx,
       );
       expect(realtime.toDashboard).toHaveBeenCalled();
+      expect(feedback.statusChanged).toHaveBeenCalledWith(id, 'dispatched');
     });
 
     it('clears the reviewer when the report goes back to pending', async () => {

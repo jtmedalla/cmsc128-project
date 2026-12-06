@@ -4,16 +4,23 @@ import {
   type ReportStatus,
   type ReportStatusView,
 } from '@repo/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq, max } from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
-import { report } from '../database/schema/index.js';
+import { report, residentChannel } from '../database/schema/index.js';
 
 /** What a chat message about a report needs. */
 export interface ReportLink {
   status: ReportStatus;
   trackingToken: string;
   incidentType: string | null;
+}
+
+/** Who to tell about a report's status, and whether Messenger still allows it. */
+export interface NotifyTarget extends ReportLink {
+  residentId: string | null;
+  /** The resident's last Messenger message; null if they have no Messenger identity. */
+  lastInboundAt: Date | null;
 }
 
 @Injectable()
@@ -60,6 +67,30 @@ export class FeedbackRepository {
       with: { incidentType: { columns: { name: true } } },
     });
     return row ? toLink(row) : null;
+  }
+
+  /** The report's resident and their last Messenger message, or null if no report. */
+  async findNotifyTarget(id: string): Promise<NotifyTarget | null> {
+    const row = await this.db.query.report.findFirst({
+      where: eq(report.id, id),
+      columns: { status: true, trackingToken: true, residentId: true },
+      with: { incidentType: { columns: { name: true } } },
+    });
+    if (!row) return null;
+    let lastInboundAt: Date | null = null;
+    if (row.residentId) {
+      const [channel] = await this.db
+        .select({ lastInboundAt: max(residentChannel.lastInboundAt) })
+        .from(residentChannel)
+        .where(
+          and(
+            eq(residentChannel.residentId, row.residentId),
+            eq(residentChannel.channel, 'messenger'),
+          ),
+        );
+      lastInboundAt = channel?.lastInboundAt ?? null;
+    }
+    return { ...toLink(row), residentId: row.residentId, lastInboundAt };
   }
 }
 

@@ -14,6 +14,12 @@ Tells residents their report landed and lets them follow it (EP2).
 
 `FeedbackService.confirmReport(reportId)` returns the reply intake sends when a resident confirms a chat report at the review card (FR11): `CONFIRMED_REPLY`, the report's status link (`statusUrl`, on `WEB_URL`) and `EMERGENCY_LINE` from the info module, the hotline every feedback message ends with (NFR5). Intake sends it with its own quick replies. The `/report` form shows the same link and hotlines on its success screen ([intake.md](intake.md#from-the-report-form)).
 
+## Status messages
+
+`ReportsService.changeStatus` and `undoStatusChange` call `FeedbackService.statusChanged(reportId, from)` after their commit (FR12). It waits out `UNDO_STATUS_GRACE_SECONDS` (10) before telling the resident, restarting the wait on each new change while keeping the status from before the first. Then it rereads the report and sends only if the status still differs, so a move undone in time, or moved back, sends nothing, and quick moves send one message. The message is the status in words (`STATUS_COPY`), the status link and the hotline.
+
+Only residents with a Messenger identity who messaged within Meta's 24-hour window (`resident_channel.last_inbound_at`, `MESSAGING_WINDOW_MS`) are messaged; the rest are skipped without contacting Meta and follow the status page. `/report` residents have no channel, and Web Push is Stretch. A resident's own cancel sends nothing, since chat already answers it. Waits live in memory, so a restart during one drops that message. A failed send is logged, never thrown.
+
 ## Dashboard
 
 None. Public page: `/status/:token`, `StatusPage`. It reads `feedbackQueries.status(token)` (null for a malformed or unknown token, which shows "Report not found") and refetches every minute while open. It shows the status badge, a line on what the status means, the steps from received to handled with when each was reached, the barangay, when the report was submitted and last updated, and the tracking code. A cancelled or invalid report shows only its line. `HotlineButtons` sits below either way.
