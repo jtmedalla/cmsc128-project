@@ -46,28 +46,6 @@ export class BroadcastsService {
     });
   }
 
-  async resendAdvisory(
-    id: string,
-    responderId: string,
-  ): Promise<BroadcastSummary | null> {
-    const advisory = await this.repository.findAdvisoryForResend(id);
-    if (!advisory) return null;
-
-    return this.deliverAdvisory({
-      createdBy: responderId,
-      title: advisory.title,
-      messageBody: advisory.messageBody,
-      targetBarangayIds: advisory.targetBarangayIds,
-      targetHazards:
-        advisory.targetHazards.length > 0
-          ? advisory.targetHazards
-          : advisory.targetHazard
-            ? [advisory.targetHazard]
-            : [],
-      targetLandTypes: advisory.targetLandTypes,
-    });
-  }
-
   private async deliverAdvisory(input: {
     createdBy: string;
     title: string | null;

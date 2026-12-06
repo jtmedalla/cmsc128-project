@@ -1,6 +1,4 @@
 import { Link } from '@tanstack/react-router';
-import { RotateCw } from 'lucide-react';
-import { Button } from '@/components/ui/button';
 import type { BroadcastSummary } from '@repo/shared';
 import { formatTime } from '@/lib/format';
 import { formatDeliverySummary } from '../lib/delivery-summary';
@@ -12,11 +10,9 @@ type BroadcastCardProps = {
   title: string | null;
   message: string;
   deliveries: BroadcastSummary['deliveries'];
-  onResend: () => void;
-  isResending?: boolean;
 };
 
-/** One sent broadcast; the whole card opens its page, and Resend sits above the link. */
+/** One sent broadcast; the whole card opens its page. */
 export function BroadcastCard({
   id,
   sender,
@@ -24,8 +20,6 @@ export function BroadcastCard({
   title,
   message,
   deliveries,
-  onResend,
-  isResending = false,
 }: BroadcastCardProps) {
   return (
     <article className="relative flex flex-col gap-2 rounded-xl border bg-card p-4 transition-colors hover:bg-muted/50">
@@ -52,19 +46,6 @@ export function BroadcastCard({
           message
         )}
       </Link>
-      <div className="flex justify-end">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="relative z-10"
-          disabled={isResending}
-          onClick={onResend}
-        >
-          <RotateCw data-icon="inline-start" />
-          {isResending ? 'Resending…' : 'Resend'}
-        </Button>
-      </div>
     </article>
   );
 }

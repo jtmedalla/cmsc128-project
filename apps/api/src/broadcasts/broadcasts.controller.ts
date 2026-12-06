@@ -36,17 +36,6 @@ export class BroadcastsController {
     return this.broadcasts.createAdvisory(input, session.user.id);
   }
 
-  @Post(':id/resend')
-  @ZodResponse({ status: 201, type: BroadcastSummaryDto })
-  async resendAdvisory(
-    @Param() { id }: BroadcastIdParamsDto,
-    @Session() session: UserSession,
-  ) {
-    const summary = await this.broadcasts.resendAdvisory(id, session.user.id);
-    if (!summary) throw new NotFoundException('Broadcast not found');
-    return summary;
-  }
-
   @Get(['advisories', 'advisories/recent'])
   @ZodResponse({ type: [BroadcastSummaryDto] })
   findRecentAdvisories() {

@@ -26,7 +26,6 @@ describe('BroadcastsService.createAdvisory', () => {
   it('queues deliveries and records each delivery outcome', async () => {
     const repository = {
       createAdvisory: vi.fn(),
-      findAdvisoryForResend: vi.fn(),
       updateDeliveryStatus: vi.fn().mockResolvedValue(undefined),
       findAdvisorySummary: vi.fn(),
     };
@@ -127,7 +126,6 @@ describe('BroadcastsService.createAdvisory', () => {
         id: broadcastId,
         recipients,
       }),
-      findAdvisoryForResend: vi.fn(),
       updateDeliveryStatus: vi.fn().mockResolvedValue(undefined),
       findAdvisorySummary: vi.fn().mockResolvedValue({
         id: broadcastId,
@@ -191,52 +189,5 @@ describe('BroadcastsService.createAdvisory', () => {
       ),
     );
     expect(maxActiveSends).toBe(5);
-  });
-
-  it('resends the saved message and target as a separate advisory', async () => {
-    const repository = {
-      createAdvisory: vi.fn().mockResolvedValue({
-        id: broadcastId,
-        recipients: [],
-      }),
-      findAdvisoryForResend: vi.fn().mockResolvedValue({
-        title: 'Gale warning',
-        messageBody: 'Stay clear of the shore.',
-        targetBarangayIds: ['00000000-0000-4000-8000-000000000001'],
-        targetHazards: ['storm_surge'],
-        targetLandTypes: ['coastal'],
-        targetHazard: null,
-      }),
-      updateDeliveryStatus: vi.fn(),
-      findAdvisorySummary: vi.fn().mockResolvedValue({
-        id: broadcastId,
-        kind: 'advisory',
-        title: 'Gale warning',
-        messageBody: 'Stay clear of the shore.',
-        sentAt: new Date('2026-10-29T08:30:00.000Z'),
-        createdBy: { id: responderId, name: 'Maria Santos' },
-        deliveries: { queued: 0, sent: 0, failed: 0, outside_window: 0 },
-      } satisfies BroadcastSummary),
-    };
-    const channels = { send: vi.fn() };
-    const service = new BroadcastsService(
-      repository as unknown as BroadcastsRepository,
-      channels as unknown as ChannelsService,
-    );
-
-    await service.resendAdvisory(broadcastId, responderId);
-
-    expect(repository.findAdvisoryForResend).toHaveBeenCalledWith(broadcastId);
-    expect(repository.createAdvisory).toHaveBeenCalledWith({
-      createdBy: responderId,
-      title: 'Gale warning',
-      messageBody: 'Stay clear of the shore.',
-      targetBarangayIds: ['00000000-0000-4000-8000-000000000001'],
-      targetHazards: ['storm_surge'],
-      targetLandTypes: ['coastal'],
-      sentAt: expect.any(Date),
-    });
-    expect(repository.findAdvisorySummary).toHaveBeenCalledWith(broadcastId);
-    expect(channels.send).not.toHaveBeenCalled();
   });
 });

@@ -36,7 +36,6 @@ describe('/broadcasts/advisories', () => {
   let app: INestApplication;
   const broadcasts = {
     createAdvisory: vi.fn(),
-    resendAdvisory: vi.fn(),
     findRecentAdvisories: vi.fn(),
     findAdvisorySummary: vi.fn(),
   };
@@ -60,7 +59,6 @@ describe('/broadcasts/advisories', () => {
 
   beforeEach(() => {
     broadcasts.createAdvisory.mockReset();
-    broadcasts.resendAdvisory.mockReset();
     broadcasts.findRecentAdvisories.mockReset();
     broadcasts.findAdvisorySummary.mockReset();
   });
@@ -131,36 +129,5 @@ describe('/broadcasts/advisories', () => {
       input,
       'responder-1',
     );
-  });
-
-  it('resends an advisory and returns its new delivery counts', async () => {
-    broadcasts.resendAdvisory.mockResolvedValue(advisory);
-
-    const res = await request(app.getHttpServer())
-      .post(`/broadcasts/${id}/resend`)
-      .send({});
-
-    expect(res.status).toBe(201);
-    expect(res.body).toEqual({ ...advisory, sentAt: at.toISOString() });
-    expect(broadcasts.resendAdvisory).toHaveBeenCalledWith(id, 'responder-1');
-  });
-
-  it('returns 404 when resending an unknown advisory', async () => {
-    broadcasts.resendAdvisory.mockResolvedValue(null);
-
-    const res = await request(app.getHttpServer())
-      .post(`/broadcasts/${id}/resend`)
-      .send({});
-
-    expect(res.status).toBe(404);
-  });
-
-  it('returns 400 for a malformed resend ID', async () => {
-    const res = await request(app.getHttpServer())
-      .post('/broadcasts/not-an-id/resend')
-      .send({});
-
-    expect(res.status).toBe(400);
-    expect(broadcasts.resendAdvisory).not.toHaveBeenCalled();
   });
 });
