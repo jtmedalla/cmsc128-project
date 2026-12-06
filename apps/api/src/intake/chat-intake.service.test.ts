@@ -92,7 +92,11 @@ describe('ChatIntakeService', () => {
     residents as unknown as ResidentsService,
     profiles as unknown as ProfileChatService,
   );
-  const recorded = { residentId: 'resident-1', messageId: 'msg-1' };
+  const recorded = {
+    residentId: 'resident-1',
+    messageId: 'msg-1',
+    firstContact: false,
+  };
   const options = { reportId: 'report-1' };
 
   /** Every field null at full confidence, with `fields` overriding. */

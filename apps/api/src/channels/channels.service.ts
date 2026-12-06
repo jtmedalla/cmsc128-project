@@ -14,7 +14,7 @@ import {
 } from './channels.repository.js';
 
 export type { RecordedMessage } from './channels.repository.js';
-import { sendQuickReplies } from './messenger.js';
+import { profileName, sendQuickReplies } from './messenger.js';
 
 type Handler = (
   thread: Thread,
@@ -111,6 +111,22 @@ export class ChannelsService implements OnModuleInit, OnModuleDestroy {
     return results.some((result) => result.status === 'rejected')
       ? new Response('Internal Server Error', { status: 500 })
       : response;
+  }
+
+  /**
+   * The name the sender goes by on the platform, such as their Facebook
+   * name, or null when the platform has none or the lookup fails. It may be
+   * a nickname, so treat it as a guess.
+   */
+  async senderName(thread: Thread): Promise<string | null> {
+    if (thread.adapter.name !== 'messenger') return null;
+    try {
+      const info = await thread.adapter.fetchThread(thread.id);
+      return profileName(info.metadata);
+    } catch (error) {
+      this.logger.warn(`Looking up a sender's name failed: ${String(error)}`);
+      return null;
+    }
   }
 
   /** Sends to a resident and saves the Message. Returns its ID. */

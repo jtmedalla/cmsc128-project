@@ -13,6 +13,8 @@ import {
 export interface RecordedMessage {
   messageId: string;
   residentId: string;
+  /** True when this message created the resident. */
+  firstContact: boolean;
 }
 
 export interface InboundRecord {
@@ -48,6 +50,7 @@ export class ChannelsRepository {
       // Serializes first contact so concurrent messages create one resident.
       await advisoryLock(tx, `${inbound.channel}:${inbound.senderExternalId}`);
 
+      let firstContact = false;
       let [identity] = await tx
         .update(residentChannel)
         .set({
@@ -62,6 +65,7 @@ export class ChannelsRepository {
         .returning({ residentId: residentChannel.residentId });
 
       if (!identity) {
+        firstContact = true;
         const [created] = await tx
           .insert(resident)
           .values({})
@@ -94,7 +98,7 @@ export class ChannelsRepository {
         .returning({ id: message.id });
 
       return row
-        ? { messageId: row.id, residentId: identity!.residentId }
+        ? { messageId: row.id, residentId: identity!.residentId, firstContact }
         : null;
     });
   }
