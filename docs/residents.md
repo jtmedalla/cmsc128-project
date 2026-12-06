@@ -26,6 +26,17 @@ All need a signed-in responder or admin (`@Roles` on the controller); any other 
 - `saveDetails(id, details)`: saves the fields given and keeps the rest, so the profile holds the latest of each. Each changed field gets a `ResidentEdit` row with a null `responder_id`, which the edit history shows as "Resident". The barangay isn't logged, since it follows the address. 404 for an unknown resident.
 - `createResident(details, tx?)`: a new resident with those details, inside the caller's transaction when given one.
 
+## Profile in chat
+
+Residents set and update their own profile from chat with `ProfileChatService` (`apps/api/src/residents/profile-chat.service.ts`), which intake starts on "Edit profile" ([intake.md](intake.md#profile)). It returns each reply and the next `ProfileState` instead of sending, and saves through `saveDetails`, so every change is audited.
+
+- **First setup**, when nothing is saved: the bot asks contact number, name, age, sex and address in turn, the contact number first since responders call it back. Each question has Skip, and saved or skipped details aren't asked again in that round.
+- **Later**: a card lists the saved details ("Not given" where unset) with a button for each and Done. A tapped detail is asked, then the card returns.
+- Answers: a PH mobile number (`contactNumberSchema`); a name with a letter, up to 100 characters; an age from 0 to 120 ("34", "34 years old"); a sex through `parseSex`; an address up to 200 characters. The address sets the barangay it names (`findByName`, then `findIn`), or clears it, since an old barangay may no longer apply. An answer that doesn't fit gets the question again.
+- The state lives in chat thread state with when it was asked (`askedAt`), and expires after `OPEN_REPORT_MINUTES`.
+
+Intake skips the contact number on later reports when the profile has one, and responders see the name and a link to the profile on every report.
+
 ## Dashboard
 
 - `/dashboard/residents`: the directory. Each name links to the profile.
