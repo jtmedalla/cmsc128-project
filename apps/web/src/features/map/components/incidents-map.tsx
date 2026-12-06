@@ -35,6 +35,8 @@ import { ReportPins } from './report-pins';
 import { SeverityLegend } from './severity-legend';
 import { FacilityLegend } from './facility-legend';
 import { FacilityPins } from './facility-pins';
+import { MapSearch, type SearchResult as SearchHit } from './map-search';
+import { SearchResult } from './search-result';
 import { DEFAULT_FACILITY_KINDS } from '../lib/facilities';
 import { MapControls, useMap } from '@/components/ui/map';
 
@@ -101,6 +103,7 @@ export function IncidentsMap({ focusId }: { focusId?: string }) {
   const { data, isError, refetch } = useQuery(reportQueries.feed());
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [facilityKinds, setFacilityKinds] = useState(DEFAULT_FACILITY_KINDS);
+  const [searchHit, setSearchHit] = useState<SearchHit | null>(null);
 
   /* Updates one filter. */
   const setFilter =
@@ -132,10 +135,14 @@ export function IncidentsMap({ focusId }: { focusId?: string }) {
         <FacilityPins kinds={facilityKinds} />
         <ReportPins reports={pinned} focusId={focusId} />
         {focusPoint && <FlyTo lngLat={focusPoint} />}
+        {searchHit && <SearchResult result={searchHit} />}
         <MapControls showCompass showLocate showFullscreen />
       </AppMap>
 
-      <div className="absolute inset-x-3 top-3 flex flex-wrap items-start gap-2">
+      {/* z-10 keeps pins from drawing over the controls; popups (z-20) still open above. */}
+      <div className="absolute inset-x-3 top-3 z-10 flex flex-wrap items-start gap-2">
+        {/* Search first, like map apps; full width on phones so the filters wrap below. */}
+        <MapSearch onPick={setSearchHit} className="w-full sm:w-72" />
         <MultiFilter
           label="Type"
           options={[...types.keys()]}

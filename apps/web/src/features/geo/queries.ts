@@ -2,6 +2,7 @@ import {
   barangaySchema,
   type GeoPoint,
   geocodeResultSchema,
+  placeSchema,
   reverseGeocodeResultSchema,
 } from '@repo/shared';
 import { queryOptions } from '@tanstack/react-query';
@@ -28,6 +29,21 @@ export const geoQueries = {
           `/geo/geocode?${new URLSearchParams({ q })}`,
           geocodeResultSchema,
           { signal },
+        ),
+      staleTime: Infinity,
+    }),
+
+  /** Places in Miagao matching `q`, best first; empty when none match, ApiError 503 when search is down. */
+  places: (q: string) =>
+    queryOptions({
+      queryKey: [...geoQueries.all(), 'places', q],
+      queryFn: ({ signal }) =>
+        api.get(
+          `/geo/places?${new URLSearchParams({ q })}`,
+          placeSchema.array(),
+          {
+            signal,
+          },
         ),
       staleTime: Infinity,
     }),

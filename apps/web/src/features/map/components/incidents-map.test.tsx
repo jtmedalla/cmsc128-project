@@ -4,8 +4,11 @@ import { renderWithProviders, respondWith } from '@/testing/render';
 import type { Facility, FacilityKind } from '../lib/facilities';
 import { IncidentsMap } from './incidents-map';
 
-/* A fake map: each marker renders its longitude, and the camera records flights. */
-const { flyTo } = vi.hoisted(() => ({ flyTo: vi.fn() }));
+/* A fake map: each marker renders its longitude, and the camera records flights and framings. */
+const { flyTo, fitBounds } = vi.hoisted(() => ({
+  flyTo: vi.fn(),
+  fitBounds: vi.fn(),
+}));
 vi.mock('@/components/map', () => ({
   Map: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
@@ -16,7 +19,58 @@ vi.mock('@/components/ui/map', () => ({
   MarkerContent: () => null,
   MarkerPopup: () => null,
   MapControls: () => null,
-  useMap: () => ({ map: { flyTo }, isLoaded: true }),
+  MapGeoJSON: ({ id }: { id: string }) => <span data-testid={id} />,
+  useMap: () => ({
+    map: { flyTo, fitBounds },
+    isLoaded: true,
+    resolvedTheme: 'light',
+  }),
+}));
+
+/* The search is tested on its own; here it's buttons that pick a result. */
+const SEARCHED = {
+  barangay: {
+    id: '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b',
+    name: 'Tacas',
+    centroid: { lng: 122.23, lat: 10.64 },
+    boundary: {
+      type: 'MultiPolygon' as const,
+      coordinates: [
+        [
+          [
+            [122.22, 10.63],
+            [122.24, 10.63],
+            [122.24, 10.65],
+            [122.22, 10.63],
+          ],
+        ],
+      ],
+    },
+    isCoastal: true,
+    isUpland: false,
+    hazards: [],
+  },
+  place: {
+    label: 'Miag-ao Church, Zulueta Avenue, Bolho',
+    point: { lng: 122.235, lat: 10.64 },
+    barangay: null,
+  },
+};
+vi.mock('./map-search', () => ({
+  MapSearch: ({ onPick }: { onPick: (result: unknown) => void }) => (
+    <>
+      <button onClick={() => onPick({ kind: 'place', place: SEARCHED.place })}>
+        Search place
+      </button>
+      <button
+        onClick={() =>
+          onPick({ kind: 'barangay', barangay: SEARCHED.barangay })
+        }
+      >
+        Search barangay
+      </button>
+    </>
+  ),
 }));
 
 /* Facilities each test sets; empty keeps the pin counts reports only. */
@@ -94,6 +148,7 @@ async function pinsAfter(expected: number) {
 
 afterEach(() => {
   flyTo.mockClear();
+  fitBounds.mockClear();
   facilities.list = [];
 });
 
@@ -188,5 +243,35 @@ describe('IncidentsMap', () => {
 
     await pinsAfter(1);
     expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+  });
+
+  /* A searched place gets a pin and the camera flies to it. */
+  it('pins and flies to a searched place', async () => {
+    respondWith(200, []);
+    renderWithProviders(<IncidentsMap />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Search place' }),
+    );
+
+    expect(await pinsAfter(1)).toEqual([122.235]);
+    expect(flyTo).toHaveBeenCalledWith({ center: [122.235, 10.64], zoom: 16 });
+  });
+
+  /* A searched barangay is outlined and framed, with no pin. */
+  it('outlines and frames a searched barangay', async () => {
+    respondWith(200, []);
+    renderWithProviders(<IncidentsMap />);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Search barangay' }),
+    );
+
+    expect(await screen.findByTestId('search-result')).toBeTruthy();
+    expect(fitBounds).toHaveBeenCalledWith([122.22, 10.63, 122.24, 10.65], {
+      padding: 40,
+      maxZoom: 14,
+    });
+    expect(screen.queryAllByTestId('pin')).toHaveLength(0);
   });
 });

@@ -12,9 +12,18 @@ Incident map pins and, later, the heatmap (EP7).
 
 Both maps draw pins with `ReportPins` and the colors with `SeverityLegend`.
 
+## Place search
+
+`/dashboard/map`'s search box (#173) sits first in the top row, full width on phones so the filters wrap below it. It resolves a query in two tiers:
+
+- **Barangays** match as you type, from the cached `geoQueries.barangays()` list, by `barangayKey` (case, accents, punctuation, "Brgy.", "(Pob.)"): names starting with the query first, then names containing it, up to 5. Enter on an exact barangay name picks it without a request.
+- **Streets and landmarks** are searched only on Enter, through `GET /geo/places`; Nominatim's [usage policy](https://operations.osmfoundation.org/policies/nominatim/) forbids autocomplete. One result is picked at once; several open a list.
+
+A picked barangay gets a dashed outline and the map frames its boundary (`FitBounds`); a place gets a teardrop pin, larger than incident pins, at `z-10` and the map flies to it at zoom 16 ([brand.md](specs/brand.md#search-result) explains the look). The box shows "No place in Miagao matches." for an empty answer and "Place search is unavailable…" for a 503. Clearing the box removes the result and leaves the map where it is. The search isn't kept in the URL.
+
 ## Facilities
 
-`/dashboard/map` also pins emergency facilities (#187): MDRRMO, barangay halls, police, fire, health offices and evacuation centers. Each is a square with its kind's letter (`M B P F H E`), outlined and lettered in the kind's `--facility-*` color on a tint of it ([brand.md](specs/brand.md#facility-colors) explains the colors). Only incident pins are solid, so the two never read alike. Facility markers sit at `z-0` and incident markers at `z-1` (focused `z-10`, popups `z-20`), so incidents stay on top whenever a kind is toggled on. The "Show on map" legend has a checkbox per kind that has facilities, with its count; barangay halls start shown. A facility's popup shows its name, kind, barangay, contact number when known, and its OpenStreetMap link.
+`/dashboard/map` also pins emergency facilities (#187): MDRRMO, barangay halls, police, fire, health offices and evacuation centers. Each is a square with its kind's letter (`M B P F H E`), outlined and lettered in the kind's `--facility-*` color on a tint of it ([brand.md](specs/brand.md#facility-colors) explains the colors). Only incident pins are solid, so the two never read alike. Facility markers sit at `z-0` and incident markers at `z-1` (focused and the search pin `z-10`, popups `z-20`), so incidents stay on top whenever a kind is toggled on. The "Show on map" legend has a checkbox per kind that has facilities, with its count; barangay halls start shown. A facility's popup shows its name, kind, barangay, contact number when known, and its OpenStreetMap link.
 
 The list is `FACILITIES` in `apps/web/src/features/map/lib/facilities.ts`, edited by hand. Each entry keeps one source: an OpenStreetMap element (`osm:w123`, ODbL) or entry n of MDRRMO's list (`mdrrmo:1`). To add one, append an entry with its barangay spelled as in the barangay table; `facilities.test.ts` checks it lies inside Miagao and its source is unique. The home minimap shows reports only.
 

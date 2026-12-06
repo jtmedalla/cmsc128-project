@@ -109,7 +109,11 @@ export function BarangayMap({
 }
 
 /** Moves the map to frame `features`; stays put when there are none. */
-function FitBounds({ features }: { features: Feature[] }) {
+export function FitBounds({
+  features,
+}: {
+  features: GeoJSON.Feature<GeoJSON.MultiPolygon>[];
+}) {
   const { map, isLoaded } = useMap();
   let [west, south, east, north] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const feature of features) {

@@ -41,6 +41,10 @@ Agency colors where they don't clash with the severity pins (red, orange, amber,
 
 Agency seals and logos aren't used on pins; government seals need authorization.
 
+### Search result
+
+The map's place search marks its result in navy `--primary`: a teardrop pin for a place, a dashed outline for a barangay. On the map, shape says what a marker is: incidents are round, facilities square, and only the search result is a teardrop, so it reads apart even without color. Navy is the one brand color no pin uses, so the result reads as "where you searched", not as data. The usual red map pin isn't used because red is "Critical" here, and orange is "High". In the dark theme `--primary` turns light slate blue, close to the MDRRMO facility slate, so there the shape carries the difference.
+
 ## Typography
 
 [Public Sans](https://fonts.google.com/specimen/Public+Sans), a highly legible sans-serif.
