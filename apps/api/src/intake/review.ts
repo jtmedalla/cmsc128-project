@@ -40,6 +40,7 @@ export const FIELD_LABELS: Record<EditableField, string> = {
   severity: 'How serious',
   anyoneHurt: 'Anyone hurt',
   contactNumber: 'Contact number',
+  isProxy: 'Who it happened to',
 };
 
 export const EDIT_ASK =
@@ -81,6 +82,12 @@ function reviewValues(
     severity: summary.severity && SEVERITY_LABELS[summary.severity],
     anyoneHurt: hurt,
     contactNumber: summary.contactNumber,
+    isProxy:
+      summary.isProxy === null
+        ? null
+        : summary.isProxy
+          ? 'Someone else'
+          : 'You',
   };
 }
 

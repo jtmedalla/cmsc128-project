@@ -72,6 +72,7 @@ export interface ReviewSummary {
   anyoneHurt: AnyoneHurt | null;
   victimCount: number;
   contactNumber: string | null;
+  isProxy: boolean | null;
 }
 
 /**
@@ -273,6 +274,7 @@ export class IntakeRepository {
         locationText: true,
         severity: true,
         anyoneHurt: true,
+        isProxy: true,
       },
       with: {
         incidentType: { columns: { name: true } },
@@ -292,6 +294,7 @@ export class IntakeRepository {
       anyoneHurt: row.anyoneHurt,
       victimCount: row.victims.length,
       contactNumber: row.resident?.contactNumber ?? null,
+      isProxy: row.isProxy,
     };
   }
 

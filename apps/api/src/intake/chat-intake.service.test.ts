@@ -141,6 +141,7 @@ describe('ChatIntakeService', () => {
     anyoneHurt: 'yes',
     victimCount: 2,
     contactNumber: '09171234567',
+    isProxy: false,
   };
 
   /** At the review card, or the step after it. */
@@ -819,6 +820,7 @@ describe('ChatIntakeService', () => {
           'How serious: High',
           'Anyone hurt: Yes, 2 people',
           'Contact number: 09171234567',
+          'Who it happened to: You',
         ].join('\n'),
       );
       expect(
@@ -1356,11 +1358,11 @@ describe('ChatIntakeService', () => {
     );
   });
 
-  it('records a report made for someone else and thanks them', async () => {
+  it('records a report made for someone else and shows the review card', async () => {
     followUp(['isProxy']);
     await service.handle('messenger', recorded, 'For someone else', thread);
     expect(intake.answer).toHaveBeenCalledWith('report-1', { isProxy: true });
-    expect(sent()).toEqual([DONE_REPLY]);
+    expect(sent()).toEqual([formatReview(summary)]);
   });
 
   it('records a report about the sender', async () => {
