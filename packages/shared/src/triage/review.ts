@@ -57,3 +57,10 @@ export const reportStatusChangeSchema = z.object({
   status: reportStatusSchema,
 });
 export type ReportStatusChange = z.infer<typeof reportStatusChangeSchema>;
+
+/** `POST /triage/reports/:id/status/undo`: the move the Undo toast belongs to. */
+export const reportStatusUndoSchema = z.object({
+  from: reportStatusSchema,
+  to: reportStatusSchema,
+});
+export type ReportStatusUndo = z.infer<typeof reportStatusUndoSchema>;

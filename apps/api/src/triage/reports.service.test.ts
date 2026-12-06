@@ -338,6 +338,8 @@ describe('ReportsService', () => {
       newValue: 'dispatched',
       recent: true,
     };
+    // What the toast for that move asks to undo.
+    const undo = { from: 'validated', to: 'dispatched' } as const;
     beforeEach(() => {
       repository.lockForEdit.mockResolvedValue({
         ...current,
@@ -347,7 +349,7 @@ describe('ReportsService', () => {
     });
 
     it('moves the report back and records the undo as its own edit', async () => {
-      await service.undoStatusChange(id, responder);
+      await service.undoStatusChange(id, undo, responder);
       expect(repository.updateReport).toHaveBeenCalledWith(
         id,
         { status: 'validated' },
@@ -372,7 +374,11 @@ describe('ReportsService', () => {
         oldValue: 'pending',
         newValue: 'validated',
       });
-      await service.undoStatusChange(id, responder);
+      await service.undoStatusChange(
+        id,
+        { from: 'pending', to: 'validated' },
+        responder,
+      );
       expect(repository.updateReport).toHaveBeenCalledWith(
         id,
         { status: 'pending', reviewedBy: null },
@@ -388,7 +394,20 @@ describe('ReportsService', () => {
     ])('refuses when %s', async (_, latest) => {
       repository.findLatestEdit.mockResolvedValue(latest);
       await expect(
-        service.undoStatusChange(id, responder),
+        service.undoStatusChange(id, undo, responder),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(repository.updateReport).not.toHaveBeenCalled();
+      expect(repository.insertEdits).not.toHaveBeenCalled();
+    });
+
+    it("refuses when a newer move came after the toast's", async () => {
+      // Validated, then dispatched: the first toast's Undo must not reverse the dispatch.
+      await expect(
+        service.undoStatusChange(
+          id,
+          { from: 'pending', to: 'validated' },
+          responder,
+        ),
       ).rejects.toBeInstanceOf(ConflictException);
       expect(repository.updateReport).not.toHaveBeenCalled();
       expect(repository.insertEdits).not.toHaveBeenCalled();

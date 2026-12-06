@@ -16,6 +16,7 @@ import {
   reportFeedItemSchema,
   reportIdParamsSchema,
   reportStatusChangeSchema,
+  reportStatusUndoSchema,
   reportSummarySchema,
   reportTrendsQuerySchema,
   reportTrendsSchema,
@@ -48,6 +49,7 @@ class AttentionQueueDto extends createZodDto(attentionQueueSchema, {
 class ReportIdParamsDto extends createZodDto(reportIdParamsSchema) {}
 class ReportCorrectionDto extends createZodDto(reportCorrectionSchema) {}
 class ReportStatusChangeDto extends createZodDto(reportStatusChangeSchema) {}
+class ReportStatusUndoDto extends createZodDto(reportStatusUndoSchema) {}
 
 // Every route exposes incident and resident data, so the role check runs on the API (#41).
 @Roles(['responder', 'admin'])
@@ -126,14 +128,15 @@ export class ReportsController {
     return this.reports.changeStatus(id, status, session.user.id);
   }
 
-  /** Reverses this responder's status move from the last few seconds; 409 once it's too late. */
+  /** Reverses this responder's `from` → `to` move from the last few seconds; 409 once it's too late or a newer move came after. */
   @Post(':id/status/undo')
   @HttpCode(200)
   @ZodResponse({ type: ReportDetailDto })
   undoStatusChange(
     @Param() { id }: ReportIdParamsDto,
+    @Body() move: ReportStatusUndoDto,
     @Session() session: UserSession,
   ) {
-    return this.reports.undoStatusChange(id, session.user.id);
+    return this.reports.undoStatusChange(id, move, session.user.id);
   }
 }

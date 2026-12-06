@@ -18,7 +18,7 @@ All need a signed-in responder or admin (`@Roles` on the controller, #41); any o
 - `GET /triage/reports/:id`: one report as `reportDetailSchema`; 400 for a malformed ID, 404 when no report has it. Unlike a feed item, it carries the resident's contact number, `anyoneHurt`, the victims (removed ones hidden), the conversation (oldest first), `edits` (newest first, with the responder) and `intakeOpen`. Keep it off public pages.
 - `PATCH /triage/reports/:id`: corrects fields and victims as `reportCorrectionSchema`; returns the report detail. See [Corrections](#corrections).
 - `POST /triage/reports/:id/status`: `{ status }` moves the report one step along its lifecycle; returns the report detail, or 409 for a move the lifecycle doesn't allow.
-- `POST /triage/reports/:id/status/undo`: reverses the report's latest status move; returns the report detail, or 409 once it can't be undone. See [Corrections](#corrections).
+- `POST /triage/reports/:id/status/undo`: `{ from, to }` names the move to reverse; returns the report detail, or 409 once it can't be undone. See [Corrections](#corrections).
 
 ## Feed queries
 
@@ -36,7 +36,7 @@ Every write runs in one transaction that first locks the report row (`SELECT …
 - **References**: a new `incidentTypeId` must be an active type and a new `barangayId` must exist; otherwise 400.
 - **Intake still open**: while the report is `pending` and the resident messaged about it within `OPEN_REPORT_MINUTES`, field edits get a 409 so intake's next answer can't overwrite them (`intakeOpen` in the detail).
 - **Status** (`POST …/status`): `REPORT_STATUS_TRANSITIONS` is the data model's lifecycle; no step is skipped, and only an undo goes back. The first move out of `pending` sets `reviewed_by`. Validating is allowed while intake is open; intake only continues `pending` reports, so the resident's next message then starts a new report.
-- **Undo** (`POST …/status/undo`): reverses the report's latest `report_edit` row when it's a status move by the same responder, less than `UNDO_STATUS_GRACE_SECONDS` (10) old by the database's clock, and the report is still in that status; otherwise 409. The undo is its own `status` row (e.g. dispatched → validated), so the history keeps both. Undoing back to `pending` clears `reviewed_by`. Field edits have no undo.
+- **Undo** (`POST …/status/undo`): reverses the report's latest `report_edit` row when it's the status move the body names (`from` → `to`, so an older toast can't undo a newer move) by the same responder, less than `UNDO_STATUS_GRACE_SECONDS` (10) old by the database's clock, and the report is still in that status; otherwise 409. The undo is its own `status` row (e.g. dispatched → validated), so the history keeps both. Undoing back to `pending` clears `reviewed_by`. Field edits have no undo.
 
 On the full report page, the Details card's pencil opens `EditReportDialog`, the same fields as New report (reused from `@/features/intake`), and sends only what the responder changed, compared with the report as it was when the dialog opened. It is disabled while `intakeOpen`; the detail refetches every minute while it is, so the pencil enables once the window closes. Changing "Anyone hurt?" away from Yes removes the victims. `ReportStatusActions` shows a button per legal next move; Validate and Mark invalid ask first in an alert dialog. After every move, `useMoveStatus` shows a toast with Undo for `UNDO_STATUS_SECONDS` (5); the server allows twice that for the request's trip. The History sheet lists `edits` in words.
 

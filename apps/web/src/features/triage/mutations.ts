@@ -2,6 +2,7 @@ import {
   type ReportCorrectionInput,
   reportDetailSchema,
   type ReportStatus,
+  type ReportStatusUndo,
 } from '@repo/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
@@ -33,12 +34,12 @@ export function useChangeStatusMutation() {
   });
 }
 
-/** Reverses this responder's last status move; the API answers 409 once it's too late. */
+/** Reverses this responder's `from` → `to` move; the API answers 409 once it's too late or a newer move came after. */
 export function useUndoStatusMutation() {
   const invalidate = useInvalidateReports();
   return useMutation({
-    mutationFn: (id: string) =>
-      api.post(`/triage/reports/${id}/status/undo`, {}, reportDetailSchema),
+    mutationFn: ({ id, ...move }: { id: string } & ReportStatusUndo) =>
+      api.post(`/triage/reports/${id}/status/undo`, move, reportDetailSchema),
     onSuccess: invalidate,
   });
 }

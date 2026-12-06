@@ -115,10 +115,15 @@ describe('ReportStatusActions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText('Undone. Back to Validated.')).toBeDefined();
-    const urls = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
-    expect(urls.at(-1)).toMatch(
+    const [url, init] = vi.mocked(fetch).mock.calls.at(-1)!;
+    expect(String(url)).toMatch(
       new RegExp(`/triage/reports/${id}/status/undo$`),
     );
+    // Names the move it belongs to, so a newer move isn't the one undone.
+    expect(JSON.parse(String(init?.body))).toEqual({
+      from: 'validated',
+      to: 'dispatched',
+    });
   });
 
   it('says so when the undo comes too late', async () => {

@@ -12,6 +12,7 @@ import {
   type ReportDetail,
   type ReportFeedItem,
   type ReportStatus,
+  type ReportStatusUndo,
   reportUpdatedEventSchema,
   UNDO_STATUS_GRACE_SECONDS,
   type VictimCorrection,
@@ -171,10 +172,12 @@ export class ReportsService {
 
   /**
    * Reverses the report's latest status move: only its own responder may, within
-   * the grace window, and only while nothing has changed since. Recorded as an edit.
+   * the grace window, only if it's the `move` the toast belongs to, and only
+   * while nothing has changed since. Recorded as an edit.
    */
   async undoStatusChange(
     id: string,
+    move: ReportStatusUndo,
     responderId: string,
   ): Promise<ReportDetail> {
     await this.repository.transaction(async (tx) => {
@@ -189,6 +192,8 @@ export class ReportsService {
         last.field !== 'status' ||
         last.responderId !== responderId ||
         !last.recent ||
+        last.oldValue !== move.from ||
+        last.newValue !== move.to ||
         last.newValue !== current.status
       ) {
         throw new ConflictException(

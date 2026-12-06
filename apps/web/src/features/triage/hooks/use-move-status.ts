@@ -13,8 +13,8 @@ export function useMoveStatus() {
   const undo = useUndoStatusMutation();
 
   // Promises, not mutate callbacks: the toast can outlive the page that moved the report.
-  function undoMove(id: string, from: ReportStatus) {
-    undo.mutateAsync(id).then(
+  function undoMove(id: string, from: ReportStatus, to: ReportStatus) {
+    undo.mutateAsync({ id, from, to }).then(
       () => toast.success(`Undone. Back to ${label(from)}.`),
       (error: unknown) =>
         toast.error(
@@ -31,7 +31,7 @@ export function useMoveStatus() {
       () =>
         toast.success(`Moved to ${label(to)}.`, {
           duration: UNDO_STATUS_SECONDS * 1000,
-          action: { label: 'Undo', onClick: () => undoMove(id, from) },
+          action: { label: 'Undo', onClick: () => undoMove(id, from, to) },
         }),
       (error: unknown) =>
         toast.error(
