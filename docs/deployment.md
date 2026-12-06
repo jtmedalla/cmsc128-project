@@ -37,6 +37,8 @@ Chat classifies messages with Clairic when the two Cloudflare variables are set,
 | `CLOUDFLARE_API_TOKEN`         | A token from the "Workers AI" template, not the Pages token the Deploy workflow uses below |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | A Gemini key from [Google AI Studio](https://aistudio.google.com/apikey), for the fallback |
 
+Email is off until `SMTP_HOST` and `MAIL_FROM` are set ([mail.md](mail.md)). The free tier blocks the usual SMTP ports, so set `SMTP_PORT=2525` along with `SMTP_USER` and `SMTP_PASS`.
+
 Free instances sleep after about 15 idle minutes, and the first request after that takes up to a minute.
 
 ## Web
