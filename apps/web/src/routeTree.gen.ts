@@ -26,6 +26,7 @@ import { Route as DashboardAppExportRouteImport } from './routes/dashboard/_app/
 import { Route as DashboardAppHealthRouteImport } from './routes/dashboard/_app/health'
 import { Route as DashboardAppHelpRouteImport } from './routes/dashboard/_app/help'
 import { Route as DashboardAppMapRouteImport } from './routes/dashboard/_app/map'
+import { Route as DashboardAppSettingsRouteImport } from './routes/dashboard/_app/settings'
 import { Route as DashboardAppAdminIndexRouteImport } from './routes/dashboard/_app/admin/index'
 import { Route as DashboardAppAdminAgenciesRouteImport } from './routes/dashboard/_app/admin/agencies'
 import { Route as DashboardAppAdminBarangaysRouteImport } from './routes/dashboard/_app/admin/barangays'
@@ -122,6 +123,11 @@ const DashboardAppMapRoute = DashboardAppMapRouteImport.update({
   path: '/map',
   getParentRoute: () => DashboardAppRouteRoute,
 } as any)
+const DashboardAppSettingsRoute = DashboardAppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => DashboardAppRouteRoute,
+} as any)
 const DashboardAppAdminIndexRoute = DashboardAppAdminIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -202,6 +208,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/health': typeof DashboardAppHealthRoute
   '/dashboard/help': typeof DashboardAppHelpRoute
   '/dashboard/map': typeof DashboardAppMapRoute
+  '/dashboard/settings': typeof DashboardAppSettingsRoute
   '/info/': typeof ResidentInfoIndexRoute
   '/dashboard/': typeof DashboardAppIndexRoute
   '/dashboard/admin/agencies': typeof DashboardAppAdminAgenciesRoute
@@ -229,6 +236,7 @@ export interface FileRoutesByTo {
   '/dashboard/health': typeof DashboardAppHealthRoute
   '/dashboard/help': typeof DashboardAppHelpRoute
   '/dashboard/map': typeof DashboardAppMapRoute
+  '/dashboard/settings': typeof DashboardAppSettingsRoute
   '/info': typeof ResidentInfoIndexRoute
   '/dashboard': typeof DashboardAppIndexRoute
   '/dashboard/admin/agencies': typeof DashboardAppAdminAgenciesRoute
@@ -260,6 +268,7 @@ export interface FileRoutesById {
   '/dashboard/_app/health': typeof DashboardAppHealthRoute
   '/dashboard/_app/help': typeof DashboardAppHelpRoute
   '/dashboard/_app/map': typeof DashboardAppMapRoute
+  '/dashboard/_app/settings': typeof DashboardAppSettingsRoute
   '/_resident/info/': typeof ResidentInfoIndexRoute
   '/dashboard/_app/': typeof DashboardAppIndexRoute
   '/dashboard/_app/admin/agencies': typeof DashboardAppAdminAgenciesRoute
@@ -291,6 +300,7 @@ export interface FileRouteTypes {
     | '/dashboard/health'
     | '/dashboard/help'
     | '/dashboard/map'
+    | '/dashboard/settings'
     | '/info/'
     | '/dashboard/'
     | '/dashboard/admin/agencies'
@@ -318,6 +328,7 @@ export interface FileRouteTypes {
     | '/dashboard/health'
     | '/dashboard/help'
     | '/dashboard/map'
+    | '/dashboard/settings'
     | '/info'
     | '/dashboard'
     | '/dashboard/admin/agencies'
@@ -348,6 +359,7 @@ export interface FileRouteTypes {
     | '/dashboard/_app/health'
     | '/dashboard/_app/help'
     | '/dashboard/_app/map'
+    | '/dashboard/_app/settings'
     | '/_resident/info/'
     | '/dashboard/_app/'
     | '/dashboard/_app/admin/agencies'
@@ -490,6 +502,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardAppMapRouteImport
       parentRoute: typeof DashboardAppRouteRoute
     }
+    '/dashboard/_app/settings': {
+      id: '/dashboard/_app/settings'
+      path: '/settings'
+      fullPath: '/dashboard/settings'
+      preLoaderRoute: typeof DashboardAppSettingsRouteImport
+      parentRoute: typeof DashboardAppRouteRoute
+    }
     '/dashboard/_app/admin/': {
       id: '/dashboard/_app/admin/'
       path: '/'
@@ -624,6 +643,7 @@ interface DashboardAppRouteRouteChildren {
   DashboardAppHealthRoute: typeof DashboardAppHealthRoute
   DashboardAppHelpRoute: typeof DashboardAppHelpRoute
   DashboardAppMapRoute: typeof DashboardAppMapRoute
+  DashboardAppSettingsRoute: typeof DashboardAppSettingsRoute
   DashboardAppIndexRoute: typeof DashboardAppIndexRoute
   DashboardAppBroadcastsBroadcastIdRoute: typeof DashboardAppBroadcastsBroadcastIdRoute
   DashboardAppIncidentsReportIdRoute: typeof DashboardAppIncidentsReportIdRoute
@@ -639,6 +659,7 @@ const DashboardAppRouteRouteChildren: DashboardAppRouteRouteChildren = {
   DashboardAppHealthRoute: DashboardAppHealthRoute,
   DashboardAppHelpRoute: DashboardAppHelpRoute,
   DashboardAppMapRoute: DashboardAppMapRoute,
+  DashboardAppSettingsRoute: DashboardAppSettingsRoute,
   DashboardAppIndexRoute: DashboardAppIndexRoute,
   DashboardAppBroadcastsBroadcastIdRoute:
     DashboardAppBroadcastsBroadcastIdRoute,

@@ -21,6 +21,7 @@ flowchart LR
         D --> B["/broadcasts"] --> BID["/broadcasts/:id"]
         D --> E["/export"]:::stretch
         D --> HP["/help"]:::stretch
+        D --> SE["/settings"]
         subgraph Admin["Admin only"]
             AD["/admin"] --> AU["/admin/users"]:::stretch
             AD --> AI["/admin/invite"]:::stretch
@@ -76,3 +77,4 @@ Every route but `/login` sits under `/dashboard`.
 | `/admin/agencies`       | Partner agencies and their hotline numbers                                                             | admin only       |
 | `/admin/barangays`      | Barangay coastal and upland flags and hazards, used for advisory targeting                             | admin only       |
 | `/help`                 | In-app help and documentation (Stretch)                                                                | all roles        |
+| `/settings`             | Your own account: change name and password                                                             | all roles        |
