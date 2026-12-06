@@ -33,6 +33,7 @@ const advisory: BroadcastSummary = {
   kind: 'advisory',
   title: null,
   messageBody: 'Prepare for possible evacuation.',
+  isPublished: true,
   sentAt: at,
   createdBy: { id: 'responder-1', name: 'Maria Santos' },
   deliveries: { queued: 1, sent: 12, failed: 2, outside_window: 0 },
@@ -77,6 +78,7 @@ describe('/broadcasts/advisories', () => {
     findRecentAdvisories: vi.fn(),
     findBroadcastPage: vi.fn(),
     findBroadcastDetails: vi.fn(),
+    setAdvisoryPublished: vi.fn(),
   };
 
   beforeAll(async () => {
@@ -101,6 +103,7 @@ describe('/broadcasts/advisories', () => {
     broadcasts.findRecentAdvisories.mockReset();
     broadcasts.findBroadcastPage.mockReset();
     broadcasts.findBroadcastDetails.mockReset();
+    broadcasts.setAdvisoryPublished.mockReset();
   });
 
   afterAll(async () => {
@@ -178,6 +181,30 @@ describe('/broadcasts/advisories', () => {
     expect(broadcasts.findBroadcastDetails).not.toHaveBeenCalled();
   });
 
+  it('unpublishes an advisory without removing it', async () => {
+    broadcasts.setAdvisoryPublished.mockResolvedValue({
+      ...details,
+      isPublished: false,
+    });
+
+    const res = await request(app.getHttpServer())
+      .patch(`/broadcasts/${id}/publish`)
+      .send({ isPublished: false });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id, isPublished: false });
+    expect(broadcasts.setAdvisoryPublished).toHaveBeenCalledWith(id, false);
+  });
+
+  it('returns 400 for an invalid publish request', async () => {
+    const res = await request(app.getHttpServer())
+      .patch(`/broadcasts/${id}/publish`)
+      .send({ isPublished: 'maybe' });
+
+    expect(res.status).toBe(400);
+    expect(broadcasts.setAdvisoryPublished).not.toHaveBeenCalled();
+  });
+
   it('creates an advisory and returns the persisted delivery counts', async () => {
     broadcasts.createAdvisory.mockResolvedValue(advisory);
     const input: AdvisoryCreate = {
@@ -186,6 +213,7 @@ describe('/broadcasts/advisories', () => {
       targetBarangayIds: ['2f8c7e21-5d4a-4b79-9f31-c0a6e2d71548'],
       targetHazards: ['storm_surge'],
       targetLandTypes: ['coastal'],
+      isPublished: true,
     };
 
     const res = await request(app.getHttpServer())

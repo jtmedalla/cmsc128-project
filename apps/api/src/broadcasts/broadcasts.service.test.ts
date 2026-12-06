@@ -1,5 +1,9 @@
-import { Logger } from '@nestjs/common';
-import type { AdvisoryCreate, BroadcastSummary } from '@repo/shared';
+import { Logger, NotFoundException } from '@nestjs/common';
+import type {
+  AdvisoryCreate,
+  BroadcastDetail,
+  BroadcastSummary,
+} from '@repo/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChannelsService } from '../channels/channels.service.js';
 import type { BroadcastRecipient } from './broadcasts.repository.js';
@@ -16,6 +20,7 @@ const input: AdvisoryCreate = {
   targetBarangayIds: ['2f8c7e21-5d4a-4b79-9f31-c0a6e2d71548'],
   targetHazards: ['storm_surge'],
   targetLandTypes: ['coastal'],
+  isPublished: true,
 };
 
 describe('BroadcastsService.createAdvisory', () => {
@@ -108,6 +113,7 @@ describe('BroadcastsService.createAdvisory', () => {
       kind: 'advisory',
       title: 'Gale warning',
       messageBody: 'Stay clear of the shore.',
+      isPublished: true,
       sentAt: new Date('2026-10-29T08:30:00.000Z'),
       createdBy: { id: responderId, name: 'Maria Santos' },
       deliveries: { queued: 4, sent: 0, failed: 0, outside_window: 0 },
@@ -191,6 +197,7 @@ describe('BroadcastsService.createAdvisory', () => {
         kind: 'advisory',
         title: input.title,
         messageBody: input.message,
+        isPublished: true,
         sentAt: new Date(),
         createdBy: { id: responderId, name: 'Maria Santos' },
         deliveries: { queued: 0, sent: 0, failed: 1, outside_window: 0 },
@@ -236,6 +243,7 @@ describe('BroadcastsService.createAdvisory', () => {
         kind: 'advisory',
         title: input.title,
         messageBody: input.message,
+        isPublished: true,
         sentAt: new Date(),
         createdBy: { id: responderId, name: 'Maria Santos' },
         deliveries: {
@@ -293,5 +301,55 @@ describe('BroadcastsService.createAdvisory', () => {
       ),
     );
     expect(maxActiveSends).toBe(5);
+  });
+});
+
+describe('BroadcastsService.setAdvisoryPublished', () => {
+  const details: BroadcastDetail = {
+    id: broadcastId,
+    kind: 'advisory',
+    title: 'Gale warning',
+    messageBody: 'Stay clear of the shore.',
+    isPublished: false,
+    sentAt: new Date('2026-10-29T08:30:00.000Z'),
+    createdBy: { id: responderId, name: 'Maria Santos' },
+    target: { barangays: [], hazards: [], landTypes: [] },
+    deliveries: [],
+    deliveryCounts: { queued: 0, sent: 0, failed: 0, outside_window: 0 },
+  };
+
+  it('returns the advisory after changing its publish flag', async () => {
+    const repository = {
+      setAdvisoryPublished: vi.fn().mockResolvedValue(true),
+      findBroadcastDetails: vi.fn().mockResolvedValue(details),
+    };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      {} as ChannelsService,
+    );
+
+    await expect(
+      service.setAdvisoryPublished(broadcastId, false),
+    ).resolves.toBe(details);
+    expect(repository.setAdvisoryPublished).toHaveBeenCalledWith(
+      broadcastId,
+      false,
+    );
+  });
+
+  it('throws when the record is not a sent advisory', async () => {
+    const repository = {
+      setAdvisoryPublished: vi.fn().mockResolvedValue(false),
+      findBroadcastDetails: vi.fn(),
+    };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      {} as ChannelsService,
+    );
+
+    await expect(
+      service.setAdvisoryPublished(broadcastId, true),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(repository.findBroadcastDetails).not.toHaveBeenCalled();
   });
 });

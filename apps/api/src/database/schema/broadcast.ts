@@ -1,5 +1,6 @@
 import { relations } from 'drizzle-orm';
 import {
+  boolean,
   index,
   integer,
   pgTable,
@@ -49,6 +50,8 @@ export const broadcast = pgTable(
     targetArea: geometryPolygon('target_area'),
     /** Surveys only; sets the non-respondent window. */
     respondBy: timestamp('respond_by'),
+    /** Whether the public site lists this advisory; unpublishing keeps the record. */
+    isPublished: boolean('is_published').default(true).notNull(),
     sentAt: timestamp('sent_at'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },

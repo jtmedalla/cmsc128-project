@@ -2,6 +2,7 @@ import {
   Injectable,
   InternalServerErrorException,
   Logger,
+  NotFoundException,
   type OnModuleInit,
 } from '@nestjs/common';
 import type {
@@ -10,6 +11,9 @@ import type {
   BroadcastPage,
   BroadcastPageQuery,
   BroadcastSummary,
+  PublicAdvisory,
+  PublicAdvisoryPage,
+  PublicAdvisoryPageQuery,
 } from '@repo/shared';
 import { ChannelsService } from '../channels/channels.service.js';
 import {
@@ -99,6 +103,29 @@ export class BroadcastsService implements OnModuleInit {
     return this.repository.findBroadcastDetails(id);
   }
 
+  findPublishedAdvisoryPage(
+    query: PublicAdvisoryPageQuery,
+  ): Promise<PublicAdvisoryPage> {
+    return this.repository.findPublishedAdvisoryPage(query);
+  }
+
+  findPublishedAdvisory(id: string): Promise<PublicAdvisory | null> {
+    return this.repository.findPublishedAdvisory(id);
+  }
+
+  /** Publishes or unpublishes an advisory; the record itself stays. */
+  async setAdvisoryPublished(
+    id: string,
+    isPublished: boolean,
+  ): Promise<BroadcastDetail> {
+    const updated = await this.repository.setAdvisoryPublished(id, isPublished);
+    const details = updated
+      ? await this.repository.findBroadcastDetails(id)
+      : null;
+    if (!details) throw new NotFoundException('Broadcast not found');
+    return details;
+  }
+
   async createAdvisory(
     input: AdvisoryCreate,
     responderId: string,
@@ -110,6 +137,7 @@ export class BroadcastsService implements OnModuleInit {
       targetBarangayIds: input.targetBarangayIds,
       targetHazards: input.targetHazards,
       targetLandTypes: input.targetLandTypes,
+      isPublished: input.isPublished,
     });
   }
 
@@ -120,6 +148,7 @@ export class BroadcastsService implements OnModuleInit {
     targetBarangayIds: string[];
     targetHazards: AdvisoryCreate['targetHazards'];
     targetLandTypes: AdvisoryCreate['targetLandTypes'];
+    isPublished: boolean;
   }): Promise<BroadcastSummary> {
     const sentAt = new Date();
     const { id, recipients } = await this.repository.createAdvisory({

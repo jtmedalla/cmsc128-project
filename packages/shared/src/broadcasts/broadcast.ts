@@ -17,6 +17,8 @@ export const advisoryCreateSchema = z
     targetBarangayIds: z.array(z.uuid()).max(119).default([]),
     targetHazards: z.array(hazardTypeSchema).max(5).default([]),
     targetLandTypes: z.array(barangayLandTypeSchema).max(2).default([]),
+    /** Whether the public site lists the advisory; it can be changed later. */
+    isPublished: z.boolean().default(true),
   })
   .strict()
   .refine(
@@ -31,6 +33,10 @@ export const advisoryCreateSchema = z
   );
 export type AdvisoryCreate = z.infer<typeof advisoryCreateSchema>;
 
+/** A responder publishing or unpublishing an advisory. */
+export const advisoryPublishSchema = z.object({ isPublished: z.boolean() });
+export type AdvisoryPublish = z.infer<typeof advisoryPublishSchema>;
+
 export const broadcastIdParamsSchema = z.object({ id: z.uuid() });
 
 /** A sent broadcast of any kind, as responder lists show it. */
@@ -44,6 +50,8 @@ export const broadcastSummarySchema = z.object({
     id: z.string(),
     name: z.string(),
   }),
+  /** Whether the public site lists this advisory. */
+  isPublished: z.boolean(),
   /** Deliveries per status; their total is how many sends were attempted. */
   deliveries: deliveryCountsSchema,
 });
@@ -106,3 +114,37 @@ export const broadcastDetailSchema = broadcastSummarySchema
     deliveryCounts: deliveryCountsSchema,
   });
 export type BroadcastDetail = z.output<typeof broadcastDetailSchema>;
+
+/** A published advisory as the public site shows it; nothing about residents or deliveries. */
+export const publicAdvisorySchema = z.object({
+  id: z.uuid(),
+  title: z.string().nullable(),
+  messageBody: z.string(),
+  sentAt: stringToDate,
+  /** Empty means the advisory went to the whole municipality. */
+  targetBarangays: z.array(
+    z.object({
+      id: z.uuid(),
+      name: z.string(),
+    }),
+  ),
+});
+export type PublicAdvisory = z.output<typeof publicAdvisorySchema>;
+
+export const publicAdvisoryPageQuerySchema = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    barangay: z.uuid().optional(),
+  })
+  .strict();
+export type PublicAdvisoryPageQuery = z.output<
+  typeof publicAdvisoryPageQuerySchema
+>;
+
+export const publicAdvisoryPageSchema = z.object({
+  items: z.array(publicAdvisorySchema),
+  page: z.int().min(1),
+  pageSize: z.int().min(1),
+  total: z.int().min(0),
+});
+export type PublicAdvisoryPage = z.output<typeof publicAdvisoryPageSchema>;
