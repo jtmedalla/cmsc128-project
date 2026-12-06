@@ -28,7 +28,7 @@ All need a signed-in responder or admin (`@Roles` on the controller, #41); any o
 
 ## Corrections
 
-Every write runs in one transaction that first locks the report row (`SELECT … FOR UPDATE`), so two responders saving at once queue and each `report_edit` row records the value it really replaced. After commit, `report:updated` goes to every dashboard. The responder comes from the session, never the body.
+Every write runs in one transaction that first locks the report row (`SELECT … FOR UPDATE`), so two responders saving at once queue and each `report_edit` row records the value it really replaced. After commit, `report:updated` goes to every dashboard. The responder comes from the session, never the body. Other modules push the same event through `publishResidentChanged(residentId)` when something the feed shows about a resident changes, for each of their pending reports.
 
 - **Fields** (`PATCH`): only fields sent change; `null` clears one. Each changed field is one `report_edit` row with the column name and the column's old and new values (IDs, enum values, ISO dates, `{ lng, lat }`). Unchanged fields write nothing, so saving twice logs once. The detail returns `incidentTypeId` and `barangayId` edits as names.
 - **Victims**: `victims` is the whole list after the edit. A victim with an `id` is updated if it changed, one without is added, and one left out is retired through `victim.removed_at`, never deleted. Each is one `field: 'victim'` row holding the victim, `null` on the side where it didn't exist. An ID from another report is a 400.

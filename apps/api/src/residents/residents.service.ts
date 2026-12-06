@@ -58,12 +58,13 @@ export class ResidentsService {
   /**
    * Saves `name`, such as the sender's Facebook name, unless the resident
    * already has one, so a name they or a responder gave is never replaced.
-   * Recorded like any change the resident makes.
+   * Recorded like any change the resident makes. True when it saved.
    */
-  async fillName(id: string, name: string) {
+  async fillName(id: string, name: string): Promise<boolean> {
     const details = await this.repository.findDetails(id);
-    if (!details || details.name !== null) return;
+    if (!details || details.name !== null) return false;
     await this.repository.saveDetails(id, { name: name.slice(0, 100) });
+    return true;
   }
 
   /**

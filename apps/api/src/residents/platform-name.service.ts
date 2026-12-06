@@ -1,6 +1,8 @@
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import type { Thread } from 'chat';
 import { ChannelsService } from '../channels/channels.service.js';
+// The feed belongs to triage; a filled name only asks it to refresh.
+import { ReportsService } from '../triage/reports.service.js';
 import { ResidentsService } from './residents.service.js';
 
 /**
@@ -15,6 +17,7 @@ export class PlatformNameService implements OnModuleInit {
   constructor(
     private readonly channels: ChannelsService,
     private readonly residents: ResidentsService,
+    private readonly reports: ReportsService,
   ) {}
 
   onModuleInit() {
@@ -28,11 +31,17 @@ export class PlatformNameService implements OnModuleInit {
     );
   }
 
-  /** Saves the sender's platform name, unless they have a name. Never throws. */
+  /**
+   * Saves the sender's platform name, unless they have a name. The lookup can
+   * finish after their first report reached the feed unnamed, so the feed is
+   * told to refresh. Never throws.
+   */
   async fill(thread: Thread, residentId: string) {
     try {
       const name = await this.channels.senderName(thread);
-      if (name) await this.residents.fillName(residentId, name);
+      if (name && (await this.residents.fillName(residentId, name))) {
+        await this.reports.publishResidentChanged(residentId);
+      }
     } catch (error) {
       this.logger.error(`Saving a platform name failed: ${String(error)}`);
     }

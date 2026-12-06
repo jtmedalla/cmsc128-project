@@ -121,6 +121,17 @@ export class TriageRepository {
     return this.findFeedItems(inArray(report.status, statuses));
   }
 
+  /** The IDs of a resident's pending reports. */
+  async findPendingReportIds(residentId: string): Promise<string[]> {
+    const rows = await this.db
+      .select({ id: report.id })
+      .from(report)
+      .where(
+        and(eq(report.residentId, residentId), eq(report.status, 'pending')),
+      );
+    return rows.map((row) => row.id);
+  }
+
   /** One report as the feed shows it, or null. */
   async findFeedItem(id: string): Promise<ReportFeedItem | null> {
     const [item] = await this.findFeedItems(eq(report.id, id));
