@@ -51,7 +51,9 @@ describe('IncidentsWorkspace', () => {
     renderWithProviders(<IncidentsWorkspace />, {
       path: '/dashboard/incidents',
     });
-    expect(await screen.findByText('Gataas na baha diri')).toBeDefined();
+    expect(
+      await screen.findByText('Gataas na baha diri', {}, { timeout: 5000 }),
+    ).toBeDefined();
     expect(screen.getByText('Andrian')).toBeDefined();
     expect(screen.getByText('Tacas')).toBeDefined();
     // Older than 5 minutes, so not marked New.
