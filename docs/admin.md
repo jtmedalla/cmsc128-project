@@ -12,6 +12,17 @@ Accounts, invites, incident types and agencies (EP10).
 - Deactivating sets Better Auth's `banned` flag, which blocks sign-in, and deletes the user's sessions. Accounts are never deleted, so their reports and messages keep their author.
 - Admins can't change their own account (403), so the acting admin always remains an admin.
 
+## Invites
+
+Sign-up stays disabled; new accounts come from invite links (FR36). Admins send the link themselves, e.g. over Messenger.
+
+- `GET /admin/invites` lists open invites (not accepted or revoked), newest first, expired ones included.
+- `POST /admin/invites { email, role }` returns 201 with the invite and its `url`. The email is trimmed and lower-cased. 409 when the email has an account or an open invite; an expired invite still holds its email until revoked.
+- `POST /admin/invites/:id/revoke` sets `revoked_at` (204); 404 when no open invite has that ID. Invites are never deleted.
+- `GET /invites/:token` (public) shows the invite's email and role. `POST /invites/:token/accept { name, password }` (public) creates the account through Better Auth's `createUser` with the invited email and role, and marks the invite accepted (204). Both answer 404 for a link that's unknown, expired, revoked or used, and are throttled per IP.
+
+The link is `{WEB_URL}/invite/{token}`: 32 random bytes, valid for 7 days. Only the token's SHA-256 hash is stored, so the link is shown once; a lost link means revoke and reinvite. Accepting locks the invite row, so two submits of one link can't both create an account.
+
 ## Dashboard
 
 All `/dashboard/admin/*` pages are admin-only (`requireRole` on the `admin` layout route). `/dashboard/admin` redirects to Users.

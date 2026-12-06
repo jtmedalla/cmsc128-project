@@ -10,14 +10,14 @@ import {
 } from 'drizzle-orm/pg-core';
 import { user } from './auth.js';
 
-/** An emailed invitation to create a dashboard account. Revoked, never deleted. */
+/** A link inviting someone to create a dashboard account. Revoked, never deleted. */
 export const invite = pgTable(
   'invite',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     email: text('email').notNull(),
     role: text('role').$type<UserRole>().notNull(),
-    /** Hash of the emailed token; the token itself is never stored. */
+    /** SHA-256 of the link's token; the token itself is never stored. */
     tokenHash: text('token_hash').notNull().unique(),
     invitedBy: text('invited_by')
       .notNull()
