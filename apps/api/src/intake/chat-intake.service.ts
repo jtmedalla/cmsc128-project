@@ -234,7 +234,14 @@ export class ChatIntakeService implements OnModuleInit {
       });
       return this.reply(turn, CANCEL_ASK, Object.values(CANCEL_CHOICES));
     }
-    if (!field) return this.finish(turn, FOLLOW_UP_REPLY);
+    if (!field) {
+      // An update stays on the report, but a profile change ("my number is
+      // new") also opens the profile.
+      if (text && isSure(await this.classify(text), 'profile')) {
+        return this.startProfile(channel, residentId, thread);
+      }
+      return this.finish(turn, FOLLOW_UP_REPLY);
+    }
     // Asked before, but the draft expired: start the person over.
     if (field === 'victims') return this.askNext(turn, thread);
 

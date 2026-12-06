@@ -1496,6 +1496,22 @@ describe('ChatIntakeService', () => {
       expect(intake.receiveMessage).toHaveBeenCalled();
     });
 
+    it('opens the profile for a profile change sent after Confirm', async () => {
+      followUp([]);
+      classifier.classify.mockResolvedValue(classified({}, 'profile'));
+      profiles.start.mockResolvedValue({ text: 'Your profile', state: card });
+
+      await service.handle(
+        'messenger',
+        recorded,
+        'my phone number is new',
+        thread,
+      );
+
+      expect(profiles.start).toHaveBeenCalledWith('resident-1');
+      expect(sent()).toEqual(['Your profile']);
+    });
+
     it('opens the profile for a profile change sent mid-report', async () => {
       followUp(['incidentType', 'barangay']);
       classifier.classify.mockResolvedValue(classified({}, 'profile'));
