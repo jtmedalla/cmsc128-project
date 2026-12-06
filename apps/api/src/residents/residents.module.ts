@@ -6,5 +6,6 @@ import { ResidentsService } from './residents.service.js';
 @Module({
   controllers: [ResidentsController],
   providers: [ResidentsService, ResidentsRepository],
+  exports: [ResidentsService],
 })
 export class ResidentsModule {}

@@ -6,7 +6,13 @@ import {
   residentProfileSchema,
   residentReportSchema,
 } from '@repo/shared';
-import { ResidentsRepository } from './residents.repository.js';
+import type { Executor } from '../database/transaction.js';
+import {
+  type ContactDetails,
+  ResidentsRepository,
+} from './residents.repository.js';
+
+export type { ContactDetails } from './residents.repository.js';
 
 @Injectable()
 export class ResidentsService {
@@ -28,6 +34,31 @@ export class ResidentsService {
       throw new NotFoundException('Resident not found');
     }
     return this.get(id);
+  }
+
+  /**
+   * The name, contact number and barangay a resident gave before, so intake
+   * doesn't ask for them again. Null for an unknown resident.
+   */
+  contactDetails(id: string): Promise<ContactDetails | null> {
+    return this.repository.findContactDetails(id);
+  }
+
+  /**
+   * Saves details a resident gives while reporting. Fields left out keep their
+   * saved value, so the profile holds the latest of each. Unlike a
+   * responder's edit, it isn't recorded in `ResidentEdit`.
+   */
+  saveContactDetails(id: string, details: Partial<ContactDetails>) {
+    return this.repository.updateContactDetails(id, details);
+  }
+
+  /**
+   * A new resident with `details`, such as the sender of a `/report` form.
+   * Joins the caller's transaction when given `tx`. Returns their ID.
+   */
+  createResident(details: Partial<ContactDetails>, tx?: Executor) {
+    return this.repository.insert(details, tx);
   }
 
   async edits(id: string) {

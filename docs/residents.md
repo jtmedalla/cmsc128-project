@@ -18,6 +18,14 @@ All need a signed-in responder or admin (`@Roles` on the controller); any other 
 
 `ResidentsService` keeps the shared columns in `listColumns` so the list and the profile don't drift.
 
+## Contact details
+
+`ResidentsService` owns the name, contact number and barangay residents give while reporting. Other modules don't write them directly; intake and the `/report` form call it (`ResidentsModule` exports the service).
+
+- `contactDetails(id)`: the saved `{ name, contactNumber, barangayId }`, or null for an unknown resident. Intake reads it so it doesn't ask for a saved detail again.
+- `saveContactDetails(id, details)`: saves the fields given and keeps the rest, so the profile holds the latest of each. Not audited in `ResidentEdit`, which records responders' edits.
+- `createResident(details, tx?)`: a new resident with those details, inside the caller's transaction when given one.
+
 ## Dashboard
 
 - `/dashboard/residents`: the directory. Each name links to the profile.
