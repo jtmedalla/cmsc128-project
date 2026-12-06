@@ -4,6 +4,7 @@ import type { ChannelsService } from '../channels/channels.service.js';
 import type { BarangayService } from '../geo/barangay.service.js';
 import type { GeocodingService } from '../geo/geocoding.service.js';
 import type { InfoService } from '../info/info.service.js';
+import type { ResidentsService } from '../residents/residents.service.js';
 import type { ClassifiedMessage } from './classifier.js';
 import {
   ChatIntakeService,
@@ -59,7 +60,6 @@ describe('ChatIntakeService', () => {
     addVictims: vi.fn(),
     saveParse: vi.fn(),
     withVictimLock: vi.fn(),
-    saveContactNumber: vi.fn(),
     incidentTypes: vi.fn(),
     reviewSummary: vi.fn(),
     cancelReport: vi.fn(),
@@ -73,6 +73,7 @@ describe('ChatIntakeService', () => {
   const geocoding = { geocode: vi.fn() };
   const classifier = { classify: vi.fn() };
   const info = { answer: vi.fn() };
+  const residents = { saveContactDetails: vi.fn() };
   const service = new ChatIntakeService(
     channels as unknown as ChannelsService,
     intake as unknown as IntakeService,
@@ -80,6 +81,7 @@ describe('ChatIntakeService', () => {
     geocoding as unknown as GeocodingService,
     classifier,
     info as unknown as InfoService,
+    residents as unknown as ResidentsService,
   );
   const recorded = { residentId: 'resident-1', messageId: 'msg-1' };
   const options = { reportId: 'report-1' };
@@ -795,10 +797,9 @@ describe('ChatIntakeService', () => {
   it('saves the contact number on the resident and shows the review card', async () => {
     followUp(['contactNumber']);
     await service.handle('messenger', recorded, '+63 917 123 4567', thread);
-    expect(intake.saveContactNumber).toHaveBeenCalledWith(
-      'resident-1',
-      '09171234567',
-    );
+    expect(residents.saveContactDetails).toHaveBeenCalledWith('resident-1', {
+      contactNumber: '09171234567',
+    });
     expect(thread.setState).toHaveBeenCalledWith({
       review: { reportId: 'report-1', step: 'card' },
     });

@@ -13,6 +13,7 @@ import {
 } from '@repo/shared';
 import { BarangayService } from '../geo/barangay.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
+import { ResidentsService } from '../residents/residents.service.js';
 // The feed belongs to triage (docs/intake.md, docs/realtime.md); intake only pushes new reports to it.
 import { ReportsService } from '../triage/reports.service.js';
 import {
@@ -46,6 +47,7 @@ export class IntakeService {
     private readonly realtime: RealtimeService,
     private readonly reports: ReportsService,
     private readonly barangays: BarangayService,
+    private readonly residents: ResidentsService,
   ) {}
 
   /**
@@ -79,8 +81,8 @@ export class IntakeService {
       (input.location &&
         (await this.barangays.findContaining(input.location))?.id);
     const created = await this.repository.transaction(async (tx) => {
-      const residentId = await this.repository.insertResident(
-        contactNumber,
+      const residentId = await this.residents.createResident(
+        { contactNumber },
         tx,
       );
       return this.repository.insertReport(
@@ -221,11 +223,6 @@ export class IntakeService {
       await this.repository.lock(`victims:${reportId}`, tx);
       return fn();
     });
-  }
-
-  // TODO(#99): save through the profile service once it lands.
-  async saveContactNumber(residentId: string, contactNumber: string) {
-    await this.repository.updateContactNumber(residentId, contactNumber);
   }
 
   /** Active incident types, by name. */

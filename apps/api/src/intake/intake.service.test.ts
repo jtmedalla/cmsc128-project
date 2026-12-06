@@ -3,6 +3,7 @@ import type { ReportFeedItem, WebReport } from '@repo/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BarangayService } from '../geo/barangay.service.js';
 import type { RealtimeService } from '../realtime/realtime.service.js';
+import type { ResidentsService } from '../residents/residents.service.js';
 import type { ReportsService } from '../triage/reports.service.js';
 import { IntakeService } from './intake.service.js';
 import type { IntakeRepository } from './intake.repository.js';
@@ -18,7 +19,6 @@ const repository = {
   findOpenReport: vi.fn(),
   findLastPendingReport: vi.fn(),
   linkMessage: vi.fn(),
-  insertResident: vi.fn(),
   cancelReport: vi.fn(),
 };
 const asRepository = repository as unknown as IntakeRepository;
@@ -30,6 +30,10 @@ const asReports = reports as unknown as ReportsService;
 /** Geo's containment lookup, for a shared location without a barangay. */
 const barangays = { findContaining: vi.fn() };
 const asBarangays = barangays as unknown as BarangayService;
+
+/** The profile service, which saves the `/report` form's sender. */
+const residents = { createResident: vi.fn() };
+const asResidents = residents as unknown as ResidentsService;
 
 const id = '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b';
 const createdAt = new Date('2026-10-29T08:30:00.000Z');
@@ -65,6 +69,7 @@ describe('IntakeService.createReport', () => {
       realtime as unknown as RealtimeService,
       asReports,
       asBarangays,
+      asResidents,
     );
 
     const input = { residentId: id, sourceChannel: 'messenger' } as const;
@@ -88,6 +93,7 @@ describe('IntakeService.receiveMessage', () => {
     realtime as unknown as RealtimeService,
     asReports,
     asBarangays,
+    asResidents,
   );
   const input = {
     residentId: id,
@@ -159,6 +165,7 @@ describe('IntakeService.createWebReport', () => {
     realtime as unknown as RealtimeService,
     asReports,
     asBarangays,
+    asResidents,
   );
   const residentId = 'c0ffee00-0000-4000-8000-000000000001';
   const barangayId = 'c0ffee00-0000-4000-8000-000000000002';
@@ -172,7 +179,7 @@ describe('IntakeService.createWebReport', () => {
   afterEach(() => vi.clearAllMocks());
 
   it('files the report on the web channel under a new resident with the number', async () => {
-    repository.insertResident.mockResolvedValue(residentId);
+    residents.createResident.mockResolvedValue(residentId);
     repository.insertReport.mockResolvedValue({ id, trackingToken: 'tok' });
     reports.findFeedItem.mockResolvedValue(item);
 
@@ -180,7 +187,10 @@ describe('IntakeService.createWebReport', () => {
       id,
       trackingToken: 'tok',
     });
-    expect(repository.insertResident).toHaveBeenCalledWith('09171234567', tx);
+    expect(residents.createResident).toHaveBeenCalledWith(
+      { contactNumber: '09171234567' },
+      tx,
+    );
     expect(repository.insertReport).toHaveBeenCalledWith(
       expect.objectContaining({
         residentId,
@@ -196,7 +206,7 @@ describe('IntakeService.createWebReport', () => {
   });
 
   it('places a shared location without a barangay in the barangay it falls in', async () => {
-    repository.insertResident.mockResolvedValue(residentId);
+    residents.createResident.mockResolvedValue(residentId);
     repository.insertReport.mockResolvedValue({ id, trackingToken: 'tok' });
     reports.findFeedItem.mockResolvedValue(item);
     barangays.findContaining.mockResolvedValue({ id: barangayId });
@@ -211,7 +221,7 @@ describe('IntakeService.createWebReport', () => {
   });
 
   it('keeps the barangay the resident chose', async () => {
-    repository.insertResident.mockResolvedValue(residentId);
+    residents.createResident.mockResolvedValue(residentId);
     repository.insertReport.mockResolvedValue({ id, trackingToken: 'tok' });
     reports.findFeedItem.mockResolvedValue(item);
 
@@ -225,7 +235,7 @@ describe('IntakeService.createWebReport', () => {
   });
 
   it('still returns the tracking token when publishing the feed item fails', async () => {
-    repository.insertResident.mockResolvedValue(residentId);
+    residents.createResident.mockResolvedValue(residentId);
     repository.insertReport.mockResolvedValue({ id, trackingToken: 'tok' });
     reports.findFeedItem.mockRejectedValue(new Error('feed down'));
     const log = vi
@@ -251,6 +261,7 @@ describe('IntakeService.hasOpenReport', () => {
     { toDashboard: vi.fn() } as unknown as RealtimeService,
     asReports,
     asBarangays,
+    asResidents,
   );
 
   afterEach(() => vi.clearAllMocks());
@@ -273,6 +284,7 @@ describe('IntakeService.reopenToCancel', () => {
     { toDashboard: vi.fn() } as unknown as RealtimeService,
     asReports,
     asBarangays,
+    asResidents,
   );
   const message = {
     residentId: id,
@@ -303,6 +315,7 @@ describe('IntakeService.cancelReport', () => {
     realtime as unknown as RealtimeService,
     asReports,
     asBarangays,
+    asResidents,
   );
 
   afterEach(() => vi.clearAllMocks());

@@ -36,7 +36,7 @@ The dashboard header's New report button opens the form from any page and, once 
 
 ### From the report form
 
-`POST /intake/web-reports` is public and files a report from `/report` (FR39), for residents without Messenger. The body is `webReportInputSchema`: the dashboard fields without the incident time, plus a required `contactNumber` (PH mobile, `contactNumberSchema`) and an optional `isProxy`, which the form asks as "Did this happen to you?". The report gets `source_channel` `web` and a new resident holding the number. Residents are never matched by number, so typing someone else's number can't add a report to their profile. A pinned point with no barangay gets the barangay it falls in. The route returns `{ trackingToken }`.
+`POST /intake/web-reports` is public and files a report from `/report` (FR39), for residents without Messenger. The body is `webReportInputSchema`: the dashboard fields without the incident time, plus a required `contactNumber` (PH mobile, `contactNumberSchema`) and an optional `isProxy`, which the form asks as "Did this happen to you?". The report gets `source_channel` `web` and a new resident holding the number, created through `ResidentsService.createResident` in the report's transaction. Residents are never matched by number, so typing someone else's number can't add a report to their profile. A pinned point with no barangay gets the barangay it falls in. The route returns `{ trackingToken }`.
 
 It's rate limited per IP to 5 a minute and 30 an hour (429 over that), loose enough for residents behind one carrier or barangay hall IP. The page uses geo's `LocationPicker` like the dashboard form, and after sending shows the `/status/:token` link, the tracking code and the hotlines.
 
@@ -194,7 +194,7 @@ Once nothing is missing, the bot sums up the report (`formatReview`: what happen
 
 Sending "New report" (`NEW_REPORT_CHOICE`, tapped or typed in any case) starts a new report through `receiveMessage({ newReport: true })`, even mid-intake. The bot then asks its questions from the start, skipping the contact number it already has. This lets one sender, such as a barangay official, report several incidents in a row.
 
-Answers go through `IntakeService.answer`, which emits `report:updated`. The contact number is saved on the resident, so their next report skips it.
+Answers go through `IntakeService.answer`, which emits `report:updated`. The contact number is saved on the resident through `ResidentsService.saveContactDetails` (see [residents.md](residents.md#contact-details)), so their next report skips it.
 
 ### From known fields
 

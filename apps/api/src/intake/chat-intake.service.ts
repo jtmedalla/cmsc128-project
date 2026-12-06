@@ -13,6 +13,7 @@ import {
 import { BarangayService } from '../geo/barangay.service.js';
 import { GeocodingService } from '../geo/geocoding.service.js';
 import { InfoService } from '../info/info.service.js';
+import { ResidentsService } from '../residents/residents.service.js';
 import {
   ACCEPT_CONFIDENCE,
   type ClassifiedMessage,
@@ -98,8 +99,9 @@ export class ChatIntakeService implements OnModuleInit {
     geocoding: GeocodingService,
     @Inject(MESSAGE_CLASSIFIER) private readonly classifier: MessageClassifier,
     private readonly info: InfoService,
+    residents: ResidentsService,
   ) {
-    this.deps = { intake, barangays, geocoding };
+    this.deps = { intake, barangays, geocoding, residents };
   }
 
   onModuleInit() {

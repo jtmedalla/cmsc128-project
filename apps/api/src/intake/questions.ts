@@ -21,6 +21,7 @@ import {
 } from '@repo/shared';
 import type { BarangayService } from '../geo/barangay.service.js';
 import type { GeocodingService } from '../geo/geocoding.service.js';
+import type { ResidentsService } from '../residents/residents.service.js';
 import type { IntakeService } from './intake.service.js';
 
 /** Where a report is, as an answer or correction sets it. */
@@ -43,7 +44,7 @@ export async function correctPlace(
   written: string | null,
   place: string | null,
   current: string | null,
-  { barangays, geocoding }: QuestionDeps,
+  { barangays, geocoding }: Pick<QuestionDeps, 'barangays' | 'geocoding'>,
 ): Promise<CorrectedPlace | null> {
   const found = written ? await barangays.findIn(written) : null;
   const named =
@@ -72,6 +73,7 @@ export interface QuestionDeps {
   intake: IntakeService;
   barangays: BarangayService;
   geocoding: GeocodingService;
+  residents: ResidentsService;
 }
 
 export interface Question {
@@ -156,7 +158,6 @@ export const QUESTIONS: Record<Exclude<IntakeField, 'victims'>, Question> = {
       if (again) {
         const { barangayId } = await intake.reviewSummary(turn.reportId);
         const place = await correctPlace(text, text, text, barangayId, {
-          intake,
           barangays,
           geocoding,
         });
@@ -204,10 +205,12 @@ export const QUESTIONS: Record<Exclude<IntakeField, 'victims'>, Question> = {
   contactNumber: {
     ask: 'What number can responders call you on?',
     retry: 'Please send a mobile number like 09171234567.',
-    async answer(text, turn, { intake }) {
+    async answer(text, turn, { residents }) {
       const parsed = contactNumberSchema.safeParse(text);
       if (!parsed.success) return false;
-      await intake.saveContactNumber(turn.residentId, parsed.data);
+      await residents.saveContactDetails(turn.residentId, {
+        contactNumber: parsed.data,
+      });
       return true;
     },
   },
