@@ -280,7 +280,7 @@ flowchart TD
 flowchart TD
     subgraph RSP["Responder"]
         A(["Draft an advisory<br/>or survey"])
-        B["Pick a target: whole municipality,<br/>or by barangay or hazard"]
+        B["Pick a target: whole municipality,<br/>by barangay,<br>land type or hazard"]
         C["Send"]
         K(["See delivery counts"])
         V["See survey results and<br/>non-respondents"]:::stretch
