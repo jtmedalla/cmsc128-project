@@ -44,7 +44,6 @@ describe('reportInputSchema', () => {
     ).toEqual({
       residentId,
       sourceChannel: 'messenger',
-      isProxy: false,
       victims: [],
       messageIds: [],
       parsedAutomatically: false,

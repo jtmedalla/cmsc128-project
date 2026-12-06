@@ -83,8 +83,23 @@ describe('ReportPage', () => {
       barangayId: null,
       locationText: null,
       location: null,
+      isProxy: null,
       anyoneHurt: null,
       victims: [],
+    });
+  });
+
+  it('sends a report made for someone else', async () => {
+    respondWith(201, { trackingToken: 'tok' });
+    renderWithProviders(<ReportPage />, { queryClient: seeded() });
+
+    await typeNumber('09171234567');
+    fireEvent.click(screen.getByRole('button', { name: 'For someone else' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send report' }));
+
+    await screen.findByRole('heading', { name: 'Report sent' });
+    expect(JSON.parse(post()![1]!.body as string)).toMatchObject({
+      isProxy: true,
     });
   });
 

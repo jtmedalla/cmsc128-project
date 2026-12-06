@@ -21,7 +21,8 @@ export const reportInputSchema = z
     /** The responder who logged it from the dashboard. */
     createdBy: z.string().min(1).nullish(),
     sourceChannel: sourceChannelSchema,
-    isProxy: z.boolean().default(false),
+    /** True when it's about someone else; null until the reporter says. */
+    isProxy: z.boolean().nullish(),
     incidentTypeId: z.uuid().nullish(),
     severity: severityLevelSchema.nullish(),
     barangayId: z.uuid().nullish(),
@@ -83,7 +84,10 @@ export const createdReportSchema = z.object({ id: z.uuid() });
  */
 export const webReportInputSchema = dashboardReportInputSchema
   .omit({ incidentAt: true })
-  .extend({ contactNumber: contactNumberSchema });
+  .extend({
+    contactNumber: contactNumberSchema,
+    isProxy: z.boolean().nullish(),
+  });
 export type WebReportInput = z.input<typeof webReportInputSchema>;
 export type WebReport = z.output<typeof webReportInputSchema>;
 

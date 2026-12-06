@@ -15,7 +15,8 @@ import { parseConfidenceSchema } from '../intake/parsed.js';
 export const reportFeedItemSchema = z.object({
   id: z.uuid(),
   status: reportStatusSchema,
-  isProxy: z.boolean(),
+  /** About someone else; null when the reporter hasn't said. */
+  isProxy: z.boolean().nullable(),
   incidentType: z
     .object({ id: z.uuid(), code: z.string(), name: z.string() })
     .nullable(),

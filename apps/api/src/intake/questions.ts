@@ -10,8 +10,10 @@ import {
   type AgeRange,
   parseAgeRange,
   parseAnyoneHurt,
+  parseIsProxy,
   parseSeverity,
   parseSex,
+  PROXY_LABELS,
   SEVERITY_LABELS,
   SEX_LABELS,
   type Sex,
@@ -206,6 +208,19 @@ export const QUESTIONS: Record<Exclude<IntakeField, 'victims'>, Question> = {
       const parsed = contactNumberSchema.safeParse(text);
       if (!parsed.success) return false;
       await intake.saveContactNumber(turn.residentId, parsed.data);
+      return true;
+    },
+  },
+
+  // The report stays under the sender either way (FR8).
+  isProxy: {
+    ask: 'Did this happen to you, or are you reporting for someone else?',
+    retry: 'Please tap one.',
+    choices: () => [PROXY_LABELS.false, PROXY_LABELS.true],
+    async answer(text, turn, { intake }) {
+      const isProxy = parseIsProxy(text);
+      if (isProxy === null) return false;
+      await intake.answer(turn.reportId, { isProxy });
       return true;
     },
   },

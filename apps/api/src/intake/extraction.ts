@@ -87,7 +87,7 @@ export class ExtractionSpecService {
         isProxy: {
           type: 'boolean',
           instructions:
-            'True when the sender reports for someone else, false when it happened to them.',
+            "True when the sender reports for someone else, false when it happened to them, null when the message doesn't say.",
         },
         hurtCount: {
           type: 'integer',

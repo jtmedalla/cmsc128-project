@@ -170,6 +170,7 @@ export class IntakeService {
       victims:
         progress.anyoneHurt !== 'yes' || progress.hasVictims ? true : null,
       contactNumber: progress.contactNumber,
+      isProxy: progress.isProxy,
     };
     return INTAKE_FIELDS.filter((field) => known[field] == null);
   }

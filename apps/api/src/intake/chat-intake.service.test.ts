@@ -46,6 +46,7 @@ const ALL: IntakeField[] = [
   'anyoneHurt',
   'victims',
   'contactNumber',
+  'isProxy',
 ];
 
 describe('ChatIntakeService', () => {
@@ -140,6 +141,7 @@ describe('ChatIntakeService', () => {
     anyoneHurt: 'yes',
     victimCount: 2,
     contactNumber: '09171234567',
+    isProxy: false,
   };
 
   /** At the review card, or the step after it. */
@@ -818,6 +820,7 @@ describe('ChatIntakeService', () => {
           'How serious: High',
           'Anyone hurt: Yes, 2 people',
           'Contact number: 09171234567',
+          'Who it happened to: You',
         ].join('\n'),
       );
       expect(
@@ -1342,6 +1345,30 @@ describe('ChatIntakeService', () => {
       expect(intake.cancelReport).not.toHaveBeenCalled();
       expect(sent()).toEqual([FOLLOW_UP_REPLY]);
     });
+  });
+
+  it('asks whether it happened to the sender, with both answers as taps', async () => {
+    followUp(['contactNumber', 'isProxy']);
+    await service.handle('messenger', recorded, '09171234567', thread);
+    expect(channels.send).toHaveBeenLastCalledWith(
+      'resident-1',
+      'messenger',
+      QUESTIONS.isProxy.ask,
+      { ...options, choices: ['It happened to me', 'For someone else'] },
+    );
+  });
+
+  it('records a report made for someone else and shows the review card', async () => {
+    followUp(['isProxy']);
+    await service.handle('messenger', recorded, 'For someone else', thread);
+    expect(intake.answer).toHaveBeenCalledWith('report-1', { isProxy: true });
+    expect(sent()).toEqual([formatReview(summary)]);
+  });
+
+  it('records a report about the sender', async () => {
+    followUp(['isProxy']);
+    await service.handle('messenger', recorded, 'ako', thread);
+    expect(intake.answer).toHaveBeenCalledWith('report-1', { isProxy: false });
   });
 
   it('starts another report on request', async () => {

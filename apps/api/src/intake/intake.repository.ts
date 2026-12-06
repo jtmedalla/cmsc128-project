@@ -37,6 +37,7 @@ export type IntakeAnswers = Partial<
     | 'location'
     | 'severity'
     | 'anyoneHurt'
+    | 'isProxy'
   >
 >;
 
@@ -45,7 +46,7 @@ export type ParsedAnswers = IntakeAnswers &
   Partial<
     Pick<
       typeof report.$inferInsert,
-      'incidentAt' | 'isProxy' | 'parsedAutomatically' | 'parseConfidence'
+      'incidentAt' | 'parsedAutomatically' | 'parseConfidence'
     >
   >;
 
@@ -55,6 +56,7 @@ export interface IntakeProgress {
   barangayId: string | null;
   severity: string | null;
   anyoneHurt: string | null;
+  isProxy: boolean | null;
   hasVictims: boolean;
   contactNumber: string | null;
 }
@@ -70,6 +72,7 @@ export interface ReviewSummary {
   anyoneHurt: AnyoneHurt | null;
   victimCount: number;
   contactNumber: string | null;
+  isProxy: boolean | null;
 }
 
 /**
@@ -271,6 +274,7 @@ export class IntakeRepository {
         locationText: true,
         severity: true,
         anyoneHurt: true,
+        isProxy: true,
       },
       with: {
         incidentType: { columns: { name: true } },
@@ -290,6 +294,7 @@ export class IntakeRepository {
       anyoneHurt: row.anyoneHurt,
       victimCount: row.victims.length,
       contactNumber: row.resident?.contactNumber ?? null,
+      isProxy: row.isProxy,
     };
   }
 
@@ -302,6 +307,7 @@ export class IntakeRepository {
         barangayId: true,
         severity: true,
         anyoneHurt: true,
+        isProxy: true,
       },
       with: {
         resident: { columns: { contactNumber: true } },
