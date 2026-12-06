@@ -16,7 +16,9 @@ describe('ResidentReportsCard', () => {
       },
     ]);
     renderWithProviders(<ResidentReportsCard residentId={id} />);
-    const link = await screen.findByRole('link', { name: 'Open full report' });
+    const link = await screen.findByRole('button', {
+      name: 'Open full report',
+    });
     expect(link.getAttribute('href')).toBe(`/dashboard/incidents/${id}`);
   });
 
