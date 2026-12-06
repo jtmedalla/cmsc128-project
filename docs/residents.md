@@ -13,17 +13,17 @@ All need a signed-in responder or admin (`@Roles` on the controller); any other 
 - `GET /residents`: every resident as a `residentListItemSchema`, ordered by name. Carries the barangay name, report count and last messaged time.
 - `GET /residents/:id`: one resident as `residentProfileSchema`, the list item plus `age`, `sex` and `locationText`. 400 for a malformed ID, 404 when no resident has it. Keep it off public pages as it carries the contact number.
 - `PUT /residents/:id`: replaces a resident's editable details and returns the saved profile as `residentProfileSchema`. 400 for a malformed ID or invalid body, 404 when no resident has that ID. Any signed-in responder or admin can edit (`@Roles` on the controller).
-- `GET /residents/:id/edits`: every edit on the profile as `residentEditSchema` with new field value and old field value, user that did the edit, and date of editing, sorted by newest edit. 400 for a malformed ID, 404 when no resident has that ID.
+- `GET /residents/:id/edits`: every edit on the profile as `residentEditSchema` with new field value and old field value, user that did the edit (null when the resident made it from chat), and date of editing, sorted by newest edit. 400 for a malformed ID, 404 when no resident has that ID.
 - `GET /residents/:id/reports`: the resident's reports as `residentReportSchema` rows (`id`, `status`, `severity`, `createdAt`), newest first, invalid ones included. 400 for a malformed ID; 404 for an unknown resident.
 
 `ResidentsService` keeps the shared columns in `listColumns` so the list and the profile don't drift.
 
-## Contact details
+## Details from residents
 
-`ResidentsService` owns the name, contact number and barangay residents give while reporting. Other modules don't write them directly; intake and the `/report` form call it (`ResidentsModule` exports the service).
+`ResidentsService` owns what residents tell MIGO about themselves: name, contact number, age, sex, home address and its barangay (`ResidentDetails`). Other modules don't write them directly; intake, profile chat and the `/report` form call it (`ResidentsModule` exports the service).
 
-- `contactDetails(id)`: the saved `{ name, contactNumber, barangayId }`, or null for an unknown resident. Intake reads it so it doesn't ask for a saved detail again.
-- `saveContactDetails(id, details)`: saves the fields given and keeps the rest, so the profile holds the latest of each. Not audited in `ResidentEdit`, which records responders' edits.
+- `details(id)`: the saved details, or null for an unknown resident. Intake reads it so it doesn't ask for a saved detail again.
+- `saveDetails(id, details)`: saves the fields given and keeps the rest, so the profile holds the latest of each. Each changed field gets a `ResidentEdit` row with a null `responder_id`, which the edit history shows as "Resident". The barangay isn't logged, since it follows the address. 404 for an unknown resident.
 - `createResident(details, tx?)`: a new resident with those details, inside the caller's transaction when given one.
 
 ## Dashboard
@@ -45,7 +45,7 @@ The profile page's **Edit profile** button opens a dialog (`apps/web/src/feature
 - `useUpdateResident` (`features/residents/mutations.ts`) sends the request, then invalidates `residentQueries.all()`. That refreshes the directory and the profile.
 - The form mounts only while the dialog is open, so each edit starts from current data and cancelled edits are discarded.
 - Contact numbers go through `contactNumberSchema`, so `+63 909-992-3581` is saved as `09099923581`, the same as in chat. The saved number is what the next report reuses.
-- Edits are audited with one row per changed field, written in the update transaction, no-op saves record nothing.
+- Edits are audited with one row per changed field, written in the update transaction, no-op saves record nothing. Changes residents make from chat are audited the same way, with no responder.
 
 ## Contracts
 

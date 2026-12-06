@@ -1,5 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { residentEditValueSchema, type ResidentUpdate } from '@repo/shared';
+import {
+  residentEditValueSchema,
+  type ResidentUpdate,
+  residentUpdateSchema,
+} from '@repo/shared';
 import { asc, countDistinct, desc, eq, max } from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
@@ -26,17 +30,22 @@ const listColumns = {
   lastMessaged: max(residentChannel.lastInboundAt),
 };
 
-/** What residents give when they report, saved and reused on their next report. */
-const contactColumns = {
+/** Details residents give in chat, saved and reused on their next reports. */
+const detailColumns = {
   name: resident.name,
   contactNumber: resident.contactNumber,
+  age: resident.age,
+  sex: resident.sex,
+  locationText: resident.locationText,
   barangayId: resident.barangayId,
 };
 
-export type ContactDetails = Pick<
+export type ResidentDetails = Pick<
   typeof resident.$inferSelect,
-  keyof typeof contactColumns
+  keyof typeof detailColumns
 >;
+
+const editableFields = new Set<string>(residentUpdateSchema.keyof().options);
 
 /** jsonb is unchecked; a value of the wrong shape becomes null instead of a 500. */
 function checkValue(value: unknown) {
@@ -115,17 +124,17 @@ export class ResidentsRepository {
     });
   }
 
-  /** A resident's name, contact number and barangay, or null. */
-  async findContactDetails(id: string) {
+  /** A resident's details, or null. */
+  async findDetails(id: string) {
     const [row] = await this.db
-      .select(contactColumns)
+      .select(detailColumns)
       .from(resident)
       .where(eq(resident.id, id));
     return row ?? null;
   }
 
   /** A new resident with `details`; returns their ID. */
-  async insert(details: Partial<ContactDetails>, tx: Executor = this.db) {
+  async insert(details: Partial<ResidentDetails>, tx: Executor = this.db) {
     const [created] = await tx
       .insert(resident)
       .values(details)
@@ -133,12 +142,46 @@ export class ResidentsRepository {
     return created!.id;
   }
 
-  /** Saves the given details; fields left out keep their value. */
-  async updateContactDetails(id: string, details: Partial<ContactDetails>) {
-    await this.db.update(resident).set(details).where(eq(resident.id, id));
+  /**
+   * Saves the details a resident gave; fields left out keep their value.
+   * Each changed field a responder can also edit gets a `ResidentEdit` row
+   * with no responder, in the same transaction. Null when no resident has the ID.
+   */
+  async saveDetails(id: string, details: Partial<ResidentDetails>) {
+    return this.db.transaction(async (tx) => {
+      const [current] = await tx
+        .select(detailColumns)
+        .from(resident)
+        .where(eq(resident.id, id))
+        .for('update');
+      if (!current) return null;
+
+      const changed = (
+        Object.keys(details) as (keyof ResidentDetails)[]
+      ).filter(
+        (field) =>
+          details[field] !== undefined && details[field] !== current[field],
+      );
+      if (!changed.length) return { id };
+      await tx.update(resident).set(details).where(eq(resident.id, id));
+      // The barangay follows the address, whose change is already logged.
+      const logged = changed.filter((field) => editableFields.has(field));
+      if (logged.length) {
+        await tx.insert(residentEdit).values(
+          logged.map((field) => ({
+            residentId: id,
+            responderId: null,
+            field,
+            oldValue: current[field],
+            newValue: details[field],
+          })),
+        );
+      }
+      return { id };
+    });
   }
 
-  /** A resident's edits, newest first, with the responder's name. */
+  /** A resident's edits, newest first, with the responder's name; null when the resident made it. */
   async findEdits(id: string) {
     const rows = await this.db
       .select({
@@ -150,7 +193,7 @@ export class ResidentsRepository {
         editedAt: residentEdit.editedAt,
       })
       .from(residentEdit)
-      .innerJoin(user, eq(user.id, residentEdit.responderId))
+      .leftJoin(user, eq(user.id, residentEdit.responderId))
       .where(eq(residentEdit.residentId, id))
       .orderBy(desc(residentEdit.editedAt));
     return rows.map((row) => ({

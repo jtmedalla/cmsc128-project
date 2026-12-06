@@ -8,11 +8,11 @@ import {
 } from '@repo/shared';
 import type { Executor } from '../database/transaction.js';
 import {
-  type ContactDetails,
+  type ResidentDetails,
   ResidentsRepository,
 } from './residents.repository.js';
 
-export type { ContactDetails } from './residents.repository.js';
+export type { ResidentDetails } from './residents.repository.js';
 
 @Injectable()
 export class ResidentsService {
@@ -37,27 +37,29 @@ export class ResidentsService {
   }
 
   /**
-   * The name, contact number and barangay a resident gave before, so intake
-   * doesn't ask for them again. Null for an unknown resident.
+   * What a resident told MIGO about themselves, so intake doesn't ask it
+   * again. Null for an unknown resident.
    */
-  contactDetails(id: string): Promise<ContactDetails | null> {
-    return this.repository.findContactDetails(id);
+  details(id: string): Promise<ResidentDetails | null> {
+    return this.repository.findDetails(id);
   }
 
   /**
-   * Saves details a resident gives while reporting. Fields left out keep their
-   * saved value, so the profile holds the latest of each. Unlike a
-   * responder's edit, it isn't recorded in `ResidentEdit`.
+   * Saves details a resident gives in chat. Fields left out keep their saved
+   * value, so the profile holds the latest of each. Changes are recorded in
+   * `ResidentEdit` with no responder.
    */
-  saveContactDetails(id: string, details: Partial<ContactDetails>) {
-    return this.repository.updateContactDetails(id, details);
+  async saveDetails(id: string, details: Partial<ResidentDetails>) {
+    if (!(await this.repository.saveDetails(id, details))) {
+      throw new NotFoundException('Resident not found');
+    }
   }
 
   /**
    * A new resident with `details`, such as the sender of a `/report` form.
    * Joins the caller's transaction when given `tx`. Returns their ID.
    */
-  createResident(details: Partial<ContactDetails>, tx?: Executor) {
+  createResident(details: Partial<ResidentDetails>, tx?: Executor) {
     return this.repository.insert(details, tx);
   }
 

@@ -73,7 +73,7 @@ describe('ChatIntakeService', () => {
   const geocoding = { geocode: vi.fn() };
   const classifier = { classify: vi.fn() };
   const info = { answer: vi.fn() };
-  const residents = { saveContactDetails: vi.fn() };
+  const residents = { saveDetails: vi.fn() };
   const service = new ChatIntakeService(
     channels as unknown as ChannelsService,
     intake as unknown as IntakeService,
@@ -797,7 +797,7 @@ describe('ChatIntakeService', () => {
   it('saves the contact number on the resident and shows the review card', async () => {
     followUp(['contactNumber']);
     await service.handle('messenger', recorded, '+63 917 123 4567', thread);
-    expect(residents.saveContactDetails).toHaveBeenCalledWith('resident-1', {
+    expect(residents.saveDetails).toHaveBeenCalledWith('resident-1', {
       contactNumber: '09171234567',
     });
     expect(thread.setState).toHaveBeenCalledWith({

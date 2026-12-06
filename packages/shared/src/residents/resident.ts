@@ -47,7 +47,8 @@ export const residentEditValueSchema = z
 
 export const residentEditSchema = z.object({
   id: z.uuid(),
-  responder: z.object({ id: z.string(), name: z.string() }),
+  /** Null when the resident made the change, from chat. */
+  responder: z.object({ id: z.string(), name: z.string() }).nullable(),
   /** A `residentUpdateSchema` key; a string so old rows survive a rename. */
   field: z.string(),
   oldValue: residentEditValueSchema,

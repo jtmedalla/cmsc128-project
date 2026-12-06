@@ -194,7 +194,7 @@ Once nothing is missing, the bot sums up the report (`formatReview`: what happen
 
 Sending "New report" (`NEW_REPORT_CHOICE`, tapped or typed in any case) starts a new report through `receiveMessage({ newReport: true })`, even mid-intake. The bot then asks its questions from the start, skipping the contact number it already has. This lets one sender, such as a barangay official, report several incidents in a row.
 
-Answers go through `IntakeService.answer`, which emits `report:updated`. The contact number is saved on the resident through `ResidentsService.saveContactDetails` (see [residents.md](residents.md#contact-details)), so their next report skips it.
+Answers go through `IntakeService.answer`, which emits `report:updated`. The contact number is saved on the resident through `ResidentsService.saveDetails` (see [residents.md](residents.md#details-from-residents)), so their next report skips it.
 
 ### From known fields
 

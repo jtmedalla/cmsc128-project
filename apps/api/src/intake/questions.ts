@@ -208,7 +208,7 @@ export const QUESTIONS: Record<Exclude<IntakeField, 'victims'>, Question> = {
     async answer(text, turn, { residents }) {
       const parsed = contactNumberSchema.safeParse(text);
       if (!parsed.success) return false;
-      await residents.saveContactDetails(turn.residentId, {
+      await residents.saveDetails(turn.residentId, {
         contactNumber: parsed.data,
       });
       return true;

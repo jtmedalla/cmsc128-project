@@ -168,7 +168,7 @@ export class IntakeService {
   async missingFields(reportId: string): Promise<IntakeField[]> {
     const progress = await this.repository.findProgress(reportId);
     const profile = progress.residentId
-      ? await this.residents.contactDetails(progress.residentId)
+      ? await this.residents.details(progress.residentId)
       : null;
     const known: Record<IntakeField, unknown> = {
       incidentType: progress.incidentTypeId,

@@ -33,7 +33,7 @@ const barangays = { findContaining: vi.fn() };
 const asBarangays = barangays as unknown as BarangayService;
 
 /** The profile service, which saves the `/report` form's sender. */
-const residents = { createResident: vi.fn(), contactDetails: vi.fn() };
+const residents = { createResident: vi.fn(), details: vi.fn() };
 const asResidents = residents as unknown as ResidentsService;
 
 const id = '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b';
@@ -364,19 +364,19 @@ describe('IntakeService.missingFields', () => {
 
   it('skips the contact number saved on the profile', async () => {
     repository.findProgress.mockResolvedValue(progress);
-    residents.contactDetails.mockResolvedValue({
+    residents.details.mockResolvedValue({
       name: null,
       contactNumber: '09171234567',
       barangayId: null,
     });
 
     await expect(intake.missingFields(id)).resolves.toEqual([]);
-    expect(residents.contactDetails).toHaveBeenCalledWith(id);
+    expect(residents.details).toHaveBeenCalledWith(id);
   });
 
   it('asks for the contact number when the profile has none', async () => {
     repository.findProgress.mockResolvedValue(progress);
-    residents.contactDetails.mockResolvedValue({
+    residents.details.mockResolvedValue({
       name: 'Juan',
       contactNumber: null,
       barangayId: null,
