@@ -1,12 +1,14 @@
 import {
+  INVITE_TTL_DAYS,
   type InviteCreated,
   type UserRole,
   inviteCreateSchema,
   userRoleSchema,
 } from '@repo/shared';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, MailX } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -86,10 +88,23 @@ export function InviteDialog({
             <DialogHeader>
               <DialogTitle>Invite created</DialogTitle>
               <DialogDescription>
-                Send this link to {created.invite.email}. It works once, for 7
-                days, and won't be shown again.
+                {created.email === 'sent'
+                  ? `We emailed this link to ${created.invite.email}. You can also send it yourself.`
+                  : `Send this link to ${created.invite.email}.`}{' '}
+                It works once, for {INVITE_TTL_DAYS} days, and won't be shown
+                again.
               </DialogDescription>
             </DialogHeader>
+            {created.email !== 'sent' && (
+              <Alert>
+                <MailX />
+                <AlertDescription>
+                  {created.email === 'disabled'
+                    ? "The invite wasn't emailed: email isn't set up."
+                    : "The invite wasn't emailed: sending failed."}
+                </AlertDescription>
+              </Alert>
+            )}
             <InviteLink url={created.url} />
             <DialogFooter>
               <DialogClose render={<Button />}>Done</DialogClose>

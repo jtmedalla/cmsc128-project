@@ -95,10 +95,10 @@ describe('InvitesController', () => {
 
     it('returns the invite and its link, as the acting admin', async () => {
       const url = 'https://migo.example/invite/tok';
-      service.create.mockResolvedValue({ invite, url });
+      service.create.mockResolvedValue({ invite, url, email: 'sent' });
       const res = await post({ email: ' New@Example.com ', role: 'responder' });
       expect(res.status).toBe(201);
-      expect(res.body).toEqual({ invite: encoded, url });
+      expect(res.body).toEqual({ invite: encoded, url, email: 'sent' });
       expect(service.create).toHaveBeenCalledWith(
         { email: 'new@example.com', role: 'responder' },
         admin.userId,

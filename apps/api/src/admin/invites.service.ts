@@ -11,11 +11,13 @@ import {
   type InviteCreate,
   type InviteCreated,
   type InvitePreview,
+  type UserRole,
 } from '@repo/shared';
 import { AuthService } from '@thallesp/nestjs-better-auth';
 import { APIError } from 'better-auth/api';
 import type { auth } from '../auth/auth.js';
 import { env } from '../config/env.js';
+import { Mailer } from '../mail/mailer.js';
 import { InvitesRepository } from './invites.repository.js';
 
 /** Only the token's hash is stored, so a leaked database can't sign anyone up. */
@@ -26,11 +28,30 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const INVALID_LINK = 'This invite link is invalid, expired or already used';
 
+function inviteEmail(to: string, role: UserRole, url: string) {
+  const as = role === 'admin' ? 'an admin' : 'a responder';
+  return {
+    to,
+    subject: 'Your invite to the MIGO dashboard',
+    text: [
+      `You're invited to the MIGO dashboard of MDRRMO Miagao as ${as}.`,
+      `Set your name and password here: ${url}`,
+      `The link works once, for ${INVITE_TTL_DAYS} days. If you weren't expecting this, ignore this email.`,
+    ].join('\n\n'),
+    html: [
+      `<p>You're invited to the MIGO dashboard of MDRRMO Miagao as ${as}.</p>`,
+      `<p><a href="${url}">Set your name and password</a></p>`,
+      `<p>The link works once, for ${INVITE_TTL_DAYS} days. If you weren't expecting this, ignore this email.</p>`,
+    ].join(''),
+  };
+}
+
 @Injectable()
 export class InvitesService {
   constructor(
     private readonly repository: InvitesRepository,
     private readonly authService: AuthService<typeof auth>,
+    private readonly mailer: Mailer,
   ) {}
 
   list(): Promise<Invite[]> {
@@ -38,8 +59,9 @@ export class InvitesService {
   }
 
   /**
-   * Invites an email that has no account and no open invite. The link carries
-   * the only copy of the token, so it can't be shown again.
+   * Invites an email that has no account and no open invite, and emails the
+   * link when email is set up. The link carries the only copy of the token,
+   * so it can't be shown again; a failed email never undoes the invite.
    */
   async create(
     { email, role }: InviteCreate,
@@ -59,7 +81,9 @@ export class InvitesService {
     if (!invite) {
       throw new ConflictException('This email already has a pending invite');
     }
-    return { invite, url: `${env.WEB_URL}/invite/${token}` };
+    const url = `${env.WEB_URL}/invite/${token}`;
+    const { status } = await this.mailer.send(inviteEmail(email, role, url));
+    return { invite, url, email: status };
   }
 
   async revoke(id: string): Promise<void> {

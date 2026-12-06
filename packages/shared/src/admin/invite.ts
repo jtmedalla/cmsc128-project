@@ -30,10 +30,18 @@ export const inviteCreateSchema = z.object({
 });
 export type InviteCreate = z.infer<typeof inviteCreateSchema>;
 
+/**
+ * Whether the link was emailed: `disabled` when email isn't set up, `failed`
+ * when the send didn't go through. The invite exists either way.
+ */
+export const inviteEmailStatusSchema = z.enum(['sent', 'disabled', 'failed']);
+export type InviteEmailStatus = z.infer<typeof inviteEmailStatusSchema>;
+
 /** A new invite and its link, which is shown only this once. */
 export const inviteCreatedSchema = z.object({
   invite: inviteSchema,
   url: z.url(),
+  email: inviteEmailStatusSchema,
 });
 export type InviteCreated = z.output<typeof inviteCreatedSchema>;
 

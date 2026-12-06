@@ -113,7 +113,11 @@ describe('UsersPage', () => {
       {},
       {
         status: 201,
-        body: { invite: { ...invite, email: 'nia@example.com' }, url },
+        body: {
+          invite: { ...invite, email: 'nia@example.com' },
+          url,
+          email: 'sent',
+        },
       },
     );
     render();
@@ -126,11 +130,38 @@ describe('UsersPage', () => {
     expect(
       ((await screen.findByLabelText('Invite link')) as HTMLInputElement).value,
     ).toBe(url);
+    expect(
+      screen.getByText(/We emailed this link to nia@example.com/),
+    ).toBeTruthy();
     const [, init] = fetch.mock.calls.find(([, i]) => i?.method === 'POST')!;
     expect(JSON.parse(init!.body as string)).toEqual({
       email: 'nia@example.com',
       role: 'responder',
     });
+  });
+
+  it("says when the link wasn't emailed", async () => {
+    stubApi(
+      {},
+      {
+        status: 201,
+        body: {
+          invite,
+          url: 'http://localhost:5173/invite/tok',
+          email: 'failed',
+        },
+      },
+    );
+    render();
+    fireEvent.click(await screen.findByRole('button', { name: 'Invite' }));
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: invite.email },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create invite' }));
+    expect(
+      await screen.findByText("The invite wasn't emailed: sending failed."),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Invite link')).toBeTruthy();
   });
 
   it("says why an email can't be invited", async () => {
