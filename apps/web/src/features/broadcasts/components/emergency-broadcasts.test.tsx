@@ -59,13 +59,14 @@ const barangays: Barangay[] = [
 
 function renderWorkspace() {
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false, staleTime: Infinity } },
   });
   const firstPage: BroadcastListItem[] = [
     {
       id: '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b',
       kind: 'advisory',
       title: null,
+      isPublished: true,
       messageBody:
         'Residents in high-risk zones are advised to prepare for possible evacuation.',
       sentAt: new Date('2026-09-03T06:09:00.000Z'),
@@ -81,6 +82,7 @@ function renderWorkspace() {
       id: '1b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b',
       kind: 'advisory',
       title: null,
+      isPublished: true,
       messageBody:
         'Road monitoring in progress. Expect rerouting along main thoroughfares.',
       sentAt: new Date('2026-04-04T04:58:00.000Z'),
@@ -92,6 +94,7 @@ function renderWorkspace() {
       id: `3b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6${index}`,
       kind: 'advisory' as const,
       title: `Broadcast ${index + 3}`,
+      isPublished: true,
       messageBody: `Message ${index + 3}`,
       sentAt: new Date('2026-04-03T04:58:00.000Z'),
       createdBy: { id: 'responder-2', name: 'Response team assigned' },
@@ -111,6 +114,7 @@ function renderWorkspace() {
         kind: 'survey',
         title: 'Broadcast 6',
         messageBody: 'Message 6',
+        isPublished: true,
         sentAt: new Date('2026-04-02T04:58:00.000Z'),
         createdBy: { id: 'responder-2', name: 'Response team assigned' },
         deliveries: { queued: 1, sent: 0, failed: 0, outside_window: 0 },
@@ -154,6 +158,7 @@ describe('EmergencyBroadcasts', () => {
                   title: null,
                   messageBody:
                     'Road monitoring in progress. Expect rerouting along main thoroughfares.',
+                  isPublished: true,
                   sentAt: '2026-04-04T04:58:00.000Z',
                   createdBy: {
                     id: 'responder-2',
@@ -253,6 +258,7 @@ describe('EmergencyBroadcasts', () => {
                     kind: 'advisory',
                     title: 'Municipality update',
                     messageBody: 'Stay informed.',
+                    isPublished: true,
                     sentAt,
                     createdBy: { id: 'responder-1', name: 'Maria Santos' },
                     deliveries: {
@@ -292,6 +298,7 @@ describe('EmergencyBroadcasts', () => {
       targetBarangayIds: [],
       targetHazards: [],
       targetLandTypes: [],
+      isPublished: true,
     });
   });
 
@@ -319,6 +326,7 @@ describe('EmergencyBroadcasts', () => {
       kind: 'advisory',
       title: 'Gale warning',
       messageBody: 'Stay clear of the shore.',
+      isPublished: true,
       sentAt,
       createdBy: { id: 'responder-1', name: 'Maria Santos' },
       deliveries: { queued: 0, sent: 1, failed: 1, outside_window: 2 },
@@ -370,6 +378,20 @@ describe('EmergencyBroadcasts', () => {
       targetBarangayIds: [barangays[0]!.id],
       targetHazards: ['flood'],
       targetLandTypes: ['coastal'],
+      isPublished: true,
     });
+  });
+
+  it('unchecks publishing for an advisory that should stay off the public site', async () => {
+    renderWorkspace();
+    await screen.findByText(/Residents in high-risk zones/);
+
+    const publish = screen.getByRole('checkbox', {
+      name: 'Publish on the public site',
+    });
+    expect(publish.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(publish);
+
+    expect(publish.getAttribute('aria-checked')).toBe('false');
   });
 });

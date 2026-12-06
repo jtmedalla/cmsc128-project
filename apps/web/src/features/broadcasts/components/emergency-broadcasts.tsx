@@ -115,6 +115,7 @@ function ComposeCard() {
   const [targetLandTypes, setTargetLandTypes] = useState<BarangayLandType[]>(
     [],
   );
+  const [isPublished, setIsPublished] = useState(true);
   const createAdvisory = useCreateAdvisoryMutation();
   const {
     data: barangays,
@@ -288,6 +289,24 @@ function ComposeCard() {
               Keep it short and specific; residents read it in Messenger.
             </FieldDescription>
           </Field>
+          <Field orientation="horizontal">
+            <Checkbox
+              id="publish-advisory"
+              checked={isPublished}
+              onCheckedChange={(checked) => {
+                createAdvisory.reset();
+                setIsPublished(checked === true);
+              }}
+            />
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="publish-advisory" className="font-normal">
+                Publish on the public site
+              </Label>
+              <FieldDescription>
+                Anyone can read it at /advisories. You can unpublish it later.
+              </FieldDescription>
+            </div>
+          </Field>
           <Field>
             <FieldLabel>Templates</FieldLabel>
             <div className="flex flex-wrap gap-1.5">
@@ -341,6 +360,7 @@ function ComposeCard() {
               targetBarangayIds,
               targetHazards,
               targetLandTypes,
+              isPublished,
             })
           }
         >

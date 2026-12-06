@@ -26,6 +26,12 @@ export const PUBLIC_PAGES: PublicPage[] = [
       'Report an incident to MDRRMO Miagao. Tell us what happened, where, and who needs help.',
   },
   {
+    path: '/advisories',
+    title: 'Advisories · MDRRMO Miagao',
+    description:
+      'Current and past advisories from MDRRMO Miagao, newest first. Filter by barangay.',
+  },
+  {
     path: '/info',
     title: 'Office information · MDRRMO Miagao',
     description:

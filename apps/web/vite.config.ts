@@ -5,14 +5,20 @@ import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import { buildRobots, buildSitemap } from './src/lib/seo-files';
+import {
+  buildRobots,
+  buildSitemap,
+  fetchAdvisoryPaths,
+} from './src/lib/seo-files';
 import { PUBLIC_PAGES } from './src/lib/site';
 
 /**
  * Emits the crawler files at build time, so their absolute URLs follow
- * `VITE_SITE_URL` instead of a hardcoded host.
+ * `VITE_SITE_URL` instead of a hardcoded host. Published advisories are
+ * fetched from `VITE_API_URL`; when the API is unavailable, the sitemap still
+ * lists the static pages.
  */
-function seoFiles(siteUrl: string): Plugin {
+function seoFiles(siteUrl: string, apiUrl: string): Plugin {
   return {
     name: 'migo-seo-files',
     apply: 'build',
@@ -21,7 +27,18 @@ function seoFiles(siteUrl: string): Plugin {
       // this keeps the fallback working when it isn't (tests, local builds).
       return html.replaceAll('%VITE_SITE_URL%', siteUrl);
     },
-    generateBundle() {
+    async generateBundle() {
+      let advisoryPaths: string[] = [];
+      try {
+        advisoryPaths = await fetchAdvisoryPaths(apiUrl);
+      } catch (error) {
+        this.warn(
+          `Could not list published advisories for sitemap.xml: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+
       this.emitFile({
         type: 'asset',
         fileName: 'robots.txt',
@@ -30,7 +47,7 @@ function seoFiles(siteUrl: string): Plugin {
       this.emitFile({
         type: 'asset',
         fileName: 'sitemap.xml',
-        source: buildSitemap(PUBLIC_PAGES, siteUrl),
+        source: buildSitemap(PUBLIC_PAGES, siteUrl, advisoryPaths),
       });
     },
   };
@@ -42,13 +59,17 @@ export default defineConfig(({ mode }) => {
     /\/+$/,
     '',
   );
+  const apiUrl = (env.VITE_API_URL || 'http://localhost:3000').replace(
+    /\/+$/,
+    '',
+  );
 
   return {
     plugins: [
       tanstackRouter({ target: 'react', autoCodeSplitting: true }),
       react(),
       tailwindcss(),
-      seoFiles(siteUrl),
+      seoFiles(siteUrl, apiUrl),
       VitePWA({
         registerType: 'autoUpdate',
         pwaAssets: { config: true },

@@ -18,6 +18,8 @@ import { Route as ResidentReportRouteImport } from './routes/_resident/report'
 import { Route as ResidentTermsRouteImport } from './routes/_resident/terms'
 import { Route as DashboardAppRouteRouteImport } from './routes/dashboard/_app/route'
 import { Route as InviteTokenRouteImport } from './routes/invite/$token'
+import { Route as ResidentAdvisoriesIndexRouteImport } from './routes/_resident/advisories/index'
+import { Route as ResidentAdvisoriesAdvisoryIdRouteImport } from './routes/_resident/advisories/$advisoryId'
 import { Route as ResidentInfoIndexRouteImport } from './routes/_resident/info/index'
 import { Route as ResidentInfoHotlinesRouteImport } from './routes/_resident/info/hotlines'
 import { Route as ResidentStatusTokenRouteImport } from './routes/_resident/status/$token'
@@ -84,6 +86,17 @@ const InviteTokenRoute = InviteTokenRouteImport.update({
   path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ResidentAdvisoriesIndexRoute = ResidentAdvisoriesIndexRouteImport.update({
+  id: '/advisories/',
+  path: '/advisories/',
+  getParentRoute: () => ResidentRouteRoute,
+} as any)
+const ResidentAdvisoriesAdvisoryIdRoute =
+  ResidentAdvisoriesAdvisoryIdRouteImport.update({
+    id: '/advisories/$advisoryId',
+    path: '/advisories/$advisoryId',
+    getParentRoute: () => ResidentRouteRoute,
+  } as any)
 const ResidentInfoIndexRoute = ResidentInfoIndexRouteImport.update({
   id: '/info/',
   path: '/info/',
@@ -209,6 +222,7 @@ export interface FileRoutesByFullPath {
   '/terms': typeof ResidentTermsRoute
   '/invite/$token': typeof InviteTokenRoute
   '/dashboard/admin': typeof DashboardAppAdminRouteRouteWithChildren
+  '/advisories/$advisoryId': typeof ResidentAdvisoriesAdvisoryIdRoute
   '/info/hotlines': typeof ResidentInfoHotlinesRoute
   '/status/$token': typeof ResidentStatusTokenRoute
   '/dashboard/export': typeof DashboardAppExportRoute
@@ -216,6 +230,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/help': typeof DashboardAppHelpRoute
   '/dashboard/map': typeof DashboardAppMapRoute
   '/dashboard/settings': typeof DashboardAppSettingsRoute
+  '/advisories/': typeof ResidentAdvisoriesIndexRoute
   '/info/': typeof ResidentInfoIndexRoute
   '/dashboard/': typeof DashboardAppIndexRoute
   '/dashboard/admin/agencies': typeof DashboardAppAdminAgenciesRoute
@@ -238,6 +253,7 @@ export interface FileRoutesByTo {
   '/terms': typeof ResidentTermsRoute
   '/invite/$token': typeof InviteTokenRoute
   '/': typeof ResidentIndexRoute
+  '/advisories/$advisoryId': typeof ResidentAdvisoriesAdvisoryIdRoute
   '/info/hotlines': typeof ResidentInfoHotlinesRoute
   '/status/$token': typeof ResidentStatusTokenRoute
   '/dashboard/export': typeof DashboardAppExportRoute
@@ -245,6 +261,7 @@ export interface FileRoutesByTo {
   '/dashboard/help': typeof DashboardAppHelpRoute
   '/dashboard/map': typeof DashboardAppMapRoute
   '/dashboard/settings': typeof DashboardAppSettingsRoute
+  '/advisories': typeof ResidentAdvisoriesIndexRoute
   '/info': typeof ResidentInfoIndexRoute
   '/dashboard': typeof DashboardAppIndexRoute
   '/dashboard/admin/agencies': typeof DashboardAppAdminAgenciesRoute
@@ -271,6 +288,7 @@ export interface FileRoutesById {
   '/invite/$token': typeof InviteTokenRoute
   '/_resident/': typeof ResidentIndexRoute
   '/dashboard/_app/admin': typeof DashboardAppAdminRouteRouteWithChildren
+  '/_resident/advisories/$advisoryId': typeof ResidentAdvisoriesAdvisoryIdRoute
   '/_resident/info/hotlines': typeof ResidentInfoHotlinesRoute
   '/_resident/status/$token': typeof ResidentStatusTokenRoute
   '/dashboard/_app/export': typeof DashboardAppExportRoute
@@ -278,6 +296,7 @@ export interface FileRoutesById {
   '/dashboard/_app/help': typeof DashboardAppHelpRoute
   '/dashboard/_app/map': typeof DashboardAppMapRoute
   '/dashboard/_app/settings': typeof DashboardAppSettingsRoute
+  '/_resident/advisories/': typeof ResidentAdvisoriesIndexRoute
   '/_resident/info/': typeof ResidentInfoIndexRoute
   '/dashboard/_app/': typeof DashboardAppIndexRoute
   '/dashboard/_app/admin/agencies': typeof DashboardAppAdminAgenciesRoute
@@ -304,6 +323,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/invite/$token'
     | '/dashboard/admin'
+    | '/advisories/$advisoryId'
     | '/info/hotlines'
     | '/status/$token'
     | '/dashboard/export'
@@ -311,6 +331,7 @@ export interface FileRouteTypes {
     | '/dashboard/help'
     | '/dashboard/map'
     | '/dashboard/settings'
+    | '/advisories/'
     | '/info/'
     | '/dashboard/'
     | '/dashboard/admin/agencies'
@@ -333,6 +354,7 @@ export interface FileRouteTypes {
     | '/terms'
     | '/invite/$token'
     | '/'
+    | '/advisories/$advisoryId'
     | '/info/hotlines'
     | '/status/$token'
     | '/dashboard/export'
@@ -340,6 +362,7 @@ export interface FileRouteTypes {
     | '/dashboard/help'
     | '/dashboard/map'
     | '/dashboard/settings'
+    | '/advisories'
     | '/info'
     | '/dashboard'
     | '/dashboard/admin/agencies'
@@ -365,6 +388,7 @@ export interface FileRouteTypes {
     | '/invite/$token'
     | '/_resident/'
     | '/dashboard/_app/admin'
+    | '/_resident/advisories/$advisoryId'
     | '/_resident/info/hotlines'
     | '/_resident/status/$token'
     | '/dashboard/_app/export'
@@ -372,6 +396,7 @@ export interface FileRouteTypes {
     | '/dashboard/_app/help'
     | '/dashboard/_app/map'
     | '/dashboard/_app/settings'
+    | '/_resident/advisories/'
     | '/_resident/info/'
     | '/dashboard/_app/'
     | '/dashboard/_app/admin/agencies'
@@ -458,6 +483,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/invite/$token'
       preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_resident/advisories/': {
+      id: '/_resident/advisories/'
+      path: '/advisories'
+      fullPath: '/advisories/'
+      preLoaderRoute: typeof ResidentAdvisoriesIndexRouteImport
+      parentRoute: typeof ResidentRouteRoute
+    }
+    '/_resident/advisories/$advisoryId': {
+      id: '/_resident/advisories/$advisoryId'
+      path: '/advisories/$advisoryId'
+      fullPath: '/advisories/$advisoryId'
+      preLoaderRoute: typeof ResidentAdvisoriesAdvisoryIdRouteImport
+      parentRoute: typeof ResidentRouteRoute
     }
     '/_resident/info/': {
       id: '/_resident/info/'
@@ -615,8 +654,10 @@ interface ResidentRouteRouteChildren {
   ResidentReportRoute: typeof ResidentReportRoute
   ResidentTermsRoute: typeof ResidentTermsRoute
   ResidentIndexRoute: typeof ResidentIndexRoute
+  ResidentAdvisoriesAdvisoryIdRoute: typeof ResidentAdvisoriesAdvisoryIdRoute
   ResidentInfoHotlinesRoute: typeof ResidentInfoHotlinesRoute
   ResidentStatusTokenRoute: typeof ResidentStatusTokenRoute
+  ResidentAdvisoriesIndexRoute: typeof ResidentAdvisoriesIndexRoute
   ResidentInfoIndexRoute: typeof ResidentInfoIndexRoute
 }
 
@@ -626,8 +667,10 @@ const ResidentRouteRouteChildren: ResidentRouteRouteChildren = {
   ResidentReportRoute: ResidentReportRoute,
   ResidentTermsRoute: ResidentTermsRoute,
   ResidentIndexRoute: ResidentIndexRoute,
+  ResidentAdvisoriesAdvisoryIdRoute: ResidentAdvisoriesAdvisoryIdRoute,
   ResidentInfoHotlinesRoute: ResidentInfoHotlinesRoute,
   ResidentStatusTokenRoute: ResidentStatusTokenRoute,
+  ResidentAdvisoriesIndexRoute: ResidentAdvisoriesIndexRoute,
   ResidentInfoIndexRoute: ResidentInfoIndexRoute,
 }
 
