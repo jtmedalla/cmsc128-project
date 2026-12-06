@@ -4,7 +4,7 @@ import {
   type ReportStatus,
   type ReportStatusView,
 } from '@repo/shared';
-import { and, eq, max } from 'drizzle-orm';
+import { and, desc, eq, max } from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
 import { report, residentChannel } from '../database/schema/index.js';
@@ -63,6 +63,17 @@ export class FeedbackRepository {
   async findReportLink(id: string): Promise<ReportLink | null> {
     const row = await this.db.query.report.findFirst({
       where: eq(report.id, id),
+      columns: { status: true, trackingToken: true },
+      with: { incidentType: { columns: { name: true } } },
+    });
+    return row ? toLink(row) : null;
+  }
+
+  /** The resident's newest report, in any status, or null if they have none. */
+  async findLatestReport(residentId: string): Promise<ReportLink | null> {
+    const row = await this.db.query.report.findFirst({
+      where: eq(report.residentId, residentId),
+      orderBy: desc(report.createdAt),
       columns: { status: true, trackingToken: true },
       with: { incidentType: { columns: { name: true } } },
     });

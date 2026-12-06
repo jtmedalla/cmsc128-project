@@ -60,7 +60,7 @@ export class ExtractionSpecService {
           values: messageIntentSchema.options,
           required: true,
           instructions:
-            'What a message to the MDRRMO of Miagao, Iloilo is. "question" only when it clearly asks for general information such as hotlines, office location, hours or services. "profile" only when the sender tells or asks to update their own details: a new or changed phone number, name, age or home address ("bago na number ko", "my phone number is new", "I moved to Tacas", "change my name"), with nothing that happened to report. "incident" when it describes something that happened and needs a response; when unsure, choose incident, since a wrong question or profile change delays an emergency. "unclear" when it is none of these.',
+            'What a message to the MDRRMO of Miagao, Iloilo is. "question" only when it clearly asks for general information such as hotlines, office location, hours or services. "status" only when it asks how a report they already sent is going, such as whether help is coming. "profile" only when the sender tells or asks to update their own details: a new or changed phone number, name, age or home address ("bago na number ko", "my phone number is new", "I moved to Tacas", "change my name"), with nothing that happened to report. "incident" when it describes something that happened and needs a response; when unsure, choose incident, since a wrong question, status or profile change delays an emergency. "unclear" when it is none of these.',
         },
         incidentType: {
           type: 'enum',

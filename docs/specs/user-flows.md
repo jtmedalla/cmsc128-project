@@ -190,20 +190,20 @@ flowchart TD
         U(["Update the report's status"])
     end
     subgraph RES["Resident"]
-        A(["Ask the bot"]):::stretch
+        A(["Ask the bot"])
         B(["Open the status link<br/>(token, no login)"])
         Z(["See the current stage"])
     end
     subgraph MIGO["MIGO"]
         L["Look up the report"]
         S["pending → validated →<br/>dispatched → resolved"]
+        N["Message the resident<br/>(Messenger, 24-hour window)"]
     end
     U --> S
+    S --> N --> Z
     A --> L
     B --> L
     L --> S --> Z
-
-    classDef stretch stroke-dasharray: 5 5
 ```
 
 ### Receive and respond to a broadcast

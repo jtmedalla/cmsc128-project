@@ -3,13 +3,15 @@ import { anyoneHurtSchema, severityLevelSchema } from '../enums.js';
 
 /**
  * What a resident's message is: an incident to report, a general question
- * about MDRRMO, a change to their own saved details, or none of these. The
- * classifier answers this alongside the fields.
+ * about MDRRMO, a question about their own report's status, a change to
+ * their own saved details, or none of these. The classifier answers this
+ * alongside the fields.
  */
 export const messageIntentSchema = z.enum([
   'incident',
   'question',
   'profile',
+  'status',
   'unclear',
 ]);
 export type MessageIntent = z.infer<typeof messageIntentSchema>;

@@ -18,6 +18,9 @@ import { FeedbackRepository, type ReportLink } from './feedback.repository.js';
 export const CONFIRMED_REPLY =
   'Your report is submitted. Responders have it and may call you for details. Send more details anytime.';
 
+export const NO_REPORT_REPLY =
+  "We couldn't find a report from you. To report an incident, tell us what happened.";
+
 /** What each status means to the resident who sent the report. */
 export const STATUS_COPY: Record<ReportStatus, string> = {
   pending: 'Received. Responders are reviewing it.',
@@ -73,6 +76,16 @@ export class FeedbackService implements OnModuleDestroy {
       ...(link ? [`Track it here: ${statusUrl(link.trackingToken)}`] : []),
       EMERGENCY_LINE,
     ].join('\n');
+  }
+
+  /**
+   * The chat reply when a resident asks how their report is going (FR12):
+   * their newest report's status, its link and the hotline.
+   */
+  async statusReply(residentId: string): Promise<string> {
+    const link = await this.repository.findLatestReport(residentId);
+    if (!link) return `${NO_REPORT_REPLY}\n${EMERGENCY_LINE}`;
+    return statusMessage(`Your latest ${subject(link)}`, link);
   }
 
   /**

@@ -7,6 +7,7 @@ import type { FeedbackRepository } from './feedback.repository.js';
 import {
   CONFIRMED_REPLY,
   FeedbackService,
+  NO_REPORT_REPLY,
   STATUS_COPY,
 } from './feedback.service.js';
 
@@ -24,6 +25,7 @@ describe('FeedbackService', () => {
   const repository = {
     findStatusByToken: vi.fn(),
     findReportLink: vi.fn(),
+    findLatestReport: vi.fn(),
     findNotifyTarget: vi.fn(),
   };
   const channels = { send: vi.fn() };
@@ -46,6 +48,29 @@ describe('FeedbackService', () => {
         ].join('\n'),
       );
       expect(repository.findReportLink).toHaveBeenCalledWith('report-1');
+    });
+  });
+
+  describe('statusReply', () => {
+    it("gives the resident's newest report's status and link", async () => {
+      repository.findLatestReport.mockResolvedValue(link);
+
+      expect(await service.statusReply('resident-1')).toBe(
+        [
+          `Your latest fire report: ${STATUS_COPY.pending}`,
+          'Track it here: https://migo.example/status/tok_123',
+          EMERGENCY_LINE,
+        ].join('\n'),
+      );
+      expect(repository.findLatestReport).toHaveBeenCalledWith('resident-1');
+    });
+
+    it('says so when the resident has no report', async () => {
+      repository.findLatestReport.mockResolvedValue(null);
+
+      expect(await service.statusReply('resident-1')).toBe(
+        `${NO_REPORT_REPLY}\n${EMERGENCY_LINE}`,
+      );
     });
   });
 

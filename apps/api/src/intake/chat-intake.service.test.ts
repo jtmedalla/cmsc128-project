@@ -16,6 +16,7 @@ import type { ResidentsService } from '../residents/residents.service.js';
 import type { ClassifiedMessage } from './classifier.js';
 import {
   ChatIntakeService,
+  FINISH_CHOICES,
   FOLLOW_UP_REPLY,
   NEW_REPORT_CHOICE,
   type IntakeState,
@@ -32,7 +33,6 @@ import {
 import {
   CANCEL_ASK,
   CANCEL_CHOICES,
-  CANCEL_REPORT_CHOICE,
   CANCELLED_REPLY,
   CANT_CANCEL_REPLY,
   CARD_RETRY,
@@ -84,7 +84,7 @@ describe('ChatIntakeService', () => {
   const residents = { saveDetails: vi.fn() };
   const profiles = { start: vi.fn(), answer: vi.fn() };
   const privacyNotice = { show: vi.fn() };
-  const feedback = { confirmReport: vi.fn() };
+  const feedback = { confirmReport: vi.fn(), statusReply: vi.fn() };
   const service = new ChatIntakeService(
     channels as unknown as ChannelsService,
     intake as unknown as IntakeService,
@@ -288,6 +288,35 @@ describe('ChatIntakeService', () => {
       'MDRRMO Miagao is at the Municipal Hall.',
       { choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE] },
     );
+  });
+
+  it('tells the resident how their report is going when they ask', async () => {
+    intake.hasOpenReport.mockResolvedValue(false);
+    classifier.classify.mockResolvedValue(classified({}, 'status'));
+    feedback.statusReply.mockResolvedValue('Responders are on their way.');
+
+    await service.handle('messenger', recorded, 'May darating na ba?', thread);
+
+    expect(feedback.statusReply).toHaveBeenCalledWith('resident-1');
+    expect(intake.receiveMessage).not.toHaveBeenCalled();
+    expect(channels.send).toHaveBeenCalledExactlyOnceWith(
+      'resident-1',
+      'messenger',
+      'Responders are on their way.',
+      { choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE] },
+    );
+  });
+
+  it('answers the Check status tap without classifying or touching a report', async () => {
+    intake.hasOpenReport.mockResolvedValue(true);
+    feedback.statusReply.mockResolvedValue('Responders are on their way.');
+
+    await service.handle('messenger', recorded, 'check STATUS', thread);
+
+    expect(classifier.classify).not.toHaveBeenCalled();
+    expect(intake.receiveMessage).not.toHaveBeenCalled();
+    expect(feedback.statusReply).toHaveBeenCalledWith('resident-1');
+    expect(sent()).toEqual(['Responders are on their way.']);
   });
 
   it('starts a report when the question is unsure', async () => {
@@ -903,14 +932,7 @@ describe('ChatIntakeService', () => {
         'resident-1',
         'messenger',
         'Submitted. Track it here',
-        {
-          ...options,
-          choices: [
-            NEW_REPORT_CHOICE,
-            EDIT_PROFILE_CHOICE,
-            CANCEL_REPORT_CHOICE,
-          ],
-        },
+        { ...options, choices: FINISH_CHOICES },
       );
     });
 
@@ -1456,10 +1478,7 @@ describe('ChatIntakeService', () => {
       'resident-1',
       'messenger',
       FOLLOW_UP_REPLY,
-      {
-        ...options,
-        choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE, CANCEL_REPORT_CHOICE],
-      },
+      { ...options, choices: FINISH_CHOICES },
     );
   });
 
@@ -1671,14 +1690,7 @@ describe('ChatIntakeService', () => {
         'resident-1',
         'messenger',
         PROFILE_SAVED_REPLY,
-        {
-          ...options,
-          choices: [
-            NEW_REPORT_CHOICE,
-            EDIT_PROFILE_CHOICE,
-            CANCEL_REPORT_CHOICE,
-          ],
-        },
+        { ...options, choices: FINISH_CHOICES },
       );
     });
 

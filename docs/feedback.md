@@ -14,6 +14,10 @@ Tells residents their report landed and lets them follow it (EP2).
 
 `FeedbackService.confirmReport(reportId)` returns the reply intake sends when a resident confirms a chat report at the review card (FR11): `CONFIRMED_REPLY`, the report's status link (`statusUrl`, on `WEB_URL`) and `EMERGENCY_LINE` from the info module, the hotline every feedback message ends with (NFR5). Intake sends it with its own quick replies. The `/report` form shows the same link and hotlines on its success screen ([intake.md](intake.md#from-the-report-form)).
 
+## Status replies
+
+`FeedbackService.statusReply(residentId)` answers a resident who asks how their report is going (FR12): their newest report in any status, as its status in words (`STATUS_COPY`), its link and the hotline, or `NO_REPORT_REPLY` and the hotline when they have none. Intake sends it for the "Check status" quick reply and for a first message classified as `status` ([intake.md](intake.md#classifying)).
+
 ## Status messages
 
 `ReportsService.changeStatus` and `undoStatusChange` call `FeedbackService.statusChanged(reportId, from)` after their commit (FR12). It waits out `UNDO_STATUS_GRACE_SECONDS` (10) before telling the resident, restarting the wait on each new change while keeping the status from before the first. Then it rereads the report and sends only if the status still differs, so a move undone in time, or moved back, sends nothing, and quick moves send one message. The message is the status in words (`STATUS_COPY`), the status link and the hotline.
