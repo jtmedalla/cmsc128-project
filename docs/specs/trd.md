@@ -76,6 +76,7 @@ Platform modules serve the others:
 | `auth`     | Better Auth, the global session guard and role guards        |
 | `realtime` | Socket.IO gateway; server-to-client pushes only              |
 | `geo`      | Barangay lookup, Nominatim geocoding (cached), map tiles     |
+| `mail`     | Outgoing email over SMTP                                     |
 | `jobs`     | pg-boss queues: outbound sends, classifier calls, sheet sync |
 
 ## Integrations
@@ -89,7 +90,7 @@ Platform modules serve the others:
 | OpenFreeMap / OSM tiles   | web (`map`)              | Map tiles for MapLibre                                                                 |
 | Weather provider          | `info`                   | Current conditions and forecasts (Stretch)                                             |
 | Google Sheets API         | `compliance`             | Spreadsheet sync (Stretch)                                                             |
-| SMTP provider             | `admin`                  | Invite emails (Stretch)                                                                |
+| SMTP provider             | `mail`                   | Invite emails (Stretch)                                                                |
 | Web Push                  | `broadcasts`, `feedback` | Notify web chat residents (Stretch)                                                    |
 
 ## Interactions

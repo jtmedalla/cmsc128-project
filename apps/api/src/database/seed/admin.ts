@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { invite } from '../schema/index.js';
 import { ago, later, type SeedContext } from './context.js';
 
-/** Invites store only a hash of their token, like the real flow will. */
+/** Invites store only a hash of their token, like the real flow. */
 const tokenHash = () =>
   createHash('sha256').update(randomBytes(32)).digest('hex');
 

@@ -10,7 +10,7 @@ export const auth = betterAuth({
   secret: env.BETTER_AUTH_SECRET,
   trustedOrigins: [env.WEB_URL],
   database: drizzleAdapter(db, { provider: 'pg', schema }),
-  // Accounts come from admins (seed script, later invites), never self sign-up.
+  // Accounts come from the seed script and admin invites, never self sign-up.
   emailAndPassword: { enabled: true, disableSignUp: true },
   plugins: [adminPlugin],
   advanced: {

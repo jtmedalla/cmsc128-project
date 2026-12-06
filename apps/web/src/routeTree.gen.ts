@@ -17,6 +17,7 @@ import { Route as ResidentPrivacyRouteImport } from './routes/_resident/privacy'
 import { Route as ResidentReportRouteImport } from './routes/_resident/report'
 import { Route as ResidentTermsRouteImport } from './routes/_resident/terms'
 import { Route as DashboardAppRouteRouteImport } from './routes/dashboard/_app/route'
+import { Route as InviteTokenRouteImport } from './routes/invite/$token'
 import { Route as ResidentInfoIndexRouteImport } from './routes/_resident/info/index'
 import { Route as ResidentInfoHotlinesRouteImport } from './routes/_resident/info/hotlines'
 import { Route as ResidentStatusTokenRouteImport } from './routes/_resident/status/$token'
@@ -76,6 +77,11 @@ const ResidentTermsRoute = ResidentTermsRouteImport.update({
 const DashboardAppRouteRoute = DashboardAppRouteRouteImport.update({
   id: '/dashboard/_app',
   path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InviteTokenRoute = InviteTokenRouteImport.update({
+  id: '/invite/$token',
+  path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResidentInfoIndexRoute = ResidentInfoIndexRouteImport.update({
@@ -201,6 +207,7 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof ResidentPrivacyRoute
   '/report': typeof ResidentReportRoute
   '/terms': typeof ResidentTermsRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/dashboard/admin': typeof DashboardAppAdminRouteRouteWithChildren
   '/info/hotlines': typeof ResidentInfoHotlinesRoute
   '/status/$token': typeof ResidentStatusTokenRoute
@@ -229,6 +236,7 @@ export interface FileRoutesByTo {
   '/privacy': typeof ResidentPrivacyRoute
   '/report': typeof ResidentReportRoute
   '/terms': typeof ResidentTermsRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/': typeof ResidentIndexRoute
   '/info/hotlines': typeof ResidentInfoHotlinesRoute
   '/status/$token': typeof ResidentStatusTokenRoute
@@ -260,6 +268,7 @@ export interface FileRoutesById {
   '/_resident/privacy': typeof ResidentPrivacyRoute
   '/_resident/report': typeof ResidentReportRoute
   '/_resident/terms': typeof ResidentTermsRoute
+  '/invite/$token': typeof InviteTokenRoute
   '/_resident/': typeof ResidentIndexRoute
   '/dashboard/_app/admin': typeof DashboardAppAdminRouteRouteWithChildren
   '/_resident/info/hotlines': typeof ResidentInfoHotlinesRoute
@@ -293,6 +302,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/report'
     | '/terms'
+    | '/invite/$token'
     | '/dashboard/admin'
     | '/info/hotlines'
     | '/status/$token'
@@ -321,6 +331,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/report'
     | '/terms'
+    | '/invite/$token'
     | '/'
     | '/info/hotlines'
     | '/status/$token'
@@ -351,6 +362,7 @@ export interface FileRouteTypes {
     | '/_resident/privacy'
     | '/_resident/report'
     | '/_resident/terms'
+    | '/invite/$token'
     | '/_resident/'
     | '/dashboard/_app/admin'
     | '/_resident/info/hotlines'
@@ -379,6 +391,7 @@ export interface RootRouteChildren {
   ResidentRouteRoute: typeof ResidentRouteRouteWithChildren
   LoginRoute: typeof LoginRoute
   DashboardAppRouteRoute: typeof DashboardAppRouteRouteWithChildren
+  InviteTokenRoute: typeof InviteTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -437,6 +450,13 @@ declare module '@tanstack/react-router' {
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof DashboardAppRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invite/$token': {
+      id: '/invite/$token'
+      path: '/invite/$token'
+      fullPath: '/invite/$token'
+      preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_resident/info/': {
@@ -677,6 +697,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResidentRouteRoute: ResidentRouteRouteWithChildren,
   LoginRoute: LoginRoute,
   DashboardAppRouteRoute: DashboardAppRouteRouteWithChildren,
+  InviteTokenRoute: InviteTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -14,6 +14,7 @@ import { GeoModule } from './geo/geo.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InfoModule } from './info/info.module.js';
 import { IntakeModule } from './intake/intake.module.js';
+import { MailModule } from './mail/mail.module.js';
 import { MapModule } from './map/map.module.js';
 import { MessagingModule } from './messaging/messaging.module.js';
 import { RealtimeModule } from './realtime/realtime.module.js';
@@ -32,6 +33,7 @@ import { TriageModule } from './triage/triage.module.js';
     AuthModule.forRoot({ auth, bodyParser: { rawBody: true } }),
     HealthModule,
     RealtimeModule,
+    MailModule,
     BroadcastsModule,
     GeoModule,
     ChannelsModule,

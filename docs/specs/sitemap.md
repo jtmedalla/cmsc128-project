@@ -24,7 +24,6 @@ flowchart LR
         D --> SE["/settings"]
         subgraph Admin["Admin only"]
             AD["/admin"] --> AU["/admin/users"]:::stretch
-            AD --> AI["/admin/invite"]:::stretch
             AD --> AT["/admin/incident-types"]
             AD --> AA["/admin/agencies"]
             AD --> AB["/admin/barangays"]
@@ -33,6 +32,7 @@ flowchart LR
     end
 
     H -.->|"responder login link"| L["/login"]
+    INV["/invite/:token"] --> L
     L --> D
 
     classDef stretch stroke-dasharray: 5 5
@@ -55,11 +55,12 @@ Dashed routes are Stretch or roadmap.
 
 ## Responder dashboard (authenticated)
 
-Every route but `/login` sits under `/dashboard`.
+Every route but `/login` and `/invite/:token` sits under `/dashboard`.
 
 | Route                   | Purpose                                                                                                | Access           |
 | ----------------------- | ------------------------------------------------------------------------------------------------------ | ---------------- |
 | `/login`                | Responder authentication                                                                               | -                |
+| `/invite/:token`        | Set up an invited account: name and password                                                           | -                |
 | `/`                     | Home (summary charts and trends are Stretch)                                                           | all roles        |
 | `/incidents`            | Live incident feed, filter/sort. Can open incident in a sheet detail without routing to /incidents/:id | all roles        |
 | `/incidents/:id`        | Review, correct, referral log, messaging panel                                                         | responder, admin |
@@ -70,9 +71,8 @@ Every route but `/login` sits under `/dashboard`.
 | `/broadcasts`           | Compose an advisory and list past advisories and surveys (surveys are Stretch)                         | responder, admin |
 | `/broadcasts/:id`       | Advisory delivery counts (survey results and escalation are Stretch)                                   | responder, admin |
 | `/export`               | Spreadsheet sync, situational reports, DROMIC exports (Stretch)                                        | responder, admin |
-| `/admin`                | Admin landing, links to user management and invites (Stretch)                                          | admin only       |
-| `/admin/users`          | Manage responder accounts and roles (Stretch)                                                          | admin only       |
-| `/admin/invite`         | Invite new responders (Stretch)                                                                        | admin only       |
+| `/admin`                | Admin landing, links to user management (Stretch)                                                      | admin only       |
+| `/admin/users`          | Manage responder accounts and roles, and invite new ones (Stretch)                                     | admin only       |
 | `/admin/incident-types` | Add, rename and retire incident types                                                                  | admin only       |
 | `/admin/agencies`       | Partner agencies and their hotline numbers                                                             | admin only       |
 | `/admin/barangays`      | Barangay coastal and upland flags and hazards, used for advisory targeting                             | admin only       |
