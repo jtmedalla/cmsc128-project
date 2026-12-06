@@ -1,23 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { Barangay, BarangayUpdate, GeoPoint } from '@repo/shared';
+import {
+  BARANGAY_PREFIX,
+  barangayKey,
+  type Barangay,
+  type BarangayUpdate,
+  type GeoPoint,
+} from '@repo/shared';
 import distance from 'damerau-levenshtein';
 import { GeoRepository } from './geo.repository.js';
-
-/** "Barangay", "Brgy." or "Bgy." before a name. */
-const PREFIX = /^\s*(barangay|brgy|bgy)\b\.?/i;
-
-/**
- * Reduces a barangay name to a comparable key, ignoring case, accents,
- * punctuation, a "Brgy." prefix and a "(Pob.)" suffix.
- */
-export function barangayKey(name: string) {
-  return name
-    .normalize('NFD')
-    .toLowerCase()
-    .replace(PREFIX, '')
-    .replace(/\(pob\.?\)|\bpoblacion\b/g, '')
-    .replace(/[^a-z0-9]/g, '');
-}
 
 /**
  * Names and words shorter than this only match exactly: one edit turns "Taal"
@@ -112,8 +102,8 @@ export class BarangayService {
     // A span starting with a prefix ("Brgy.Sapa", "Brgy. Sapa"), or right
     // after a word that is only one, names a barangay.
     const prefixed = (i: number) =>
-      PREFIX.test(raw[i]!) ||
-      (i > 0 && PREFIX.test(raw[i - 1]!) && !words[i - 1]);
+      BARANGAY_PREFIX.test(raw[i]!) ||
+      (i > 0 && BARANGAY_PREFIX.test(raw[i - 1]!) && !words[i - 1]);
     // "Oya oy" is two words but one name, so spans join words, up to the
     // longest key plus a typo.
     const maxLength = Math.max(...index.map(([key]) => key.length)) + MAX_TYPOS;
