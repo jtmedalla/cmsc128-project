@@ -7,7 +7,7 @@ import type {
   HazardType,
   SourceChannel,
 } from '@repo/shared';
-import { and, asc, count, desc, eq, inArray, isNotNull } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNotNull } from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
 import {
@@ -27,6 +27,11 @@ export interface BroadcastRecipient {
   residentId: string;
   channel: SourceChannel;
   lastInboundAt: Date | null;
+}
+
+export interface QueuedBroadcastDelivery extends BroadcastRecipient {
+  messageBody: string;
+  sentAt: Date;
 }
 
 interface CreateAdvisoryData {
@@ -151,6 +156,47 @@ export class BroadcastsRepository {
       .update(broadcastDelivery)
       .set({ status, sentAt })
       .where(eq(broadcastDelivery.id, deliveryId));
+  }
+
+  /** Finds persisted queued advisory deliveries after a cursor for recovery. */
+  async findQueuedDeliveries(
+    afterDeliveryId: string | null,
+    limit: number,
+  ): Promise<QueuedBroadcastDelivery[]> {
+    const rows = await this.db
+      .select({
+        deliveryId: broadcastDelivery.id,
+        residentId: broadcastDelivery.residentId,
+        channel: broadcastDelivery.channel,
+        lastInboundAt: residentChannel.lastInboundAt,
+        messageBody: broadcast.messageBody,
+        sentAt: broadcast.sentAt,
+      })
+      .from(broadcastDelivery)
+      .innerJoin(broadcast, eq(broadcast.id, broadcastDelivery.broadcastId))
+      .leftJoin(
+        residentChannel,
+        and(
+          eq(residentChannel.residentId, broadcastDelivery.residentId),
+          eq(residentChannel.channel, broadcastDelivery.channel),
+        ),
+      )
+      .where(
+        and(
+          eq(broadcastDelivery.status, 'queued'),
+          eq(broadcast.kind, 'advisory'),
+          isNotNull(broadcast.sentAt),
+          afterDeliveryId
+            ? gt(broadcastDelivery.id, afterDeliveryId)
+            : undefined,
+        ),
+      )
+      .orderBy(asc(broadcastDelivery.id))
+      .limit(limit);
+
+    return rows.flatMap((row) =>
+      row.sentAt === null ? [] : [{ ...row, sentAt: row.sentAt }],
+    );
   }
 
   /** One sent advisory with its creator and persisted delivery counts. */

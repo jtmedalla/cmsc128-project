@@ -2,6 +2,7 @@ import {
   Injectable,
   InternalServerErrorException,
   Logger,
+  type OnModuleInit,
 } from '@nestjs/common';
 import type {
   AdvisoryCreate,
@@ -16,6 +17,7 @@ import {
 
 const MESSAGING_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_CONCURRENT_DELIVERIES = 5;
+const DELIVERY_RECOVERY_BATCH_SIZE = 100;
 
 type MessengerRecipient = BroadcastRecipient & {
   channel: 'messenger';
@@ -23,7 +25,7 @@ type MessengerRecipient = BroadcastRecipient & {
 };
 
 @Injectable()
-export class BroadcastsService {
+export class BroadcastsService implements OnModuleInit {
   private readonly logger = new Logger(BroadcastsService.name);
   private readonly deliveryQueue: Array<() => Promise<void>> = [];
   private activeDeliveries = 0;
@@ -32,6 +34,52 @@ export class BroadcastsService {
     private readonly repository: BroadcastsRepository,
     private readonly channels: ChannelsService,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    let afterDeliveryId: string | null = null;
+
+    for (;;) {
+      const queued = await this.repository.findQueuedDeliveries(
+        afterDeliveryId,
+        DELIVERY_RECOVERY_BATCH_SIZE,
+      );
+      if (queued.length === 0) return;
+
+      afterDeliveryId = queued[queued.length - 1]!.deliveryId;
+      const failedRecipients: BroadcastRecipient[] = [];
+
+      for (const delivery of queued) {
+        if (
+          delivery.channel !== 'messenger' ||
+          delivery.lastInboundAt === null
+        ) {
+          failedRecipients.push(delivery);
+          continue;
+        }
+
+        this.queueDelivery(
+          {
+            ...delivery,
+            channel: 'messenger',
+            lastInboundAt: delivery.lastInboundAt,
+          },
+          delivery.messageBody,
+          delivery.sentAt,
+        );
+      }
+
+      await Promise.all(
+        failedRecipients.map((recipient) =>
+          this.repository.updateDeliveryStatus(
+            recipient.deliveryId,
+            'failed',
+            null,
+          ),
+        ),
+      );
+      this.processDeliveryQueue();
+    }
+  }
 
   findRecentAdvisories(): Promise<BroadcastSummary[]> {
     return this.repository.findRecentAdvisories();
@@ -116,11 +164,19 @@ export class BroadcastsService {
     sentAt: Date,
   ) {
     for (const recipient of recipients) {
-      this.deliveryQueue.push(() =>
-        this.deliverToRecipient(recipient, messageBody, sentAt),
-      );
+      this.queueDelivery(recipient, messageBody, sentAt);
     }
     this.processDeliveryQueue();
+  }
+
+  private queueDelivery(
+    recipient: MessengerRecipient,
+    messageBody: string,
+    sentAt: Date,
+  ) {
+    this.deliveryQueue.push(() =>
+      this.deliverToRecipient(recipient, messageBody, sentAt),
+    );
   }
 
   private processDeliveryQueue() {

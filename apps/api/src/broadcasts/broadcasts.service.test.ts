@@ -23,6 +23,68 @@ describe('BroadcastsService.createAdvisory', () => {
     vi.restoreAllMocks();
   });
 
+  it('resumes persisted queued deliveries when the service starts', async () => {
+    const sentAt = new Date();
+    const repository = {
+      findQueuedDeliveries: vi
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            deliveryId: 'delivery-recovered',
+            residentId: 'resident-recovered',
+            channel: 'messenger',
+            lastInboundAt: sentAt,
+            messageBody: input.message,
+            sentAt,
+          },
+          {
+            deliveryId: 'delivery-unreachable',
+            residentId: 'resident-unreachable',
+            channel: 'messenger',
+            lastInboundAt: null,
+            messageBody: input.message,
+            sentAt,
+          },
+        ])
+        .mockResolvedValueOnce([]),
+      updateDeliveryStatus: vi.fn().mockResolvedValue(undefined),
+    };
+    const channels = {
+      send: vi.fn().mockResolvedValue('message-recovered'),
+    };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      channels as unknown as ChannelsService,
+    );
+
+    await service.onModuleInit();
+
+    await vi.waitFor(() =>
+      expect(repository.updateDeliveryStatus).toHaveBeenCalledTimes(2),
+    );
+    expect(repository.findQueuedDeliveries).toHaveBeenNthCalledWith(
+      1,
+      null,
+      100,
+    );
+    expect(repository.findQueuedDeliveries).toHaveBeenNthCalledWith(
+      2,
+      'delivery-unreachable',
+      100,
+    );
+    expect(channels.send).toHaveBeenCalledWith(
+      'resident-recovered',
+      'messenger',
+      input.message,
+    );
+    expect(repository.updateDeliveryStatus.mock.calls).toEqual(
+      expect.arrayContaining([
+        ['delivery-recovered', 'sent', sentAt],
+        ['delivery-unreachable', 'failed', null],
+      ]),
+    );
+  });
+
   it('queues deliveries and records each delivery outcome', async () => {
     const repository = {
       createAdvisory: vi.fn(),
