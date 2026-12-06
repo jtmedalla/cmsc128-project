@@ -18,7 +18,17 @@ export const advisoryCreateSchema = z
     targetHazards: z.array(hazardTypeSchema).max(5).default([]),
     targetLandTypes: z.array(barangayLandTypeSchema).max(2).default([]),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ targetBarangayIds, targetHazards, targetLandTypes }) =>
+      targetBarangayIds.length > 0 ||
+      (targetHazards.length === 0 && targetLandTypes.length === 0),
+    {
+      message:
+        'Select at least one barangay when filtering by hazard or land type.',
+      path: ['targetBarangayIds'],
+    },
+  );
 export type AdvisoryCreate = z.infer<typeof advisoryCreateSchema>;
 
 export const broadcastIdParamsSchema = z.object({ id: z.uuid() });

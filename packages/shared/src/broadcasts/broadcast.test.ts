@@ -14,4 +14,13 @@ describe('advisoryCreateSchema', () => {
       targetLandTypes: [],
     });
   });
+
+  it.each([{ targetHazards: ['flood'] }, { targetLandTypes: ['coastal'] }])(
+    'rejects filters without selected barangays: %o',
+    (target) => {
+      expect(
+        advisoryCreateSchema.safeParse({ ...content, ...target }).success,
+      ).toBe(false);
+    },
+  );
 });
