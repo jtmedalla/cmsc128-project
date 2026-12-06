@@ -1,4 +1,10 @@
-import { accountSchema, agencySchema, incidentTypeSchema } from '@repo/shared';
+import {
+  accountSchema,
+  agencySchema,
+  incidentTypeSchema,
+  invitePreviewSchema,
+  inviteSchema,
+} from '@repo/shared';
 import { queryOptions } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 
@@ -15,6 +21,26 @@ export const adminQueries = {
       queryKey: [...adminQueries.all(), 'users'],
       queryFn: ({ signal }) =>
         api.get('/admin/users', accountSchema.array(), { signal }),
+    }),
+
+  /** Invites not yet accepted or revoked, newest first. */
+  invites: () =>
+    queryOptions({
+      queryKey: [...adminQueries.all(), 'invites'],
+      queryFn: ({ signal }) =>
+        api.get('/admin/invites', inviteSchema.array(), { signal }),
+    }),
+
+  /** The invite a link names, or null once it's expired, revoked or used. */
+  invite: (token: string) =>
+    queryOptions({
+      queryKey: [...adminQueries.all(), 'invite', token],
+      queryFn: ({ signal }) =>
+        api.getOrNull(
+          `/invites/${encodeURIComponent(token)}`,
+          invitePreviewSchema,
+          { signal },
+        ),
     }),
 
   /** Every incident type, retired ones included, by name. */

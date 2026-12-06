@@ -1,3 +1,4 @@
+export { AcceptInvitePage } from './components/accept-invite-page';
 export { AgenciesPage } from './components/agencies-page';
 export { BarangaysPage } from './components/barangays-page';
 export { HelpPage } from './components/help-page';

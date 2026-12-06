@@ -5,6 +5,9 @@ import {
   accountSchema,
   agencySchema,
   type IncidentTypeCreate,
+  type InviteAccept,
+  type InviteCreate,
+  inviteCreatedSchema,
   type IncidentTypeUpdate,
   incidentTypeSchema,
 } from '@repo/shared';
@@ -112,5 +115,30 @@ export function useUpdateUserMutation(id: string) {
         rows?.map((row) => (row.id === updated.id ? updated : row)),
       );
     },
+  });
+}
+
+export function useCreateInviteMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: InviteCreate) =>
+      api.post('/admin/invites', input, inviteCreatedSchema),
+    onSuccess: () => queryClient.invalidateQueries(adminQueries.invites()),
+  });
+}
+
+export function useRevokeInviteMutation(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post(`/admin/invites/${id}/revoke`),
+    onSuccess: () => queryClient.invalidateQueries(adminQueries.invites()),
+  });
+}
+
+/** Creates the invitee's account; the API answers 404 for a dead link. */
+export function useAcceptInviteMutation(token: string) {
+  return useMutation({
+    mutationFn: (input: InviteAccept) =>
+      api.post(`/invites/${encodeURIComponent(token)}/accept`, input),
   });
 }

@@ -27,7 +27,8 @@ The link is `{WEB_URL}/invite/{token}`: 32 random bytes, valid for 7 days. Only 
 
 All `/dashboard/admin/*` pages are admin-only (`requireRole` on the `admin` layout route). `/dashboard/admin` redirects to Users.
 
-- `/dashboard/admin/users`: every account with its role and an active switch. Invites will open as a dialog here.
+- `/dashboard/admin/users`: every account with its role and an active switch. Invite opens a dialog that asks for an email and role, then shows the link to copy. Pending invites are listed below, with Revoke.
+- `/invite/:token` (public): the invitee sets their name and password, then signs in at `/login`.
 - `/dashboard/admin/incident-types`: lists every incident type; admins add, rename, retire and delete retired, unused ones (see below).
 - `/dashboard/admin/agencies`: lists every partner agency; admins add, edit, retire and delete retired, unused private ones (see below).
 - `/dashboard/help`: in-app help, for every role, opened from the user menu (stub).
