@@ -171,16 +171,15 @@ flowchart TD
 flowchart TD
     subgraph RES["Resident"]
         A(["Start a report"])
-        C["Say who it's about"]
     end
     subgraph MIGO["MIGO"]
         B{"About someone else?"}
         D(["File under the sender"])
-        E(["File under the affected person,<br/>marked as proxy"])
+        E(["File under the sender,<br/>marked as proxy"])
     end
     A --> B
     B -->|No| D
-    B -->|Yes| C --> E
+    B -->|Yes| E
 ```
 
 ### Check status of a report
