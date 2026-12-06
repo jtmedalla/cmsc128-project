@@ -17,7 +17,7 @@ import {
   hazardType,
   sourceChannel,
 } from './enums.js';
-import { incidentType, report } from './report.js';
+import { report } from './report.js';
 import { resident } from './resident.js';
 
 /** An advisory or survey sent to many residents. */
@@ -44,11 +44,6 @@ export const broadcast = pgTable(
       .array()
       .default([])
       .notNull(),
-    /** Retained for broadcasts created with incident-type targeting. */
-    targetIncidentTypeId: uuid('target_incident_type_id').references(
-      () => incidentType.id,
-      { onDelete: 'restrict' },
-    ),
     /** Custom target area (Stretch). */
     targetArea: geometryPolygon('target_area'),
     /** Surveys only; sets the non-respondent window. */
@@ -59,9 +54,6 @@ export const broadcast = pgTable(
   (table) => [
     index('broadcast_created_by_idx').on(table.createdBy),
     index('broadcast_target_area_idx').using('gist', table.targetArea),
-    index('broadcast_target_incident_type_id_idx').on(
-      table.targetIncidentTypeId,
-    ),
   ],
 );
 
@@ -143,10 +135,6 @@ export const broadcastRelations = relations(broadcast, ({ one, many }) => ({
   creator: one(user, {
     fields: [broadcast.createdBy],
     references: [user.id],
-  }),
-  incidentType: one(incidentType, {
-    fields: [broadcast.targetIncidentTypeId],
-    references: [incidentType.id],
   }),
   options: many(broadcastOption),
   deliveries: many(broadcastDelivery),

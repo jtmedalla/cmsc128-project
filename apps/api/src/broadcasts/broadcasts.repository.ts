@@ -53,7 +53,6 @@ export interface AdvisoryResendData {
   targetHazards: HazardType[];
   targetLandTypes: BarangayLandType[];
   targetHazard: HazardType | null;
-  targetIncidentTypeId: string | null;
 }
 
 @Injectable()
@@ -74,7 +73,6 @@ export class BroadcastsRepository {
         targetHazards: true,
         targetLandTypes: true,
         targetHazard: true,
-        targetIncidentTypeId: true,
         sentAt: true,
       },
     });
@@ -85,7 +83,6 @@ export class BroadcastsRepository {
       targetHazards: row.targetHazards,
       targetLandTypes: row.targetLandTypes,
       targetHazard: row.targetHazard,
-      targetIncidentTypeId: row.targetIncidentTypeId,
     };
   }
 

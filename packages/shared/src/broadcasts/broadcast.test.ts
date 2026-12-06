@@ -14,13 +14,4 @@ describe('advisoryCreateSchema', () => {
       targetLandTypes: [],
     });
   });
-
-  it('rejects the legacy incident-type field rather than broadening the target', () => {
-    expect(
-      advisoryCreateSchema.safeParse({
-        ...content,
-        targetIncidentTypeId: '00000000-0000-4000-8000-000000000003',
-      }).success,
-    ).toBe(false);
-  });
 });

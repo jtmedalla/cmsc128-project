@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -46,11 +45,6 @@ export class BroadcastsService {
   ): Promise<BroadcastSummary | null> {
     const advisory = await this.repository.findAdvisoryForResend(id);
     if (!advisory) return null;
-    if (advisory.targetIncidentTypeId) {
-      throw new BadRequestException(
-        'This advisory uses a historical target and cannot be resent',
-      );
-    }
 
     return this.deliverAdvisory({
       createdBy: responderId,

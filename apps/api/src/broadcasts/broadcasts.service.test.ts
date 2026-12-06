@@ -113,7 +113,6 @@ describe('BroadcastsService.createAdvisory', () => {
         targetHazards: ['storm_surge'],
         targetLandTypes: ['coastal'],
         targetHazard: null,
-        targetIncidentTypeId: null,
       }),
       updateDeliveryStatus: vi.fn(),
       findAdvisorySummary: vi.fn().mockResolvedValue({
@@ -144,30 +143,5 @@ describe('BroadcastsService.createAdvisory', () => {
     });
     expect(repository.findAdvisorySummary).toHaveBeenCalledWith(broadcastId);
     expect(channels.send).not.toHaveBeenCalled();
-  });
-
-  it('does not resend historical incident-type targets to a broader audience', async () => {
-    const repository = {
-      findAdvisoryForResend: vi.fn().mockResolvedValue({
-        messageBody: 'Historical advisory',
-        targetBarangayIds: [],
-        targetHazards: [],
-        targetLandTypes: [],
-        targetHazard: null,
-        targetIncidentTypeId: 'incident-type-1',
-      }),
-      createAdvisory: vi.fn(),
-    };
-    const service = new BroadcastsService(
-      repository as unknown as BroadcastsRepository,
-      {} as ChannelsService,
-    );
-
-    await expect(
-      service.resendAdvisory(broadcastId, responderId),
-    ).rejects.toThrow(
-      'This advisory uses a historical target and cannot be resent',
-    );
-    expect(repository.createAdvisory).not.toHaveBeenCalled();
   });
 });
