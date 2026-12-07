@@ -29,7 +29,7 @@ import { Card } from '@/components/ui/card';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { formatLocation, formatTime, formatTimeAgo, label } from '@/lib/format';
 import { useMoveStatus } from '../hooks/use-move-status';
-import { useNow } from '../hooks/use-now';
+import { useNow } from '@/hooks/use-now';
 import { isNewReport } from '../lib/is-new-report';
 
 /** Puts each report under its status, keeping the incoming order; every status gets a column. */

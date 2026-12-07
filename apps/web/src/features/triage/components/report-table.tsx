@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/table';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { features, type DataTableFeatures } from '@/lib/data-table-features';
-import { useNow } from '../hooks/use-now';
+import { useNow } from '@/hooks/use-now';
 import type { ReportSort, SortDir } from '../lib/incidents-search';
 import { reportColumns } from './report-table-columns';
 
