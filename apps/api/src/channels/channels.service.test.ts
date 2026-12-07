@@ -17,7 +17,7 @@ import {
 } from 'vitest';
 import { BOT, createBot } from './bot.js';
 import { ChannelsModule } from './channels.module.js';
-import { ChannelsService } from './channels.service.js';
+import { ChannelsService, type RecordedMessage } from './channels.service.js';
 import { ChannelsRepository } from './channels.repository.js';
 
 vi.mock('../config/env.js', () => ({
@@ -161,11 +161,57 @@ describe('channels', () => {
       body: 'Baha sa Tacas',
       attachments: [{ type: 'location', lng: 122.23, lat: 10.64 }],
     });
-    expect(handler).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'messenger:psid-1' }),
-      expect.objectContaining({ text: ' Baha sa Tacas ' }),
-      { messageId: 'msg-1', residentId: 'r-1' },
+    await vi.waitFor(() =>
+      expect(handler).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'messenger:psid-1' }),
+        expect.objectContaining({ text: ' Baha sa Tacas ' }),
+        { messageId: 'msg-1', residentId: 'r-1' },
+      ),
     );
+  });
+
+  it('answers without waiting for handlers', async () => {
+    let finish!: () => void;
+    const handler = vi.fn(
+      () => new Promise<void>((resolve) => (finish = resolve)),
+    );
+    channels.onMessage(handler);
+    log.recordInbound.mockResolvedValue({
+      messageId: 'msg-5',
+      residentId: 'r-2',
+    });
+
+    expect((await post(webhook('m_5', { text: 'Sunog' }))).status).toBe(200);
+    await vi.waitFor(() => expect(handler).toHaveBeenCalled());
+    finish();
+    handler.mockResolvedValue(undefined);
+  });
+
+  it("passes a resident's messages to handlers one at a time", async () => {
+    const finishes: (() => void)[] = [];
+    const handler = vi.fn<
+      (
+        thread: unknown,
+        message: unknown,
+        recorded: RecordedMessage,
+      ) => Promise<void>
+    >(() => new Promise((resolve) => finishes.push(resolve)));
+    channels.onMessage(handler);
+    log.recordInbound
+      .mockResolvedValueOnce({ messageId: 'msg-6', residentId: 'r-3' })
+      .mockResolvedValueOnce({ messageId: 'msg-7', residentId: 'r-3' });
+
+    await post(webhook('m_6', { text: 'Baha' }));
+    await post(webhook('m_7', { text: 'sa Tacas' }));
+    await vi.waitFor(() => expect(handler).toHaveBeenCalledTimes(1));
+    finishes[0]!();
+    await vi.waitFor(() => expect(handler).toHaveBeenCalledTimes(2));
+    expect(handler.mock.calls.map(([, , recorded]) => recorded)).toEqual([
+      { messageId: 'msg-6', residentId: 'r-3' },
+      { messageId: 'msg-7', residentId: 'r-3' },
+    ]);
+    finishes[1]!();
+    handler.mockResolvedValue(undefined);
   });
 
   it('skips handlers for a redelivered message', async () => {
