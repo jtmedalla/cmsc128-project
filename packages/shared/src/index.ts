@@ -4,6 +4,7 @@ export * from './channels/index.js';
 export * from './codecs.js';
 export * from './constants.js';
 export * from './enums.js';
+export * from './feedback/index.js';
 export * from './geo/index.js';
 export * from './health/index.js';
 export * from './info/index.js';

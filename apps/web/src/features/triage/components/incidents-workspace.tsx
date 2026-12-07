@@ -37,7 +37,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { formatLocation, formatTimeAgo, label } from '@/lib/format';
-import { useNow } from '../hooks/use-now';
+import { useNow } from '@/hooks/use-now';
 import type {
   IncidentsSearch,
   IncidentView,

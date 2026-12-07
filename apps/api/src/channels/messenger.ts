@@ -16,6 +16,9 @@ export function profileName(metadata: unknown): string | null {
   return name || null;
 }
 
+/** Meta's standard messaging window after a resident's last message. */
+export const MESSAGING_WINDOW_MS = 24 * 60 * 60 * 1000;
+
 /** Messenger's limits for quick replies. */
 export const MAX_QUICK_REPLIES = 13;
 const MAX_QUICK_REPLY_TITLE = 20;

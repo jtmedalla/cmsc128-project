@@ -13,8 +13,9 @@ import {
 } from '../channels/channels.service.js';
 import { BarangayService } from '../geo/barangay.service.js';
 import { GeocodingService } from '../geo/geocoding.service.js';
+import { FeedbackService } from '../feedback/feedback.service.js';
 import { resolvePlace } from '../geo/place.js';
-import { InfoService } from '../info/info.service.js';
+import { EMERGENCY_LINE, InfoService } from '../info/info.service.js';
 import {
   EDIT_PROFILE_CHOICE,
   isActiveProfile,
@@ -64,15 +65,23 @@ import {
   type VictimDraft,
 } from './questions.js';
 
-export const RECEIVED_REPLY =
-  'We received your report. MDRRMO responders can see it now.';
-export const DONE_REPLY =
-  'Thank you. Responders have your report and may call you for details. Send more details anytime.';
+export const RECEIVED_REPLY = `We received your report. MDRRMO responders can see it now.\n${EMERGENCY_LINE}`;
 export const FOLLOW_UP_REPLY =
   'Added to your report. Tap "New report" if this is a different incident.';
 
 /** Starts another report, as a tap or typed in any case. */
 export const NEW_REPORT_CHOICE = 'New report';
+
+/** Asks how the resident's latest report is going, as a tap or typed in any case. */
+export const CHECK_STATUS_CHOICE = 'Check status';
+
+/** The quick replies once a report is confirmed. */
+export const FINISH_CHOICES = [
+  NEW_REPORT_CHOICE,
+  CHECK_STATUS_CHOICE,
+  EDIT_PROFILE_CHOICE,
+  CANCEL_REPORT_CHOICE,
+];
 
 /** Where a message says the incident is. */
 type Place = Pick<ParsedAnswers, 'barangayId' | 'locationText' | 'location'>;
@@ -124,6 +133,7 @@ export class ChatIntakeService implements OnModuleInit {
     residents: ResidentsService,
     private readonly profiles: ProfileChatService,
     private readonly privacyNotice: PrivacyNoticeService,
+    private readonly feedback: FeedbackService,
   ) {
     this.deps = { intake, barangays, geocoding, residents };
   }
@@ -151,6 +161,10 @@ export class ChatIntakeService implements OnModuleInit {
       text.toLowerCase() === CANCEL_REPORT_CHOICE.toLowerCase();
     const { residentId } = recorded;
     await this.privacyNotice.show(residentId, channel);
+    // Answered from any step: it starts nothing and changes no report.
+    if (text.toLowerCase() === CHECK_STATUS_CHOICE.toLowerCase()) {
+      return this.answerStatus(channel, residentId);
+    }
     if (isEditProfile(text)) {
       return this.startProfile(channel, residentId, thread);
     }
@@ -210,6 +224,9 @@ export class ChatIntakeService implements OnModuleInit {
       if (isSure(classified, 'profile')) {
         return this.startProfile(channel, residentId, thread);
       }
+      if (isSure(classified, 'status')) {
+        return this.answerStatus(channel, recorded.residentId);
+      }
     }
 
     const { reportId, created } = await intake.receiveMessage({
@@ -220,7 +237,6 @@ export class ChatIntakeService implements OnModuleInit {
     const turn = { channel, residentId: recorded.residentId, reportId };
 
     if (created) {
-      // TODO(#33): reply through confirmReport once it lands.
       await this.reply(turn, RECEIVED_REPLY);
       if (first) {
         // The first message was already classified; a failed read falls back
@@ -424,7 +440,7 @@ export class ChatIntakeService implements OnModuleInit {
     const classified = await this.classify(text, correctionContext(before));
     if (
       !classified ||
-      (classified.intent.value === 'question' &&
+      (['question', 'status'].includes(classified.intent.value) &&
         classified.intent.confidence >= ACCEPT_CONFIDENCE)
     ) {
       return null;
@@ -535,8 +551,7 @@ export class ChatIntakeService implements OnModuleInit {
         const choice = parseReviewChoice(text);
         if (choice === 'confirm') {
           await thread.setState({ review: null });
-          // TODO(#33): reply through confirmReport once it lands.
-          return this.finish(turn, DONE_REPLY);
+          return this.finish(turn, await this.feedback.confirmReport(reportId));
         }
         if (choice === 'edit') {
           await thread.setState({ review: { reportId, step: 'pick' } });
@@ -660,15 +675,22 @@ export class ChatIntakeService implements OnModuleInit {
   }
 
   /**
-   * Replies after Confirm, offering another report, the profile, or
-   * cancelling this one.
+   * Replies after Confirm, offering another report, its status, the
+   * profile, or cancelling this one.
    */
   private finish(turn: Turn, text: string) {
-    return this.reply(turn, text, [
-      NEW_REPORT_CHOICE,
-      EDIT_PROFILE_CHOICE,
-      CANCEL_REPORT_CHOICE,
-    ]);
+    return this.reply(turn, text, FINISH_CHOICES);
+  }
+
+  /**
+   * Tells the resident how their newest report is going (feedback). Starts no
+   * report, so they can tap "New report" for another incident.
+   */
+  private async answerStatus(channel: SourceChannel, residentId: string) {
+    const answer = await this.feedback.statusReply(residentId);
+    await this.channels.send(residentId, channel, answer, {
+      choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE],
+    });
   }
 
   /**

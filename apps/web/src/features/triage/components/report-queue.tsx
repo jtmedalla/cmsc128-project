@@ -42,7 +42,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatLocation, formatTimeAgo } from '@/lib/format';
-import { useNow } from '../hooks/use-now';
+import { useNow } from '@/hooks/use-now';
 import { isNewReport } from '../lib/is-new-report';
 import { reportQueries } from '../queries';
 

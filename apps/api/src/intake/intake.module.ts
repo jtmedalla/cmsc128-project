@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ChannelsModule } from '../channels/channels.module.js';
 import { env } from '../config/env.js';
+import { FeedbackModule } from '../feedback/feedback.module.js';
 import { GeoModule } from '../geo/geo.module.js';
 import { InfoModule } from '../info/info.module.js';
 import { RealtimeModule } from '../realtime/realtime.module.js';
@@ -22,6 +23,7 @@ import { IntakeService } from './intake.service.js';
 @Module({
   imports: [
     ChannelsModule,
+    FeedbackModule,
     GeoModule,
     InfoModule,
     RealtimeModule,

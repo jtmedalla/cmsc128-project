@@ -2,6 +2,7 @@ import type { IntakeField, ParsedReport } from '@repo/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChannelsService } from '../channels/channels.service.js';
 import type { BarangayService } from '../geo/barangay.service.js';
+import type { FeedbackService } from '../feedback/feedback.service.js';
 import type { GeocodingService } from '../geo/geocoding.service.js';
 import type { InfoService } from '../info/info.service.js';
 import {
@@ -15,7 +16,7 @@ import type { ResidentsService } from '../residents/residents.service.js';
 import type { ClassifiedMessage } from './classifier.js';
 import {
   ChatIntakeService,
-  DONE_REPLY,
+  FINISH_CHOICES,
   FOLLOW_UP_REPLY,
   NEW_REPORT_CHOICE,
   type IntakeState,
@@ -32,7 +33,6 @@ import {
 import {
   CANCEL_ASK,
   CANCEL_CHOICES,
-  CANCEL_REPORT_CHOICE,
   CANCELLED_REPLY,
   CANT_CANCEL_REPLY,
   CARD_RETRY,
@@ -84,6 +84,7 @@ describe('ChatIntakeService', () => {
   const residents = { saveDetails: vi.fn() };
   const profiles = { start: vi.fn(), answer: vi.fn() };
   const privacyNotice = { show: vi.fn() };
+  const feedback = { confirmReport: vi.fn(), statusReply: vi.fn() };
   const service = new ChatIntakeService(
     channels as unknown as ChannelsService,
     intake as unknown as IntakeService,
@@ -94,6 +95,7 @@ describe('ChatIntakeService', () => {
     residents as unknown as ResidentsService,
     profiles as unknown as ProfileChatService,
     privacyNotice as unknown as PrivacyNoticeService,
+    feedback as unknown as FeedbackService,
   );
   const recorded = {
     residentId: 'resident-1',
@@ -286,6 +288,35 @@ describe('ChatIntakeService', () => {
       'MDRRMO Miagao is at the Municipal Hall.',
       { choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE] },
     );
+  });
+
+  it('tells the resident how their report is going when they ask', async () => {
+    intake.hasOpenReport.mockResolvedValue(false);
+    classifier.classify.mockResolvedValue(classified({}, 'status'));
+    feedback.statusReply.mockResolvedValue('Responders are on their way.');
+
+    await service.handle('messenger', recorded, 'May darating na ba?', thread);
+
+    expect(feedback.statusReply).toHaveBeenCalledWith('resident-1');
+    expect(intake.receiveMessage).not.toHaveBeenCalled();
+    expect(channels.send).toHaveBeenCalledExactlyOnceWith(
+      'resident-1',
+      'messenger',
+      'Responders are on their way.',
+      { choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE] },
+    );
+  });
+
+  it('answers the Check status tap without classifying or touching a report', async () => {
+    intake.hasOpenReport.mockResolvedValue(true);
+    feedback.statusReply.mockResolvedValue('Responders are on their way.');
+
+    await service.handle('messenger', recorded, 'check STATUS', thread);
+
+    expect(classifier.classify).not.toHaveBeenCalled();
+    expect(intake.receiveMessage).not.toHaveBeenCalled();
+    expect(feedback.statusReply).toHaveBeenCalledWith('resident-1');
+    expect(sent()).toEqual(['Responders are on their way.']);
   });
 
   it('starts a report when the question is unsure', async () => {
@@ -890,23 +921,18 @@ describe('ChatIntakeService', () => {
       ).toContain('Where: church sa Kirayan Sur\n');
     });
 
-    it('thanks the resident on Confirm', async () => {
+    it('confirms the report through feedback on Confirm', async () => {
       reviewing();
+      feedback.confirmReport.mockResolvedValue('Submitted. Track it here');
       await service.handle('messenger', recorded, 'confirm', thread);
       expect(classifier.classify).not.toHaveBeenCalled();
       expect(thread.setState).toHaveBeenCalledWith({ review: null });
+      expect(feedback.confirmReport).toHaveBeenCalledWith('report-1');
       expect(channels.send).toHaveBeenCalledExactlyOnceWith(
         'resident-1',
         'messenger',
-        DONE_REPLY,
-        {
-          ...options,
-          choices: [
-            NEW_REPORT_CHOICE,
-            EDIT_PROFILE_CHOICE,
-            CANCEL_REPORT_CHOICE,
-          ],
-        },
+        'Submitted. Track it here',
+        { ...options, choices: FINISH_CHOICES },
       );
     });
 
@@ -1452,10 +1478,7 @@ describe('ChatIntakeService', () => {
       'resident-1',
       'messenger',
       FOLLOW_UP_REPLY,
-      {
-        ...options,
-        choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE, CANCEL_REPORT_CHOICE],
-      },
+      { ...options, choices: FINISH_CHOICES },
     );
   });
 
@@ -1667,14 +1690,7 @@ describe('ChatIntakeService', () => {
         'resident-1',
         'messenger',
         PROFILE_SAVED_REPLY,
-        {
-          ...options,
-          choices: [
-            NEW_REPORT_CHOICE,
-            EDIT_PROFILE_CHOICE,
-            CANCEL_REPORT_CHOICE,
-          ],
-        },
+        { ...options, choices: FINISH_CHOICES },
       );
     });
 

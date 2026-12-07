@@ -17,6 +17,7 @@ import {
   UNDO_STATUS_GRACE_SECONDS,
   type VictimCorrection,
 } from '@repo/shared';
+import { FeedbackService } from '../feedback/feedback.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
 import {
   type EditableReport,
@@ -66,6 +67,7 @@ export class ReportsService {
   constructor(
     private readonly repository: TriageRepository,
     private readonly realtime: RealtimeService,
+    private readonly feedback: FeedbackService,
   ) {}
 
   /** Every report for the feed list, newest first. */
@@ -153,7 +155,7 @@ export class ReportsService {
     status: ReportStatus,
     responderId: string,
   ): Promise<ReportDetail> {
-    await this.repository.transaction(async (tx) => {
+    const from = await this.repository.transaction(async (tx) => {
       const current = await this.lockOrThrow(id, tx);
       if (!canChangeStatus(current.status, status)) {
         throw new ConflictException(
@@ -174,7 +176,9 @@ export class ReportsService {
         [{ field: 'status', oldValue: current.status, newValue: status }],
         tx,
       );
+      return current.status;
     });
+    this.feedback.statusChanged(id, from);
     await this.publishUpdate(id);
     return (await this.repository.findDetail(id))!;
   }
@@ -189,7 +193,7 @@ export class ReportsService {
     move: ReportStatusUndo,
     responderId: string,
   ): Promise<ReportDetail> {
-    await this.repository.transaction(async (tx) => {
+    const from = await this.repository.transaction(async (tx) => {
       const current = await this.lockOrThrow(id, tx);
       const last = await this.repository.findLatestEdit(
         id,
@@ -225,7 +229,9 @@ export class ReportsService {
         [{ field: 'status', oldValue: current.status, newValue: previous }],
         tx,
       );
+      return current.status;
     });
+    this.feedback.statusChanged(id, from);
     await this.publishUpdate(id);
     return (await this.repository.findDetail(id))!;
   }
