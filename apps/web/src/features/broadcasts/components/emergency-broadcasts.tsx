@@ -407,7 +407,7 @@ function ComposeCard() {
                     <Textarea
                       id="broadcast-question"
                       value={message}
-                      maxLength={2000}
+                      maxLength={1500}
                       onChange={(event) => {
                         resetMutations();
                         setMessage(event.target.value);

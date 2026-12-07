@@ -56,6 +56,21 @@ describe('surveyCreateSchema', () => {
     expect(surveyCreateSchema.safeParse(validSurvey()).success).toBe(true);
   });
 
+  it('limits the question to 1500 characters', () => {
+    expect(
+      surveyCreateSchema.safeParse({
+        ...validSurvey(),
+        question: 'q'.repeat(1500),
+      }).success,
+    ).toBe(true);
+    expect(
+      surveyCreateSchema.safeParse({
+        ...validSurvey(),
+        question: 'q'.repeat(1501),
+      }).success,
+    ).toBe(false);
+  });
+
   it.each([
     { options: ['Safe'] },
     { options: ['Safe', 'safe'] },

@@ -52,7 +52,7 @@ export type AdvisoryPublish = z.infer<typeof advisoryPublishSchema>;
 
 export const surveyCreateSchema = z
   .object({
-    question: z.string().trim().min(1).max(2000),
+    question: z.string().trim().min(1).max(1500),
     options: z
       .array(z.string().trim().min(1).max(20))
       .min(2)

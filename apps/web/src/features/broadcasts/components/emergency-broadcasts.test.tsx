@@ -346,6 +346,7 @@ describe('EmergencyBroadcasts', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'Check-in survey' }));
     expect(screen.getByLabelText('Question')).toBeDefined();
+    expect(screen.getByLabelText('Question')).toHaveProperty('maxLength', 1500);
     expect(screen.getByLabelText('Respond by')).toBeDefined();
     expect(screen.queryByLabelText('Title')).toBeNull();
     fireEvent.change(screen.getByLabelText('Question'), {
