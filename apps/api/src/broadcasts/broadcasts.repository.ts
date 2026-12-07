@@ -357,7 +357,7 @@ export class BroadcastsRepository {
         and(
           eq(broadcastDelivery.broadcastId, broadcastResponse.broadcastId),
           eq(broadcastDelivery.residentId, broadcastResponse.residentId),
-          eq(broadcastDelivery.status, 'sent'),
+          inArray(broadcastDelivery.status, ['sent', 'queued']),
         ),
       )
       .leftJoin(barangay, eq(barangay.id, resident.barangayId))
@@ -470,6 +470,17 @@ export class BroadcastsRepository {
         : [
             {
               ...row,
+              messageBody:
+                row.kind === 'survey' && row.respondBy
+                  ? `${row.messageBody}\n\nPlease respond by ${row.respondBy.toLocaleString(
+                      'en-PH',
+                      {
+                        timeZone: 'Asia/Manila',
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      },
+                    )}.`
+                  : row.messageBody,
               sentAt: row.sentAt,
               options: optionsByBroadcast.get(row.broadcastId) ?? [],
             },

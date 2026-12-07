@@ -77,7 +77,7 @@ export class BroadcastsService implements OnModuleInit {
       return this.handleSurveyResponse(
         recorded.residentId,
         thread.adapter.name as SourceChannel,
-        quickReply?.label ?? message.text.trim(),
+        quickReply?.label ?? '',
         quickReply?.broadcastId,
       );
     }, 10);
