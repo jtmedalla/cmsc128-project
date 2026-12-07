@@ -3,9 +3,12 @@ import type {
   AdvisoryCreate,
   BroadcastDetail,
   BroadcastSummary,
+  SurveyCreate,
 } from '@repo/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChannelsService } from '../channels/channels.service.js';
+import type { IntakeRepository } from '../intake/intake.repository.js';
+import type { IntakeService } from '../intake/intake.service.js';
 import type { BroadcastRecipient } from './broadcasts.repository.js';
 import type { BroadcastsRepository } from './broadcasts.repository.js';
 import { BroadcastsService } from './broadcasts.service.js';
@@ -14,6 +17,12 @@ vi.mock('../config/env.js', () => ({ env: {} }));
 
 const broadcastId = '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b';
 const responderId = 'responder-1';
+const intake = { createReport: vi.fn() } as unknown as IntakeService;
+const intakeRepository = {
+  transaction: vi.fn(),
+  lock: vi.fn(),
+} as unknown as IntakeRepository;
+const testTransaction = {};
 const input: AdvisoryCreate = {
   title: 'Gale warning',
   message: 'Stay clear of the shore.',
@@ -22,6 +31,99 @@ const input: AdvisoryCreate = {
   targetLandTypes: ['coastal'],
   isPublished: true,
 };
+
+describe('BroadcastsService.escalateSurveyResponse', () => {
+  it('creates a resident-linked report and links it to the response', async () => {
+    const responseId = 'c0bfba10-2177-4e78-b379-fb7ddf3e73ad';
+    const reportId = 'd83c4e94-6ab5-4e2e-8e17-d04fe74f37dc';
+    const respondedAt = new Date('2026-10-29T08:40:00.000Z');
+    const repository = {
+      findSurveyResponseForEscalation: vi.fn().mockResolvedValue({
+        id: responseId,
+        residentId: 'resident-1',
+        channel: 'messenger',
+        barangayId: '2f8c7e21-5d4a-4b79-9f31-c0a6e2d71548',
+        barangayName: 'Baybay Norte',
+        respondedAt,
+        escalatedReportId: null,
+      }),
+      linkSurveyResponseToReport: vi.fn().mockResolvedValue(undefined),
+    };
+    const channels = { send: vi.fn() };
+    const intakeService = {
+      createReportInTransaction: vi.fn().mockResolvedValue({ id: reportId }),
+      notifyReportCreated: vi.fn().mockResolvedValue(undefined),
+    };
+    const intakeRepo = {
+      transaction: vi.fn((run: (tx: object) => unknown) =>
+        run(testTransaction),
+      ),
+      lock: vi.fn().mockResolvedValue(undefined),
+    };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      channels as unknown as ChannelsService,
+      intakeService as unknown as IntakeService,
+      intakeRepo as unknown as IntakeRepository,
+    );
+
+    await expect(
+      service.escalateSurveyResponse(broadcastId, responseId, responderId),
+    ).resolves.toEqual({ id: reportId });
+
+    expect(intakeService.createReportInTransaction).toHaveBeenCalledWith(
+      {
+        residentId: 'resident-1',
+        createdBy: responderId,
+        sourceChannel: 'messenger',
+        barangayId: '2f8c7e21-5d4a-4b79-9f31-c0a6e2d71548',
+        locationText: 'Baybay Norte',
+        incidentAt: respondedAt,
+      },
+      testTransaction,
+    );
+    expect(repository.linkSurveyResponseToReport).toHaveBeenCalledWith(
+      broadcastId,
+      responseId,
+      reportId,
+      testTransaction,
+    );
+    expect(intakeService.notifyReportCreated).toHaveBeenCalledWith(reportId);
+  });
+
+  it('returns an existing report without creating another', async () => {
+    const responseId = 'c0bfba10-2177-4e78-b379-fb7ddf3e73ad';
+    const repository = {
+      findSurveyResponseForEscalation: vi.fn().mockResolvedValue({
+        escalatedReportId: 'd83c4e94-6ab5-4e2e-8e17-d04fe74f37dc',
+      }),
+      linkSurveyResponseToReport: vi.fn(),
+    };
+    const intakeService = {
+      createReportInTransaction: vi.fn(),
+      notifyReportCreated: vi.fn(),
+    };
+    const intakeRepo = {
+      transaction: vi.fn((run: (tx: object) => unknown) =>
+        run(testTransaction),
+      ),
+      lock: vi.fn().mockResolvedValue(undefined),
+    };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      { send: vi.fn() } as unknown as ChannelsService,
+      intakeService as unknown as IntakeService,
+      intakeRepo as unknown as IntakeRepository,
+    );
+
+    await expect(
+      service.escalateSurveyResponse(broadcastId, responseId, responderId),
+    ).resolves.toEqual({ id: 'd83c4e94-6ab5-4e2e-8e17-d04fe74f37dc' });
+    expect(intakeService.createReportInTransaction).not.toHaveBeenCalled();
+    expect(intakeService.notifyReportCreated).not.toHaveBeenCalled();
+    expect(repository.linkSurveyResponseToReport).not.toHaveBeenCalled();
+  });
+});
 
 describe('BroadcastsService.createAdvisory', () => {
   afterEach(() => {
@@ -39,7 +141,10 @@ describe('BroadcastsService.createAdvisory', () => {
             residentId: 'resident-recovered',
             channel: 'messenger',
             lastInboundAt: sentAt,
+            kind: 'advisory',
             messageBody: input.message,
+            options: [],
+            respondBy: null,
             sentAt,
           },
           {
@@ -47,7 +152,10 @@ describe('BroadcastsService.createAdvisory', () => {
             residentId: 'resident-unreachable',
             channel: 'messenger',
             lastInboundAt: null,
+            kind: 'advisory',
             messageBody: input.message,
+            options: [],
+            respondBy: null,
             sentAt,
           },
         ])
@@ -55,11 +163,14 @@ describe('BroadcastsService.createAdvisory', () => {
       updateDeliveryStatus: vi.fn().mockResolvedValue(undefined),
     };
     const channels = {
+      onMessage: vi.fn(),
       send: vi.fn().mockResolvedValue('message-recovered'),
     };
     const service = new BroadcastsService(
       repository as unknown as BroadcastsRepository,
       channels as unknown as ChannelsService,
+      intake,
+      intakeRepository,
     );
 
     await service.onModuleInit();
@@ -94,7 +205,7 @@ describe('BroadcastsService.createAdvisory', () => {
     const repository = {
       createAdvisory: vi.fn(),
       updateDeliveryStatus: vi.fn().mockResolvedValue(undefined),
-      findAdvisorySummary: vi.fn(),
+      findBroadcastSummary: vi.fn(),
     };
     const channels = {
       send: vi.fn(async (residentId: string) => {
@@ -107,6 +218,8 @@ describe('BroadcastsService.createAdvisory', () => {
     const service = new BroadcastsService(
       repository as unknown as BroadcastsRepository,
       channels as unknown as ChannelsService,
+      intake,
+      intakeRepository,
     );
     const summary: BroadcastSummary = {
       id: broadcastId,
@@ -141,7 +254,7 @@ describe('BroadcastsService.createAdvisory', () => {
         };
       },
     );
-    repository.findAdvisorySummary.mockResolvedValue(summary);
+    repository.findBroadcastSummary.mockResolvedValue(summary);
     vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
 
     await expect(service.createAdvisory(input, responderId)).resolves.toBe(
@@ -175,7 +288,7 @@ describe('BroadcastsService.createAdvisory', () => {
         ['delivery-outside', 'outside_window', null],
       ]),
     );
-    expect(repository.findAdvisorySummary).toHaveBeenCalledWith(broadcastId);
+    expect(repository.findBroadcastSummary).toHaveBeenCalledWith(broadcastId);
   });
 
   it('marks opted-in residents without a Messenger identity as failed', async () => {
@@ -192,7 +305,7 @@ describe('BroadcastsService.createAdvisory', () => {
         ],
       }),
       updateDeliveryStatus: vi.fn().mockResolvedValue(undefined),
-      findAdvisorySummary: vi.fn().mockResolvedValue({
+      findBroadcastSummary: vi.fn().mockResolvedValue({
         id: broadcastId,
         kind: 'advisory',
         title: input.title,
@@ -207,6 +320,8 @@ describe('BroadcastsService.createAdvisory', () => {
     const service = new BroadcastsService(
       repository as unknown as BroadcastsRepository,
       channels as unknown as ChannelsService,
+      intake,
+      intakeRepository,
     );
 
     await service.createAdvisory(input, responderId);
@@ -219,6 +334,171 @@ describe('BroadcastsService.createAdvisory', () => {
       ),
     );
     expect(channels.send).not.toHaveBeenCalled();
+  });
+
+  it('sends survey questions with their answer options as quick replies', async () => {
+    const survey: SurveyCreate = {
+      question: 'Are you safe?',
+      options: ['Safe', 'Need help'],
+      respondBy: new Date(Date.now() + 60 * 60_000),
+      targetBarangayIds: input.targetBarangayIds,
+      targetHazards: input.targetHazards,
+      targetLandTypes: input.targetLandTypes,
+    };
+    const recipient: BroadcastRecipient = {
+      deliveryId: 'delivery-survey',
+      residentId: 'resident-survey',
+      channel: 'messenger',
+      lastInboundAt: new Date(),
+    };
+    const repository = {
+      createSurvey: vi.fn().mockResolvedValue({
+        id: broadcastId,
+        recipients: [recipient],
+      }),
+      updateDeliveryStatus: vi.fn().mockResolvedValue(undefined),
+      findBroadcastSummary: vi.fn().mockResolvedValue({
+        id: broadcastId,
+        kind: 'survey',
+        title: null,
+        messageBody: survey.question,
+        isPublished: false,
+        sentAt: new Date(),
+        createdBy: { id: responderId, name: 'Maria Santos' },
+        deliveries: { queued: 1, sent: 0, failed: 0, outside_window: 0 },
+      } satisfies BroadcastSummary),
+    };
+    const channels = { send: vi.fn().mockResolvedValue('message-1') };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      channels as unknown as ChannelsService,
+      intake,
+      intakeRepository,
+    );
+
+    await service.createSurvey(survey, responderId);
+
+    expect(repository.createSurvey).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ...survey,
+        createdBy: responderId,
+        sentAt: expect.any(Date),
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(channels.send).toHaveBeenCalledWith(
+        recipient.residentId,
+        'messenger',
+        expect.stringContaining(`${survey.question}\n\nPlease respond by`),
+        { choices: survey.options },
+      ),
+    );
+  });
+
+  it('records an eligible survey answer and consumes the quick reply', async () => {
+    const repository = {
+      findSurveyOptionToRespond: vi.fn().mockResolvedValue({
+        broadcastId,
+        optionId: 'option-1',
+        status: 'open',
+      }),
+      createSurveyResponse: vi.fn().mockResolvedValue(true),
+    };
+    const channels = { send: vi.fn().mockResolvedValue('message-1') };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      channels as unknown as ChannelsService,
+      intake,
+      intakeRepository,
+    );
+
+    await expect(
+      service.handleSurveyResponse('resident-1', 'messenger', 'Need help'),
+    ).resolves.toBe(true);
+
+    expect(repository.createSurveyResponse).toHaveBeenCalledWith(
+      broadcastId,
+      'resident-1',
+      'option-1',
+    );
+    expect(channels.send).toHaveBeenCalledWith(
+      'resident-1',
+      'messenger',
+      'Thank you. Your response has been recorded.',
+    );
+  });
+
+  it('consumes an expired survey quick reply without recording an answer', async () => {
+    const repository = {
+      findSurveyOptionToRespond: vi.fn().mockResolvedValue({
+        broadcastId,
+        optionId: 'option-1',
+        status: 'expired',
+      }),
+      createSurveyResponse: vi.fn(),
+    };
+    const channels = { send: vi.fn().mockResolvedValue('message-1') };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      channels as unknown as ChannelsService,
+      intake,
+      intakeRepository,
+    );
+
+    await expect(
+      service.handleSurveyResponse('resident-1', 'messenger', 'Need help'),
+    ).resolves.toBe(true);
+
+    expect(repository.createSurveyResponse).not.toHaveBeenCalled();
+    expect(channels.send).toHaveBeenCalledWith(
+      'resident-1',
+      'messenger',
+      'This check-in survey is closed. Your response was not recorded.',
+    );
+  });
+
+  it('does not duplicate a resident survey answer', async () => {
+    const repository = {
+      findSurveyOptionToRespond: vi.fn().mockResolvedValue({
+        broadcastId,
+        optionId: 'option-1',
+        status: 'answered',
+      }),
+      createSurveyResponse: vi.fn(),
+    };
+    const channels = { send: vi.fn() };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      channels as unknown as ChannelsService,
+      intake,
+      intakeRepository,
+    );
+
+    await expect(
+      service.handleSurveyResponse('resident-1', 'messenger', 'Need help'),
+    ).resolves.toBe(true);
+
+    expect(repository.createSurveyResponse).not.toHaveBeenCalled();
+    expect(channels.send).not.toHaveBeenCalled();
+  });
+
+  it('does not record or consume a message that is not a survey option', async () => {
+    const repository = {
+      findSurveyOptionToRespond: vi.fn().mockResolvedValue(null),
+      createSurveyResponse: vi.fn(),
+    };
+    const channels = { send: vi.fn() };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      channels as unknown as ChannelsService,
+      intake,
+      intakeRepository,
+    );
+
+    await expect(
+      service.handleSurveyResponse('resident-1', 'messenger', 'I need help'),
+    ).resolves.toBe(false);
+    expect(repository.createSurveyResponse).not.toHaveBeenCalled();
   });
 
   it('limits concurrent sends and returns before queued sends finish', async () => {
@@ -238,7 +518,7 @@ describe('BroadcastsService.createAdvisory', () => {
         recipients,
       }),
       updateDeliveryStatus: vi.fn().mockResolvedValue(undefined),
-      findAdvisorySummary: vi.fn().mockResolvedValue({
+      findBroadcastSummary: vi.fn().mockResolvedValue({
         id: broadcastId,
         kind: 'advisory',
         title: input.title,
@@ -273,6 +553,8 @@ describe('BroadcastsService.createAdvisory', () => {
     const service = new BroadcastsService(
       repository as unknown as BroadcastsRepository,
       channels as unknown as ChannelsService,
+      intake,
+      intakeRepository,
     );
 
     await service.createAdvisory(input, responderId);
@@ -312,6 +594,9 @@ describe('BroadcastsService.setAdvisoryPublished', () => {
     messageBody: 'Stay clear of the shore.',
     isPublished: false,
     sentAt: new Date('2026-10-29T08:30:00.000Z'),
+    respondBy: null,
+    options: [],
+    responses: [],
     createdBy: { id: responderId, name: 'Maria Santos' },
     target: { barangays: [], hazards: [], landTypes: [] },
     deliveries: [],
@@ -326,6 +611,8 @@ describe('BroadcastsService.setAdvisoryPublished', () => {
     const service = new BroadcastsService(
       repository as unknown as BroadcastsRepository,
       {} as ChannelsService,
+      intake,
+      intakeRepository,
     );
 
     await expect(
@@ -345,6 +632,8 @@ describe('BroadcastsService.setAdvisoryPublished', () => {
     const service = new BroadcastsService(
       repository as unknown as BroadcastsRepository,
       {} as ChannelsService,
+      intake,
+      intakeRepository,
     );
 
     await expect(

@@ -4,8 +4,10 @@ import {
   broadcastSummarySchema,
   publicAdvisoryPageSchema,
   publicAdvisorySchema,
+  createdReportSchema,
   type AdvisoryCreate,
   type BroadcastSummary,
+  type SurveyCreateInput,
 } from '@repo/shared';
 import {
   queryOptions,
@@ -128,5 +130,35 @@ export function useSetAdvisoryPublishedMutation() {
         queryKey: broadcastQueries.all(),
       });
     },
+  });
+}
+
+/** Sends a check-in survey and refreshes the broadcast history. */
+export function useCreateSurveyMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SurveyCreateInput) =>
+      api.post('/broadcasts/surveys', input, broadcastSummarySchema),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: broadcastQueries.all(),
+      }),
+  });
+}
+
+/** Escalates one survey answer and refreshes the answer/report state. */
+export function useEscalateSurveyResponseMutation(broadcastId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (responseId: string) =>
+      api.post(
+        `/broadcasts/${broadcastId}/responses/${responseId}/escalate`,
+        {},
+        createdReportSchema,
+      ),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: broadcastQueries.detail(broadcastId).queryKey,
+      }),
   });
 }

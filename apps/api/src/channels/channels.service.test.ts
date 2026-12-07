@@ -286,4 +286,21 @@ describe('channels', () => {
       externalId: 'm_out',
     });
   });
+
+  it('runs priority handlers first and stops when one consumes a message', async () => {
+    const regularHandler = vi.fn(() => Promise.resolve());
+    const priorityHandler = vi.fn(() => Promise.resolve(true));
+    channels.onMessage(regularHandler);
+    channels.onMessage(priorityHandler, 10);
+    log.recordInbound.mockResolvedValue({
+      messageId: 'msg-survey-answer',
+      residentId: 'r-1',
+    });
+
+    const res = await post(webhook('m_survey_answer', { text: 'Need help' }));
+
+    expect(res.status).toBe(200);
+    expect(priorityHandler).toHaveBeenCalled();
+    expect(regularHandler).not.toHaveBeenCalled();
+  });
 });

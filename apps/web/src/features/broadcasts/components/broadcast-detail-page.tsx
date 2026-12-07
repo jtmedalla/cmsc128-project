@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { ArrowLeft, FileQuestionMark } from 'lucide-react';
+import { toast } from 'sonner';
 import { LoadError } from '@/components/load-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -47,7 +48,11 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { formatTime, label } from '@/lib/format';
-import { broadcastQueries, useSetAdvisoryPublishedMutation } from '../queries';
+import {
+  broadcastQueries,
+  useEscalateSurveyResponseMutation,
+  useSetAdvisoryPublishedMutation,
+} from '../queries';
 
 const route = getRouteApi('/dashboard/_app/broadcasts/$broadcastId');
 
@@ -90,6 +95,7 @@ export function BroadcastDetailContent({
   const [residentSearch, setResidentSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [pageIndex, setPageIndex] = useState(0);
+  const escalate = useEscalateSurveyResponseMutation(broadcastId);
   const { data, isPending, isError, refetch } = useQuery(
     broadcastQueries.detail(broadcastId),
   );
@@ -136,6 +142,20 @@ export function BroadcastDetailContent({
   const pageDeliveries = visibleDeliveries.slice(
     pageStart,
     pageStart + deliveriesPerPage,
+  );
+  const respondedResidentIds = new Set(
+    data.responses.map((response) => response.resident.id),
+  );
+  const residentsWithoutResponse =
+    data.kind === 'survey'
+      ? data.deliveries.filter(
+          (delivery) =>
+            delivery.status === 'sent' &&
+            !respondedResidentIds.has(delivery.resident.id),
+        )
+      : [];
+  const optionLabels = new Map(
+    data.options.map((option) => [option.id, option.label]),
   );
 
   return (
@@ -212,6 +232,163 @@ export function BroadcastDetailContent({
           </p>
         </CardContent>
       </Card>
+
+      {data.kind === 'survey' && (
+        <>
+          <Card>
+            <CardHeader>
+              <CardTitle>Survey responses</CardTitle>
+              <CardDescription>
+                {data.responses.length}{' '}
+                {data.responses.length === 1 ? 'response' : 'responses'}
+                {data.respondBy
+                  ? ` · Respond by ${formatTime(data.respondBy)}`
+                  : ''}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {data.options.map((option) => (
+                <div
+                  key={option.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border p-4"
+                >
+                  <span className="text-sm">{option.label}</span>
+                  <span className="text-lg font-semibold tabular-nums">
+                    {option.responseCount}
+                  </span>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Residents without a response</CardTitle>
+              <CardDescription>
+                Residents with a successful delivery and no recorded answer
+                {data.respondBy ? ` by ${formatTime(data.respondBy)}` : ''}.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {residentsWithoutResponse.length ? (
+                <div className="overflow-hidden rounded-md border">
+                  <Table>
+                    <TableHeader className="bg-muted/50">
+                      <TableRow>
+                        <TableHead>Resident</TableHead>
+                        <TableHead>Barangay</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {residentsWithoutResponse.map((delivery) => (
+                        <TableRow key={delivery.id}>
+                          <TableCell className="font-medium">
+                            {delivery.resident.name ?? 'Unnamed resident'}
+                          </TableCell>
+                          <TableCell>
+                            {delivery.barangay?.name ?? 'Unknown barangay'}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  All residents with successful deliveries have responded.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Recorded answers</CardTitle>
+              <CardDescription>
+                Escalate a response into a report when it needs follow-up.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {data.responses.length ? (
+                <div className="overflow-hidden rounded-md border">
+                  <Table>
+                    <TableHeader className="bg-muted/50">
+                      <TableRow>
+                        <TableHead>Resident</TableHead>
+                        <TableHead>Answer</TableHead>
+                        <TableHead>Responded</TableHead>
+                        <TableHead>Follow-up</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {data.responses.map((response) => (
+                        <TableRow key={response.id}>
+                          <TableCell className="font-medium">
+                            {response.resident.name ?? 'Unnamed resident'}
+                          </TableCell>
+                          <TableCell>
+                            {optionLabels.get(response.selectedOptionId) ??
+                              'Unknown answer'}
+                          </TableCell>
+                          <TableCell>
+                            {formatTime(response.respondedAt)}
+                          </TableCell>
+                          <TableCell>
+                            {response.escalatedReportId ? (
+                              <Button
+                                nativeButton={false}
+                                render={
+                                  <Link
+                                    to="/dashboard/incidents"
+                                    search={{
+                                      report: response.escalatedReportId,
+                                    }}
+                                  />
+                                }
+                                size="sm"
+                                variant="outline"
+                              >
+                                View report
+                              </Button>
+                            ) : (
+                              <Button
+                                disabled={
+                                  escalate.isPending &&
+                                  escalate.variables === response.id
+                                }
+                                onClick={() => {
+                                  escalate.mutate(response.id, {
+                                    onSuccess: () =>
+                                      toast.success('Response escalated'),
+                                    onError: () =>
+                                      toast.error(
+                                        "Couldn't escalate the response. Try again.",
+                                      ),
+                                  });
+                                }}
+                                size="sm"
+                              >
+                                {escalate.isPending &&
+                                escalate.variables === response.id
+                                  ? 'Escalating…'
+                                  : 'Escalate to report'}
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No residents have answered yet.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
 
       <Card>
         <CardHeader>

@@ -20,7 +20,12 @@ type Handler = (
   thread: Thread,
   message: Message,
   recorded: RecordedMessage,
-) => Promise<void>;
+) => Promise<boolean | void>;
+
+interface RegisteredHandler {
+  priority: number;
+  handle: Handler;
+}
 
 export interface SendOptions {
   reportId?: string;
@@ -67,7 +72,7 @@ function attachmentsOf(message: Message) {
 @Injectable()
 export class ChannelsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ChannelsService.name);
-  private readonly handlers: Handler[] = [];
+  private readonly handlers: RegisteredHandler[] = [];
   /** Each resident's pending handler runs, so their messages go in order. */
   private readonly queues = new Map<string, Promise<void>>();
 
@@ -94,8 +99,9 @@ export class ChannelsService implements OnModuleInit, OnModuleDestroy {
    * Runs for each new resident message, after it is saved and the webhook is
    * answered. A resident's messages reach handlers one at a time, in order.
    */
-  onMessage(handler: Handler) {
-    this.handlers.push(handler);
+  onMessage(handler: Handler, priority = 0) {
+    this.handlers.push({ priority, handle: handler });
+    this.handlers.sort((left, right) => right.priority - left.priority);
   }
 
   /**
@@ -191,7 +197,8 @@ export class ChannelsService implements OnModuleInit, OnModuleDestroy {
   ) {
     for (const handler of this.handlers) {
       try {
-        await handler(thread, message, recorded);
+        const handled = await handler.handle(thread, message, recorded);
+        if (handled) return;
       } catch (error) {
         this.logger.error(`Message handler failed: ${String(error)}`);
       }

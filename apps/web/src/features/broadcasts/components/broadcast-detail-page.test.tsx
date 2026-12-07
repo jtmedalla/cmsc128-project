@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, respondWith } from '@/testing/render';
 import { BroadcastDetailContent } from './broadcast-detail-page';
@@ -12,6 +12,9 @@ const advisory = {
   messageBody: 'Stay clear of the shore.',
   isPublished: true,
   sentAt: '2026-10-29T08:30:00.000Z',
+  respondBy: null,
+  options: [],
+  responses: [],
   createdBy: { id: 'responder-1', name: 'Maria Santos' },
   target: {
     barangays: [
@@ -71,6 +74,89 @@ describe('BroadcastDetailPage', () => {
     expect(screen.getByText('Juan Dela Cruz')).toBeDefined();
     expect(screen.getByText('Maria Reyes')).toBeDefined();
     expect(screen.getByText('Outside messaging window')).toBeDefined();
+  });
+
+  it('shows the response count for each survey answer option', async () => {
+    const surveyDetails = {
+      ...advisory,
+      kind: 'survey',
+      title: null,
+      messageBody: 'Are you safe?',
+      respondBy: '2026-10-30T08:30:00.000Z',
+      options: [
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          label: 'Safe',
+          responseCount: 1,
+        },
+        {
+          id: '00000000-0000-4000-8000-000000000002',
+          label: 'Need help',
+          responseCount: 0,
+        },
+      ],
+      responses: [
+        {
+          id: '00000000-0000-4000-8000-000000000003',
+          resident: {
+            id: 'e5db072e-d874-488f-937a-a1cd6f8b05f8',
+            name: 'Juan Dela Cruz',
+          },
+          selectedOptionId: '00000000-0000-4000-8000-000000000001',
+          respondedAt: '2026-10-29T08:35:00.000Z',
+          escalatedReportId: null,
+        },
+      ],
+      deliveries: [
+        ...advisory.deliveries,
+        {
+          ...advisory.deliveries[0],
+          id: 'bb45a95f-f7d4-48b3-a49b-5ae2e8cc07db',
+          resident: {
+            id: '1c983d81-5d1b-40c3-8db0-5ebc3e3a657a',
+            name: 'Rosa Cruz',
+          },
+        },
+      ],
+    };
+    const fetchMock = vi.fn(
+      (input: RequestInfo | URL, request?: RequestInit) => {
+        const isEscalation = request?.method === 'POST';
+        return Promise.resolve(
+          new Response(
+            JSON.stringify(
+              isEscalation
+                ? { id: 'd83c4e94-6ab5-4e2e-8e17-d04fe74f37dc' }
+                : surveyDetails,
+            ),
+            { status: isEscalation ? 201 : 200 },
+          ),
+        );
+      },
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    renderWithProviders(<BroadcastDetailContent broadcastId={id} />);
+
+    expect(await screen.findByText('Survey responses')).toBeDefined();
+    expect(screen.getByText(/1 response/)).toBeDefined();
+    expect(screen.getAllByText('Safe')).toHaveLength(2);
+    expect(screen.getByText('Need help')).toBeDefined();
+    expect(
+      await screen.findByText('Residents without a response'),
+    ).toBeDefined();
+    expect(screen.getAllByText('Rosa Cruz')).toHaveLength(2);
+    expect(
+      screen.getByRole('button', { name: 'Escalate to report' }),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Escalate to report' }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining(
+          `/broadcasts/${id}/responses/00000000-0000-4000-8000-000000000003/escalate`,
+        ),
+        expect.objectContaining({ method: 'POST' }),
+      ),
+    );
   });
 
   it('searches deliveries by resident name', async () => {

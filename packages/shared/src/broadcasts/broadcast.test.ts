@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   advisoryCreateSchema,
   publicAdvisoryPageQuerySchema,
+  surveyCreateSchema,
 } from './broadcast.js';
 
 describe('advisoryCreateSchema', () => {
@@ -38,5 +39,31 @@ describe('publicAdvisoryPageQuerySchema', () => {
     expect(publicAdvisoryPageQuerySchema.safeParse({ page: '0' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('surveyCreateSchema', () => {
+  const validSurvey = () => ({
+    question: 'Are you safe?',
+    options: ['Safe', 'Need help'],
+    respondBy: new Date(Date.now() + 60_000).toISOString(),
+    targetBarangayIds: [],
+    targetHazards: [],
+    targetLandTypes: [],
+  });
+
+  it('accepts a survey with distinct quick replies and a future deadline', () => {
+    expect(surveyCreateSchema.safeParse(validSurvey()).success).toBe(true);
+  });
+
+  it.each([
+    { options: ['Safe'] },
+    { options: ['Safe', 'safe'] },
+    { options: ['This choice is longer than twenty'] },
+    { respondBy: new Date(Date.now() - 60_000).toISOString() },
+  ])('rejects invalid survey input: %o', (invalid) => {
+    expect(
+      surveyCreateSchema.safeParse({ ...validSurvey(), ...invalid }).success,
+    ).toBe(false);
   });
 });

@@ -14,9 +14,13 @@ import type {
   PublicAdvisory,
   PublicAdvisoryPage,
   PublicAdvisoryPageQuery,
+  SourceChannel,
+  SurveyCreate,
 } from '@repo/shared';
 import { ChannelsService } from '../channels/channels.service.js';
 import { MESSAGING_WINDOW_MS } from '../channels/messenger.js';
+import { IntakeRepository } from '../intake/intake.repository.js';
+import { IntakeService } from '../intake/intake.service.js';
 import {
   BroadcastsRepository,
   type BroadcastRecipient,
@@ -39,9 +43,20 @@ export class BroadcastsService implements OnModuleInit {
   constructor(
     private readonly repository: BroadcastsRepository,
     private readonly channels: ChannelsService,
+    private readonly intake: IntakeService,
+    private readonly intakeRepository: IntakeRepository,
   ) {}
 
   async onModuleInit(): Promise<void> {
+    this.channels.onMessage(
+      (thread, message, recorded) =>
+        this.handleSurveyResponse(
+          recorded.residentId,
+          thread.adapter.name as SourceChannel,
+          message.text.trim(),
+        ),
+      10,
+    );
     let afterDeliveryId: string | null = null;
 
     for (;;) {
@@ -57,7 +72,11 @@ export class BroadcastsService implements OnModuleInit {
       for (const delivery of queued) {
         if (
           delivery.channel !== 'messenger' ||
-          delivery.lastInboundAt === null
+          delivery.lastInboundAt === null ||
+          (delivery.kind === 'survey' &&
+            (delivery.options.length === 0 ||
+              (delivery.respondBy !== null &&
+                delivery.respondBy <= new Date())))
         ) {
           failedRecipients.push(delivery);
           continue;
@@ -71,6 +90,7 @@ export class BroadcastsService implements OnModuleInit {
           },
           delivery.messageBody,
           delivery.sentAt,
+          delivery.options.length ? delivery.options : undefined,
         );
       }
 
@@ -95,8 +115,8 @@ export class BroadcastsService implements OnModuleInit {
     return this.repository.findBroadcastPage(query);
   }
 
-  findAdvisorySummary(id: string): Promise<BroadcastSummary | null> {
-    return this.repository.findAdvisorySummary(id);
+  findBroadcastSummary(id: string): Promise<BroadcastSummary | null> {
+    return this.repository.findBroadcastSummary(id);
   }
 
   findBroadcastDetails(id: string): Promise<BroadcastDetail | null> {
@@ -126,6 +146,46 @@ export class BroadcastsService implements OnModuleInit {
     return details;
   }
 
+  async escalateSurveyResponse(
+    broadcastId: string,
+    responseId: string,
+    responderId: string,
+  ): Promise<{ id: string }> {
+    const result = await this.intakeRepository.transaction(async (tx) => {
+      await this.intakeRepository.lock(`broadcast-response:${responseId}`, tx);
+      const response = await this.repository.findSurveyResponseForEscalation(
+        broadcastId,
+        responseId,
+        tx,
+      );
+      if (!response) throw new NotFoundException('Survey response not found');
+      if (response.escalatedReportId) {
+        return { id: response.escalatedReportId, created: false };
+      }
+
+      const report = await this.intake.createReportInTransaction(
+        {
+          residentId: response.residentId,
+          createdBy: responderId,
+          sourceChannel: response.channel,
+          barangayId: response.barangayId,
+          locationText: response.barangayName,
+          incidentAt: response.respondedAt,
+        },
+        tx,
+      );
+      await this.repository.linkSurveyResponseToReport(
+        broadcastId,
+        responseId,
+        report.id,
+        tx,
+      );
+      return { id: report.id, created: true };
+    });
+    if (result.created) await this.intake.notifyReportCreated(result.id);
+    return { id: result.id };
+  }
+
   async createAdvisory(
     input: AdvisoryCreate,
     responderId: string,
@@ -141,6 +201,33 @@ export class BroadcastsService implements OnModuleInit {
     });
   }
 
+  async createSurvey(
+    input: SurveyCreate,
+    responderId: string,
+  ): Promise<BroadcastSummary> {
+    const sentAt = new Date();
+    const { id, recipients } = await this.repository.createSurvey({
+      ...input,
+      createdBy: responderId,
+      sentAt,
+    });
+    const deliveryMessage = `${input.question}\n\nPlease respond by ${input.respondBy.toLocaleString(
+      'en-PH',
+      {
+        timeZone: 'Asia/Manila',
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      },
+    )}.`;
+    return this.deliverCreatedBroadcast(
+      id,
+      recipients,
+      deliveryMessage,
+      sentAt,
+      input.options,
+    );
+  }
+
   private async deliverAdvisory(input: {
     createdBy: string;
     title: string | null;
@@ -152,10 +239,31 @@ export class BroadcastsService implements OnModuleInit {
   }): Promise<BroadcastSummary> {
     const sentAt = new Date();
     const { id, recipients } = await this.repository.createAdvisory({
-      ...input,
+      createdBy: input.createdBy,
+      title: input.title,
+      messageBody: input.messageBody,
+      targetBarangayIds: input.targetBarangayIds,
+      targetHazards: input.targetHazards,
+      targetLandTypes: input.targetLandTypes,
+      isPublished: input.isPublished,
       sentAt,
     });
 
+    return this.deliverCreatedBroadcast(
+      id,
+      recipients,
+      input.messageBody,
+      sentAt,
+    );
+  }
+
+  private async deliverCreatedBroadcast(
+    id: string,
+    recipients: BroadcastRecipient[],
+    messageBody: string,
+    sentAt: Date,
+    choices?: string[],
+  ): Promise<BroadcastSummary> {
     const sendableRecipients: MessengerRecipient[] = [];
     const failedRecipients: BroadcastRecipient[] = [];
     for (const recipient of recipients) {
@@ -182,12 +290,12 @@ export class BroadcastsService implements OnModuleInit {
         ),
       ),
     );
-    this.enqueueDeliveries(sendableRecipients, input.messageBody, sentAt);
+    this.enqueueDeliveries(sendableRecipients, messageBody, sentAt, choices);
 
-    const summary = await this.repository.findAdvisorySummary(id);
+    const summary = await this.repository.findBroadcastSummary(id);
     if (!summary) {
       throw new InternalServerErrorException(
-        'The created advisory summary could not be loaded',
+        'The created broadcast summary could not be loaded',
       );
     }
     return summary;
@@ -197,9 +305,10 @@ export class BroadcastsService implements OnModuleInit {
     recipients: MessengerRecipient[],
     messageBody: string,
     sentAt: Date,
+    choices?: string[],
   ) {
     for (const recipient of recipients) {
-      this.queueDelivery(recipient, messageBody, sentAt);
+      this.queueDelivery(recipient, messageBody, sentAt, choices);
     }
     this.processDeliveryQueue();
   }
@@ -208,9 +317,10 @@ export class BroadcastsService implements OnModuleInit {
     recipient: MessengerRecipient,
     messageBody: string,
     sentAt: Date,
+    choices?: string[],
   ) {
     this.deliveryQueue.push(() =>
-      this.deliverToRecipient(recipient, messageBody, sentAt),
+      this.deliverToRecipient(recipient, messageBody, sentAt, choices),
     );
   }
 
@@ -241,6 +351,7 @@ export class BroadcastsService implements OnModuleInit {
     recipient: MessengerRecipient,
     messageBody: string,
     sentAt: Date,
+    choices?: string[],
   ) {
     if (
       sentAt.getTime() - recipient.lastInboundAt.getTime() >=
@@ -255,11 +366,20 @@ export class BroadcastsService implements OnModuleInit {
     }
 
     try {
-      await this.channels.send(
-        recipient.residentId,
-        recipient.channel,
-        messageBody,
-      );
+      if (choices?.length) {
+        await this.channels.send(
+          recipient.residentId,
+          recipient.channel,
+          messageBody,
+          { choices },
+        );
+      } else {
+        await this.channels.send(
+          recipient.residentId,
+          recipient.channel,
+          messageBody,
+        );
+      }
     } catch (error) {
       this.logger.error(
         'Broadcast delivery failed',
@@ -278,5 +398,59 @@ export class BroadcastsService implements OnModuleInit {
       'sent',
       sentAt,
     );
+  }
+
+  async handleSurveyResponse(
+    residentId: string,
+    channel: SourceChannel,
+    answer: string,
+  ): Promise<boolean> {
+    if (!answer) return false;
+
+    const option = await this.repository.findSurveyOptionToRespond(
+      residentId,
+      channel,
+      answer,
+      new Date(),
+    );
+    if (!option) return false;
+    if (option.status === 'expired') {
+      await this.sendSurveyReply(
+        residentId,
+        channel,
+        'This check-in survey is closed. Your response was not recorded.',
+      );
+      return true;
+    }
+    if (option.status === 'answered') return true;
+
+    const saved = await this.repository.createSurveyResponse(
+      option.broadcastId,
+      residentId,
+      option.optionId,
+    );
+    if (saved) {
+      await this.sendSurveyReply(
+        residentId,
+        channel,
+        'Thank you. Your response has been recorded.',
+      );
+    }
+    return true;
+  }
+
+  private async sendSurveyReply(
+    residentId: string,
+    channel: SourceChannel,
+    message: string,
+  ) {
+    try {
+      await this.channels.send(residentId, channel, message);
+    } catch (error) {
+      this.logger.error(
+        'Survey response confirmation failed',
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
   }
 }
