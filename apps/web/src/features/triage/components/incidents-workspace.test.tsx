@@ -1,8 +1,17 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  configure,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { useRouterState } from '@tanstack/react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, respondWith } from '@/testing/render';
 import { IncidentsWorkspace } from './incidents-workspace';
+
+// A loaded CI runner can take over the default 1000 ms to render the page.
+configure({ asyncUtilTimeout: 3000 });
 
 const id = '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b';
 const at = '2026-10-29T08:30:00.000Z';
@@ -52,9 +61,7 @@ describe('IncidentsWorkspace', () => {
     renderWithProviders(<IncidentsWorkspace />, {
       path: '/dashboard/incidents',
     });
-    expect(
-      await screen.findByText('Gataas na baha diri', {}, { timeout: 5000 }),
-    ).toBeDefined();
+    expect(await screen.findByText('Gataas na baha diri')).toBeDefined();
     expect(screen.getByText('Andrian')).toBeDefined();
     expect(screen.getByText('Tacas')).toBeDefined();
     // Older than 5 minutes, so not marked New.

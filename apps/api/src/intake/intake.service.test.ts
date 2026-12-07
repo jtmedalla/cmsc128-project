@@ -21,6 +21,8 @@ const repository = {
   linkMessage: vi.fn(),
   cancelReport: vi.fn(),
   findProgress: vi.fn(),
+  updateReport: vi.fn(),
+  addVictims: vi.fn(),
 };
 const asRepository = repository as unknown as IntakeRepository;
 
@@ -385,4 +387,58 @@ describe('IntakeService.missingFields', () => {
 
     await expect(intake.missingFields(id)).resolves.toEqual(['contactNumber']);
   });
+});
+
+describe('IntakeService report writes', () => {
+  const realtime = { toDashboard: vi.fn() };
+  const intake = new IntakeService(
+    asRepository,
+    realtime as unknown as RealtimeService,
+    asReports,
+    asBarangays,
+    asResidents,
+  );
+  const victim = {
+    sex: null,
+    ageMin: null,
+    ageMax: null,
+    medicalCondition: null,
+  };
+
+  // Each write, and the repository call that says whether it was saved.
+  const writes = [
+    ['answer', 'updateReport', () => intake.answer(id, { severity: 'low' })],
+    [
+      'saveParse',
+      'updateReport',
+      () => intake.saveParse(id, { severity: 'low' }),
+    ],
+    ['addVictims', 'addVictims', () => intake.addVictims(id, [victim])],
+  ] as const;
+
+  afterEach(() => vi.clearAllMocks());
+
+  it.each(writes)(
+    '%s pushes the report to the feed when it was saved',
+    async (_name, method, write) => {
+      repository[method].mockResolvedValue(true);
+      reports.findFeedItem.mockResolvedValue(item);
+
+      await write();
+      expect(realtime.toDashboard).toHaveBeenCalledWith(
+        'report:updated',
+        expect.objectContaining({ id }),
+      );
+    },
+  );
+
+  it.each(writes)(
+    '%s pushes nothing once the report is no longer pending',
+    async (_name, method, write) => {
+      repository[method].mockResolvedValue(false);
+
+      await write();
+      expect(realtime.toDashboard).not.toHaveBeenCalled();
+    },
+  );
 });
