@@ -18,6 +18,7 @@ import {
   broadcastResponseParamsSchema,
   broadcastSummarySchema,
   createdReportSchema,
+  dashboardReportInputSchema,
   surveyCreateSchema,
 } from '@repo/shared';
 import { Session, type UserSession } from '@thallesp/nestjs-better-auth';
@@ -40,6 +41,9 @@ class SurveyCreateDto extends createZodDto(surveyCreateSchema) {}
 class BroadcastIdParamsDto extends createZodDto(broadcastIdParamsSchema) {}
 class BroadcastResponseParamsDto extends createZodDto(
   broadcastResponseParamsSchema,
+) {}
+class DashboardReportInputDto extends createZodDto(
+  dashboardReportInputSchema,
 ) {}
 class BroadcastPageQueryDto extends createZodDto(broadcastPageQuerySchema) {}
 class CreatedReportDto extends createZodDto(createdReportSchema) {}
@@ -100,11 +104,13 @@ export class BroadcastsController {
   @ZodResponse({ status: 201, type: CreatedReportDto })
   escalateSurveyResponse(
     @Param() { id, responseId }: BroadcastResponseParamsDto,
+    @Body() input: DashboardReportInputDto,
     @Session() session: UserSession,
   ) {
     return this.broadcasts.escalateSurveyResponse(
       id,
       responseId,
+      input,
       session.user.id,
     );
   }

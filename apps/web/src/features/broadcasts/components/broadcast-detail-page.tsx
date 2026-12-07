@@ -1,9 +1,8 @@
-import type { DeliveryStatus } from '@repo/shared';
+import type { BroadcastDetail, DeliveryStatus } from '@repo/shared';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { ArrowLeft, FileQuestionMark } from 'lucide-react';
-import { toast } from 'sonner';
 import { LoadError } from '@/components/load-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -48,6 +47,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { formatTime, label } from '@/lib/format';
+import { NewReportDialog } from '@/features/intake';
 import {
   broadcastQueries,
   useEscalateSurveyResponseMutation,
@@ -95,6 +95,9 @@ export function BroadcastDetailContent({
   const [residentSearch, setResidentSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [pageIndex, setPageIndex] = useState(0);
+  const [responseToEscalate, setResponseToEscalate] = useState<
+    BroadcastDetail['responses'][number] | null
+  >(null);
   const escalate = useEscalateSurveyResponseMutation(broadcastId);
   const { data, isPending, isError, refetch } = useQuery(
     broadcastQueries.detail(broadcastId),
@@ -157,6 +160,18 @@ export function BroadcastDetailContent({
   const optionLabels = new Map(
     data.options.map((option) => [option.id, option.label]),
   );
+  const responseDelivery = responseToEscalate
+    ? data.deliveries.find(
+        (delivery) => delivery.resident.id === responseToEscalate.resident.id,
+      )
+    : undefined;
+  const initialLocation = responseDelivery?.barangay
+    ? {
+        text: responseDelivery.barangay.name,
+        point: null,
+        barangayId: responseDelivery.barangay.id,
+      }
+    : undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -354,22 +369,13 @@ export function BroadcastDetailContent({
                               <Button
                                 disabled={
                                   escalate.isPending &&
-                                  escalate.variables === response.id
+                                  escalate.variables?.responseId === response.id
                                 }
-                                onClick={() => {
-                                  escalate.mutate(response.id, {
-                                    onSuccess: () =>
-                                      toast.success('Response escalated'),
-                                    onError: () =>
-                                      toast.error(
-                                        "Couldn't escalate the response. Try again.",
-                                      ),
-                                  });
-                                }}
+                                onClick={() => setResponseToEscalate(response)}
                                 size="sm"
                               >
                                 {escalate.isPending &&
-                                escalate.variables === response.id
+                                escalate.variables?.responseId === response.id
                                   ? 'Escalating…'
                                   : 'Escalate to report'}
                               </Button>
@@ -562,6 +568,25 @@ export function BroadcastDetailContent({
           )}
         </CardContent>
       </Card>
+      {responseToEscalate && (
+        <NewReportDialog
+          key={responseToEscalate.id}
+          open
+          description="Review and configure report details before creating it."
+          onOpenChange={(open) => {
+            if (!open) setResponseToEscalate(null);
+          }}
+          initialIncidentAt={responseToEscalate.respondedAt}
+          initialLocation={initialLocation}
+          onSubmit={(input) =>
+            escalate.mutateAsync({
+              responseId: responseToEscalate.id,
+              input,
+            })
+          }
+          navigateOnSuccess={false}
+        />
+      )}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import {
   type PublicAdvisory,
   type PublicAdvisoryPage,
   type PublicAdvisoryPageQuery,
+  type DashboardReport,
   type SourceChannel,
   type SurveyCreate,
 } from '@repo/shared';
@@ -178,6 +179,7 @@ export class BroadcastsService implements OnModuleInit {
   async escalateSurveyResponse(
     broadcastId: string,
     responseId: string,
+    input: DashboardReport,
     responderId: string,
   ): Promise<{ id: string }> {
     const result = await this.intakeRepository.transaction(async (tx) => {
@@ -194,12 +196,18 @@ export class BroadcastsService implements OnModuleInit {
 
       const report = await this.intake.createReportInTransaction(
         {
+          ...input,
+          barangayId:
+            'barangayId' in input ? input.barangayId : response.barangayId,
+          locationText:
+            'locationText' in input
+              ? input.locationText
+              : response.barangayName,
+          incidentAt:
+            'incidentAt' in input ? input.incidentAt : response.respondedAt,
           residentId: response.residentId,
           createdBy: responderId,
           sourceChannel: response.channel,
-          barangayId: response.barangayId,
-          locationText: response.barangayName,
-          incidentAt: response.respondedAt,
         },
         tx,
       );

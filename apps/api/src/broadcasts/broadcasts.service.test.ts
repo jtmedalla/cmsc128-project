@@ -3,6 +3,7 @@ import type {
   AdvisoryCreate,
   BroadcastDetail,
   BroadcastSummary,
+  DashboardReport,
   SurveyCreate,
 } from '@repo/shared';
 import type { Message, Thread } from 'chat';
@@ -41,6 +42,15 @@ describe('BroadcastsService.escalateSurveyResponse', () => {
     const responseId = 'c0bfba10-2177-4e78-b379-fb7ddf3e73ad';
     const reportId = 'd83c4e94-6ab5-4e2e-8e17-d04fe74f37dc';
     const respondedAt = new Date('2026-10-29T08:40:00.000Z');
+    const reportInput: DashboardReport = {
+      incidentTypeId: '4bf8e1c2-01b3-4f4f-9f31-c0a6e2d71548',
+      severity: 'high',
+      barangayId: '3f8a6f1e-d490-4b54-a640-d29a56be82a7',
+      locationText: 'Near the market',
+      incidentAt: new Date('2026-10-29T08:35:00.000Z'),
+      anyoneHurt: 'no',
+      victims: [],
+    };
     const repository = {
       findSurveyResponseForEscalation: vi.fn().mockResolvedValue({
         id: responseId,
@@ -72,17 +82,20 @@ describe('BroadcastsService.escalateSurveyResponse', () => {
     );
 
     await expect(
-      service.escalateSurveyResponse(broadcastId, responseId, responderId),
+      service.escalateSurveyResponse(
+        broadcastId,
+        responseId,
+        reportInput,
+        responderId,
+      ),
     ).resolves.toEqual({ id: reportId });
 
     expect(intakeService.createReportInTransaction).toHaveBeenCalledWith(
       {
+        ...reportInput,
         residentId: 'resident-1',
         createdBy: responderId,
         sourceChannel: 'messenger',
-        barangayId: '2f8c7e21-5d4a-4b79-9f31-c0a6e2d71548',
-        locationText: 'Baybay Norte',
-        incidentAt: respondedAt,
       },
       testTransaction,
     );
@@ -121,11 +134,69 @@ describe('BroadcastsService.escalateSurveyResponse', () => {
     );
 
     await expect(
-      service.escalateSurveyResponse(broadcastId, responseId, responderId),
+      service.escalateSurveyResponse(
+        broadcastId,
+        responseId,
+        { victims: [] },
+        responderId,
+      ),
     ).resolves.toEqual({ id: 'd83c4e94-6ab5-4e2e-8e17-d04fe74f37dc' });
     expect(intakeService.createReportInTransaction).not.toHaveBeenCalled();
     expect(intakeService.notifyReportCreated).not.toHaveBeenCalled();
     expect(repository.linkSurveyResponseToReport).not.toHaveBeenCalled();
+  });
+
+  it('uses response context for report details omitted from the request', async () => {
+    const responseId = 'c0bfba10-2177-4e78-b379-fb7ddf3e73ad';
+    const respondedAt = new Date('2026-10-29T08:40:00.000Z');
+    const repository = {
+      findSurveyResponseForEscalation: vi.fn().mockResolvedValue({
+        residentId: 'resident-1',
+        channel: 'messenger',
+        barangayId: '2f8c7e21-5d4a-4b79-9f31-c0a6e2d71548',
+        barangayName: 'Baybay Norte',
+        respondedAt,
+        escalatedReportId: null,
+      }),
+      linkSurveyResponseToReport: vi.fn().mockResolvedValue(undefined),
+    };
+    const intakeService = {
+      createReportInTransaction: vi.fn().mockResolvedValue({
+        id: 'd83c4e94-6ab5-4e2e-8e17-d04fe74f37dc',
+      }),
+      notifyReportCreated: vi.fn().mockResolvedValue(undefined),
+    };
+    const intakeRepo = {
+      transaction: vi.fn((run: (tx: object) => unknown) =>
+        run(testTransaction),
+      ),
+      lock: vi.fn().mockResolvedValue(undefined),
+    };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      { send: vi.fn() } as unknown as ChannelsService,
+      intakeService as unknown as IntakeService,
+      intakeRepo as unknown as IntakeRepository,
+    );
+
+    await service.escalateSurveyResponse(
+      broadcastId,
+      responseId,
+      { victims: [] },
+      responderId,
+    );
+
+    expect(intakeService.createReportInTransaction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        residentId: 'resident-1',
+        createdBy: responderId,
+        sourceChannel: 'messenger',
+        barangayId: '2f8c7e21-5d4a-4b79-9f31-c0a6e2d71548',
+        locationText: 'Baybay Norte',
+        incidentAt: respondedAt,
+      }),
+      testTransaction,
+    );
   });
 });
 

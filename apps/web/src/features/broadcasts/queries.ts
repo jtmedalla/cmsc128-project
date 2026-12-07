@@ -8,6 +8,7 @@ import {
   type BroadcastDetail,
   type AdvisoryCreate,
   type BroadcastSummary,
+  type DashboardReportInput,
   type SurveyCreateInput,
 } from '@repo/shared';
 import {
@@ -164,10 +165,16 @@ export function useCreateSurveyMutation() {
 export function useEscalateSurveyResponseMutation(broadcastId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (responseId: string) =>
+    mutationFn: ({
+      responseId,
+      input,
+    }: {
+      responseId: string;
+      input: DashboardReportInput;
+    }) =>
       api.post(
         `/broadcasts/${broadcastId}/responses/${responseId}/escalate`,
-        {},
+        input,
         createdReportSchema,
       ),
     onSuccess: () =>

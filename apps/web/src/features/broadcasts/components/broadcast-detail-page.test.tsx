@@ -1,8 +1,21 @@
+import { QueryClient } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, respondWith } from '@/testing/render';
+import { geoQueries } from '@/features/geo';
+import { intakeQueries } from '@/features/intake';
 import { getBroadcastDetailRefetchInterval } from '../queries';
 import { BroadcastDetailContent } from './broadcast-detail-page';
+
+vi.mock('@/components/map', () => ({
+  Map: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+vi.mock('@/components/ui/map', () => ({
+  MapMarker: () => null,
+  MarkerContent: () => null,
+  MapControls: () => null,
+  useMap: () => ({ map: null }),
+}));
 
 const id = '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b';
 
@@ -167,7 +180,26 @@ describe('BroadcastDetailPage', () => {
       },
     );
     vi.stubGlobal('fetch', fetchMock);
-    renderWithProviders(<BroadcastDetailContent broadcastId={id} />);
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, staleTime: Infinity },
+      },
+    });
+    queryClient.setQueryData(intakeQueries.incidentTypes().queryKey, []);
+    queryClient.setQueryData(geoQueries.barangays().queryKey, [
+      {
+        id: '18a6d8d4-8e2c-4c77-a39a-9e90ed21b381',
+        name: 'Baybay Norte',
+        centroid: { lng: 122.23, lat: 10.64 },
+        boundary: null,
+        isCoastal: true,
+        isUpland: false,
+        hazards: ['storm_surge'],
+      },
+    ]);
+    renderWithProviders(<BroadcastDetailContent broadcastId={id} />, {
+      queryClient,
+    });
 
     expect(await screen.findByText('Survey responses')).toBeDefined();
     expect(screen.getByText(/1 response/)).toBeDefined();
@@ -181,14 +213,40 @@ describe('BroadcastDetailPage', () => {
       screen.getByRole('button', { name: 'Escalate to report' }),
     ).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Escalate to report' }));
-    await waitFor(() =>
-      expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining(
-          `/broadcasts/${id}/responses/00000000-0000-4000-8000-000000000003/escalate`,
+    expect(
+      await screen.findByRole('heading', { name: 'New report' }),
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Create report' })).toBeDefined();
+    expect(
+      fetchMock.mock.calls.some(([, request]) => request?.method === 'POST'),
+    ).toBe(false);
+    fireEvent.change(screen.getByRole('slider', { hidden: true }), {
+      target: { value: 2 },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create report' }));
+    await waitFor(() => {
+      const request = fetchMock.mock.calls.find(
+        ([, init]) => init?.method === 'POST',
+      );
+      expect(request).toBeDefined();
+      expect(String(request?.[0])).toContain(
+        `/broadcasts/${id}/responses/00000000-0000-4000-8000-000000000003/escalate`,
+      );
+      expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({
+        severity: 'high',
+        barangayId: '18a6d8d4-8e2c-4c77-a39a-9e90ed21b381',
+        locationText: 'Baybay Norte',
+      });
+      expect(
+        Date.parse(
+          (
+            JSON.parse(String(request?.[1]?.body)) as {
+              incidentAt: string;
+            }
+          ).incidentAt,
         ),
-        expect.objectContaining({ method: 'POST' }),
-      ),
-    );
+      ).toBe(Date.parse('2026-10-29T08:35:00.000Z'));
+    });
   });
 
   it('searches deliveries by resident name', async () => {

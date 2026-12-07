@@ -8,6 +8,7 @@ import type {
   BroadcastListItem,
   BroadcastPage,
   BroadcastSummary,
+  DashboardReportInput,
   SurveyCreate,
 } from '@repo/shared';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
@@ -221,17 +222,19 @@ describe('/broadcasts/advisories', () => {
 
   it('escalates a survey response as the signed-in responder', async () => {
     const responseId = 'c0bfba10-2177-4e78-b379-fb7ddf3e73ad';
+    const input: DashboardReportInput = { severity: 'high' };
     broadcasts.escalateSurveyResponse.mockResolvedValue({ id });
 
     const res = await request(app.getHttpServer())
       .post(`/broadcasts/${id}/responses/${responseId}/escalate`)
-      .send({});
+      .send(input);
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ id });
     expect(broadcasts.escalateSurveyResponse).toHaveBeenCalledWith(
       id,
       responseId,
+      { ...input, victims: [] },
       'responder-1',
     );
   });

@@ -212,8 +212,10 @@ Residents receive advisories through Messenger. A check-in survey includes a
 question, quick-reply options and a respond-by time; tapping an option records
 one response for that resident and survey. Responders can see the response
 counts, successful deliveries without a response, and recorded answers on the
-broadcast detail page. A responder can escalate an answer into a pending report
-linked to the resident and the originating survey response.
+broadcast detail page. Escalating an answer opens the New report dialog with
+the response time and barangay prefilled; a responder can configure report
+details before creating a pending report linked to the resident and originating
+survey response.
 
 ### Ask a general question
 
