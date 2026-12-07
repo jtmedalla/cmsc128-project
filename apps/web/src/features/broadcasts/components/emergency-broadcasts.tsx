@@ -10,6 +10,7 @@ import {
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Radio, SearchIcon, Send, X } from 'lucide-react';
+import { DateTimePicker } from '@/components/date-time-picker';
 import { LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
 import {
@@ -478,14 +479,14 @@ function ComposeCard() {
                     <FieldLabel htmlFor="broadcast-respond-by">
                       Respond by
                     </FieldLabel>
-                    <Input
+                    <DateTimePicker
                       id="broadcast-respond-by"
-                      type="datetime-local"
+                      label="Respond by"
                       min={toLocalDateTime(new Date())}
                       value={respondBy}
-                      onChange={(event) => {
+                      onChange={(value) => {
                         resetMutations();
-                        setRespondBy(event.target.value);
+                        setRespondBy(value);
                       }}
                     />
                   </Field>

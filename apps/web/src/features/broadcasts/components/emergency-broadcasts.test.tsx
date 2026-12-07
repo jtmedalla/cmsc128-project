@@ -348,6 +348,13 @@ describe('EmergencyBroadcasts', () => {
     expect(screen.getByLabelText('Question')).toBeDefined();
     expect(screen.getByLabelText('Question')).toHaveProperty('maxLength', 1500);
     expect(screen.getByLabelText('Respond by')).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: 'Respond by date' }),
+    ).toBeDefined();
+    expect(screen.getByLabelText('Respond by time')).toHaveProperty(
+      'type',
+      'time',
+    );
     expect(screen.queryByLabelText('Title')).toBeNull();
     fireEvent.change(screen.getByLabelText('Question'), {
       target: { value: 'Are you safe?' },
