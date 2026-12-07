@@ -22,9 +22,9 @@ Import `GeoModule` and inject `BarangayService`:
 
 ## Geocoding
 
-`GeocodingService.search(text)` lists up to 5 places in Miagao matching free text, best first, each with a `label` (the first three parts of Nominatim's address, "Miag-ao Church, Zulueta Avenue, Bolho"), its point and the barangay from `findContaining`. It returns `[]` when nothing matches and null when Nominatim fails, so callers can tell the two apart.
+`GeocodingService.search(text)` lists up to 5 places in Miagao matching free text, best first, each with a `label` (the first three parts of Nominatim's address, "Miag-ao Church, Zulueta Avenue, Bolho"), its point and the barangay from `findContaining`. Nominatim is asked for a rectangle around Miagao, which also covers parts of neighboring towns, so hits outside every barangay are dropped. It returns `[]` when nothing matches and null when Nominatim fails, so callers can tell the two apart.
 
-`GeocodingService.geocode(text)` is the first of `search(text)`: a point and its barangay, or null when nothing matches or Nominatim fails. Both share one request and cache entry per query.
+`GeocodingService.geocode(text)` is the first of `search(text)`: a point and its barangay, or null when nothing in Miagao matches or Nominatim fails. Both share one request and cache entry per query.
 
 `GeocodingService.reverse(point)` names the place at a point: `label` is the first two parts of Nominatim's address ("Santillan Street, Tacas"), or null when it finds nothing or fails, and `barangay` comes from `findContaining`.
 

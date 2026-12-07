@@ -68,7 +68,8 @@ export class GeocodingService {
 
   /**
    * Places in Miagao matching `text`, best first, each with its barangay.
-   * Empty when nothing matches; null when Nominatim fails.
+   * Hits outside every barangay are dropped. Empty when nothing matches; null
+   * when Nominatim fails.
    */
   async search(text: string): Promise<PlaceResult[] | null> {
     const query = text.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -76,13 +77,15 @@ export class GeocodingService {
       this.request(query),
     );
     if (!hits) return null;
-    return Promise.all(
+    const places = await Promise.all(
       hits.map(async ({ label, point }) => ({
         label,
         point,
         barangay: await this.barangays.findContaining(point),
       })),
     );
+    // The viewbox is a rectangle, so it also covers parts of neighboring towns.
+    return places.filter((place) => place.barangay !== null);
   }
 
   /**
