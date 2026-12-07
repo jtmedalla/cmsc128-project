@@ -38,6 +38,20 @@ describe('StatusPage', () => {
     );
   });
 
+  it('checks again when the resident taps Refresh', async () => {
+    respondWith(200, view);
+    renderWithProviders(<StatusPage token="tok" />);
+    expect(await screen.findByText('Checked just now')).toBeTruthy();
+
+    respondWith(200, { ...view, status: 'resolved' });
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+
+    expect(
+      await screen.findByText('Responders have handled the incident.'),
+    ).toBeTruthy();
+    expect(vi.mocked(fetch)).toHaveBeenCalledOnce();
+  });
+
   it('says the resident cancelled a report they cancelled from chat', async () => {
     respondWith(200, {
       ...view,

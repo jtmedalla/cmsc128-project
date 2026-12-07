@@ -8,8 +8,10 @@ import { HotlineButtons } from '@/components/hotline-buttons';
 import { IncidentTypeLabel } from '@/components/incident-type-label';
 import { LoadError } from '@/components/load-error';
 import { LocationLabel } from '@/components/location-label';
+import { RefreshButton } from '@/components/refresh-button';
 import { StatusBadge } from '@/components/report-badges';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useNow } from '@/hooks/use-now';
 import { formatTime, formatTimeAgo } from '@/lib/format';
 import { feedbackQueries } from '../queries';
 
@@ -134,11 +136,37 @@ function StatusDetails({
   );
 }
 
+/**
+ * When the page last checked, with a button to check now, so a resident can
+ * tell the status is current without reloading.
+ */
+function LastChecked({
+  checkedAt,
+  checking,
+  onCheck,
+}: {
+  checkedAt: Date;
+  checking: boolean;
+  onCheck: () => void;
+}) {
+  const now = useNow(10_000);
+  const fresh = now.getTime() - checkedAt.getTime() < 10_000;
+  return (
+    <div className="flex items-center gap-1 text-sm text-muted-foreground">
+      <span aria-live="polite">
+        {checking
+          ? 'Checking…'
+          : `Checked ${fresh ? 'just now' : formatTimeAgo(checkedAt)}`}
+      </span>
+      <RefreshButton refreshing={checking} onRefresh={onCheck} />
+    </div>
+  );
+}
+
 /** A report's progress for the resident who sent it, by its tracking token (FR13). */
 export function StatusPage({ token }: { token: string }) {
-  const { data, isPending, isError, refetch } = useQuery(
-    feedbackQueries.status(token),
-  );
+  const { data, isPending, isError, isFetching, dataUpdatedAt, refetch } =
+    useQuery(feedbackQueries.status(token));
 
   let content: React.ReactNode;
   if (isPending) content = <Skeleton className="h-72 w-full" />;
@@ -158,7 +186,16 @@ export function StatusPage({ token }: { token: string }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Report status</h1>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <h1 className="text-2xl font-semibold">Report status</h1>
+        {data && (
+          <LastChecked
+            checkedAt={new Date(dataUpdatedAt)}
+            checking={isFetching}
+            onCheck={() => void refetch()}
+          />
+        )}
+      </div>
       {content}
       <section
         aria-labelledby="status-hotlines"
