@@ -44,6 +44,14 @@ export const PROFILE_LABELS: Record<ProfileField, string> = {
   barangay: 'Barangay',
 };
 
+/** Details only profile setup gives, so any of them set means it ran. */
+const SETUP_FIELDS: readonly ProfileField[] = [
+  'age',
+  'sex',
+  'address',
+  'barangay',
+];
+
 /** Sent before the barangay question when the address names none. */
 export const NO_BARANGAY_REPLY = "We couldn't tell the barangay from that.";
 
@@ -193,7 +201,8 @@ export function isEditProfile(text: string) {
 
 /**
  * Lets residents set and update their profile in chat. The first time, each
- * detail is asked in turn, the contact number first, and any can be skipped.
+ * unset detail is asked in turn, the contact number first, and any can be
+ * skipped.
  * After that, a card shows the saved details and the resident taps one to
  * change it. Answers are saved as they come, through {@link ResidentsService}.
  * Replies are returned, not sent, so chat decides how they go out.
@@ -206,12 +215,17 @@ export class ProfileChatService {
     private readonly geocoding: GeocodingService,
   ) {}
 
-  /** The first question, or the card when the resident has given anything. */
+  /**
+   * The first unset detail's question, or the card once the resident has set
+   * up their profile. The name and contact number don't count: the Facebook
+   * name and a report's contact number fill them before any setup.
+   */
   async start(residentId: string): Promise<ProfileReply> {
     const details = await this.details(residentId);
-    const first = PROFILE_FIELDS.every((f) => shown(f, details) === null);
-    return first
-      ? this.ask(PROFILE_FIELDS[0]!, true, PROFILE_INTRO)
+    const setUp = SETUP_FIELDS.some((f) => shown(f, details) !== null);
+    const next = PROFILE_FIELDS.find((f) => shown(f, details) === null);
+    return !setUp && next
+      ? this.ask(next, true, PROFILE_INTRO)
       : this.card(details, PROFILE_INTRO);
   }
 

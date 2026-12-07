@@ -84,8 +84,15 @@ describe('ProfileChatService', () => {
     });
   });
 
-  it('shows the card when the resident gave details before', async () => {
-    saved = { ...empty, contactNumber: '09171234567' };
+  it('sets up a profile whose name and number came from elsewhere', async () => {
+    saved = { ...empty, name: 'Juan', contactNumber: '09171234567' };
+    const reply = await service.start('r1');
+    expect(reply.text).toBe(`${PROFILE_INTRO} How old are you?`);
+    expect(reply.state).toMatchObject({ field: 'age', setup: true });
+  });
+
+  it('shows the card when the resident set up their profile before', async () => {
+    saved = { ...empty, contactNumber: '09171234567', age: 40 };
     const reply = await service.start('r1');
     expect(reply.text).toContain(formatProfile(saved, null));
     expect(reply.choices).toEqual([
