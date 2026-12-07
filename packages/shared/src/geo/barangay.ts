@@ -13,6 +13,22 @@ export const barangaySchema = z.object({
 });
 export type Barangay = z.infer<typeof barangaySchema>;
 
+/** "Barangay", "Brgy." or "Bgy." before a name. */
+export const BARANGAY_PREFIX = /^\s*(barangay|brgy|bgy)\b\.?/i;
+
+/**
+ * Reduces a barangay name to a comparable key, ignoring case, accents,
+ * punctuation, a "Brgy." prefix and a "(Pob.)" suffix.
+ */
+export function barangayKey(name: string) {
+  return name
+    .normalize('NFD')
+    .toLowerCase()
+    .replace(BARANGAY_PREFIX, '')
+    .replace(/\(pob\.?\)|\bpoblacion\b/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
 export const barangayIdParamsSchema = z.object({ id: z.uuid() });
 
 /** What admins can change; names and boundaries stay as seeded. */

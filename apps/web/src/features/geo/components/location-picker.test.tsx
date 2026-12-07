@@ -129,4 +129,37 @@ describe('LocationPicker', () => {
       barangayId: id,
     });
   });
+
+  /* A barangay name sets only the barangay, like chat intake; Nominatim would land in Kirayan Tacas (#229). */
+  it('selects a typed barangay without pinning a point', async () => {
+    respondWith(200, {});
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity } },
+    });
+    queryClient.setQueryData(geoQueries.barangays().queryKey, [
+      { id, name: 'Tacas', centroid: point } as Barangay,
+    ]);
+    const onChange = vi.fn();
+    renderWithProviders(
+      <LocationPicker
+        withBarangay
+        value={{
+          text: 'Brgy. TACAS',
+          point: { lng: 122.3, lat: 10.7 },
+          barangayId: null,
+        }}
+        onChange={onChange}
+      />,
+      { queryClient },
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Find on map' }));
+
+    expect(onChange).toHaveBeenLastCalledWith({
+      text: 'Brgy. TACAS',
+      point: null,
+      barangayId: id,
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });

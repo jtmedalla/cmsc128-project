@@ -16,8 +16,15 @@ const USER_AGENT = `${APP_NAME} (MDRRMO Miagao incident intake; ${env.WEB_URL})`
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Places a search lists, enough to choose from without a long list. */
+const SEARCH_LIMIT = 5;
+
 const searchResponse = z.array(
-  z.object({ lat: z.coerce.number(), lon: z.coerce.number() }),
+  z.object({
+    lat: z.coerce.number(),
+    lon: z.coerce.number(),
+    display_name: z.string(),
+  }),
 );
 
 // Nominatim answers 200 with `error` when no place is near the point.
@@ -31,6 +38,11 @@ const roundCoord = (value: number) => value.toFixed(5);
 export interface GeocodeResult {
   point: GeoPoint;
   barangay: Barangay | null;
+}
+
+export interface PlaceResult extends GeocodeResult {
+  /** The first three address parts, e.g. "Miag-ao Church, Zulueta Avenue, Bolho". */
+  label: string;
 }
 
 export interface ReverseGeocodeResult {
@@ -48,11 +60,32 @@ export class GeocodingService {
 
   constructor(private readonly barangays: BarangayService) {}
 
-  /** Null when Nominatim finds nothing in Miagao or fails. */
+  /** The best match; null when Nominatim finds nothing in Miagao or fails. */
   async geocode(text: string): Promise<GeocodeResult | null> {
-    const point = await this.search(text);
-    if (!point) return null;
-    return { point, barangay: await this.barangays.findContaining(point) };
+    const [first] = (await this.search(text)) ?? [];
+    return first ? { point: first.point, barangay: first.barangay } : null;
+  }
+
+  /**
+   * Places in Miagao matching `text`, best first, each with its barangay.
+   * Hits outside every barangay are dropped. Empty when nothing matches; null
+   * when Nominatim fails.
+   */
+  async search(text: string): Promise<PlaceResult[] | null> {
+    const query = text.trim().toLowerCase().replace(/\s+/g, ' ');
+    const hits = await this.cached(`search:${query}`, 'search', () =>
+      this.request(query),
+    );
+    if (!hits) return null;
+    const places = await Promise.all(
+      hits.map(async ({ label, point }) => ({
+        label,
+        point,
+        barangay: await this.barangays.findContaining(point),
+      })),
+    );
+    // The viewbox is a rectangle, so it also covers parts of neighboring towns.
+    return places.filter((place) => place.barangay !== null);
   }
 
   /**
@@ -65,11 +98,6 @@ export class GeocodingService {
       this.barangays.findContaining(point),
     ]);
     return { label, barangay };
-  }
-
-  private search(text: string) {
-    const query = text.trim().toLowerCase().replace(/\s+/g, ' ');
-    return this.cached(`search:${query}`, 'search', () => this.request(query));
   }
 
   private lookup({ lng, lat }: GeoPoint) {
@@ -111,12 +139,12 @@ export class GeocodingService {
     return run;
   }
 
-  private async request(query: string): Promise<GeoPoint | null> {
+  private async request(query: string) {
     const url = new URL('/search', env.NOMINATIM_URL);
     url.search = new URLSearchParams({
       q: query,
       format: 'jsonv2',
-      limit: '1',
+      limit: String(SEARCH_LIMIT),
       countrycodes: 'ph',
       viewbox: MIAGAO_VIEWBOX,
       bounded: '1',
@@ -126,8 +154,10 @@ export class GeocodingService {
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const [hit] = searchResponse.parse(await res.json());
-    return hit ? { lng: hit.lon, lat: hit.lat } : null;
+    return searchResponse.parse(await res.json()).map((hit) => ({
+      label: hit.display_name.split(', ').slice(0, 3).join(', '),
+      point: { lng: hit.lon, lat: hit.lat } satisfies GeoPoint,
+    }));
   }
 
   private async requestReverse(lng: number, lat: number) {

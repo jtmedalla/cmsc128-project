@@ -90,6 +90,90 @@ describe('GeocodingService', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  describe('search', () => {
+    const places = [
+      {
+        lat: '10.6419',
+        lon: '122.2354',
+        display_name:
+          'Miag-ao Church, Zulueta Avenue, Bolho, Igpuro, Miagao, Iloilo',
+      },
+      {
+        lat: '10.7010',
+        lon: '122.2100',
+        display_name: 'San Jose Church, San Jose Road, Mabayan, San Jose',
+      },
+    ];
+
+    it('lists several places, labeled, each with its barangay', async () => {
+      fetch.mockResolvedValue(new Response(JSON.stringify(places)));
+
+      await expect(service.search('church')).resolves.toEqual([
+        {
+          label: 'Miag-ao Church, Zulueta Avenue, Bolho',
+          point: { lng: 122.2354, lat: 10.6419 },
+          barangay: TACAS,
+        },
+        {
+          label: 'San Jose Church, San Jose Road, Mabayan',
+          point: { lng: 122.21, lat: 10.701 },
+          barangay: TACAS,
+        },
+      ]);
+      const params = (fetch.mock.calls[0]![0] as URL).searchParams;
+      expect(params.get('limit')).toBe('5');
+    });
+
+    it('drops places outside Miagao', async () => {
+      fetch.mockResolvedValue(new Response(JSON.stringify(places)));
+      // Only the first place is inside a barangay.
+      findContaining.mockImplementation(({ lat }: { lat: number }) =>
+        Promise.resolve(lat === 10.6419 ? TACAS : null),
+      );
+
+      await expect(service.search('church')).resolves.toEqual([
+        {
+          label: 'Miag-ao Church, Zulueta Avenue, Bolho',
+          point: { lng: 122.2354, lat: 10.6419 },
+          barangay: TACAS,
+        },
+      ]);
+    });
+
+    it('geocodes to the best place inside Miagao', async () => {
+      fetch.mockResolvedValue(new Response(JSON.stringify(places)));
+      // The top hit is outside every barangay.
+      findContaining.mockImplementation(({ lat }: { lat: number }) =>
+        Promise.resolve(lat === 10.701 ? TACAS : null),
+      );
+
+      await expect(service.geocode('church')).resolves.toEqual({
+        point: { lng: 122.21, lat: 10.701 },
+        barangay: TACAS,
+      });
+    });
+
+    it('tells no match ([]) from failure (null)', async () => {
+      fetch.mockResolvedValueOnce(new Response('[]'));
+      await expect(service.search('nowhere')).resolves.toEqual([]);
+
+      fetch.mockResolvedValueOnce(new Response('', { status: 503 }));
+      const failed = service.search('Miagao Church');
+      await vi.advanceTimersByTimeAsync(1000);
+      await expect(failed).resolves.toBeNull();
+    });
+
+    it('shares one request and cache entry with geocode', async () => {
+      fetch.mockResolvedValue(new Response(JSON.stringify(places)));
+
+      const all = await service.search('church');
+      const best = await service.geocode('Church');
+
+      expect(best).toEqual({ point: all![0]!.point, barangay: TACAS });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('spaces requests at least a second apart', async () => {
     const sentAt: number[] = [];
     fetch.mockImplementation(() => {
