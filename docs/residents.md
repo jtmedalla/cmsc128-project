@@ -37,14 +37,14 @@ Residents set and update their own profile from chat with `ProfileChatService` (
 
 On a resident's first message, `PlatformNameService` saves the name they go by on the platform (`ChannelsService.senderName`, their Facebook name on Messenger) through `fillName`, which never replaces a name already given. It runs in the background so the first reply doesn't wait on the Graph API, and is audited like a resident's own change. The lookup can finish after the first report reached the feed unnamed, so a saved name sends `report:updated` for the resident's pending reports (`ReportsService.publishResidentChanged`). A Facebook name can be a nickname, so it's a starting point: the resident sees it on their profile card and can change it.
 
+Intake skips the contact number on later reports when the profile has one, and responders see the name and a link to the profile on every report.
+
 ## Privacy notice
 
-Residents see the privacy notice (FR41) before MIGO answers them, and `resident.privacy_notice_at` records when.
+Residents see the privacy notice (FR41) before MIGO answers them, and `resident.privacy_notice_at` records when. In chat it marks when the send was attempted: if the process stops between the claim and the send, the resident stays recorded without getting the notice, and nothing retries.
 
 - **Chat:** intake calls `PrivacyNoticeService.show` before handling each message. A resident with no `privacy_notice_at` gets a short notice linking to `/privacy`, sent before any reply. The time is claimed with a conditional update before sending, so concurrent messages send it once; a failed send clears it so the next message tries again. It never throws, so the reply to an emergency still goes out.
 - **`/report` form:** the form shows the notice above its fields, and `createWebReport` saves the new resident with `privacy_notice_at` set to when the form was sent.
-
-Intake skips the contact number on later reports when the profile has one, and responders see the name and a link to the profile on every report.
 
 ## Dashboard
 
