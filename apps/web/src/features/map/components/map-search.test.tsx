@@ -105,6 +105,46 @@ describe('MapSearch', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  /* Enter takes the suggestion the arrow keys are on. */
+  it('picks the highlighted suggestion on Enter', async () => {
+    respondWith(200, []);
+    const { onPick } = renderSearch();
+    const input = await type('bay');
+    await screen.findAllByRole('option');
+
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    await waitFor(() =>
+      expect(input.getAttribute('aria-activedescendant')).toBeTruthy(),
+    );
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onPick).toHaveBeenCalledWith({
+      kind: 'barangay',
+      barangay: BARANGAYS[3],
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  /* Enter right after Escape, while the list is still closing, must search. */
+  it('searches on Enter after Escape closes a highlighted list', async () => {
+    respondWith(200, []);
+    renderSearch();
+    const input = await type('bay');
+    await screen.findAllByRole('option');
+
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    await waitFor(() =>
+      expect(input.getAttribute('aria-activedescendant')).toBeTruthy(),
+    );
+    fireEvent.keyDown(input, { key: 'Escape' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(String(vi.mocked(fetch).mock.calls[0]![0])).toContain(
+      '/geo/places?q=bay',
+    );
+  });
+
   /* One place found: no list, straight to it. */
   it('searches places on Enter and picks a single result', async () => {
     const church = place('Miag-ao Church, Zulueta Avenue, Bolho', 122.235);

@@ -160,7 +160,9 @@ export function MapSearch({
           showClear={!!query}
           className="w-full bg-background shadow-sm"
           onKeyDown={(event) => {
-            if (event.key !== 'Enter' || highlighted.current) return;
+            if (event.key !== 'Enter') return;
+            // A closing list keeps its highlight until it unmounts.
+            if (open && highlighted.current) return;
             event.preventDefault();
             void search();
           }}
