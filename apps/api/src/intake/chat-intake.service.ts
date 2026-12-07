@@ -144,13 +144,25 @@ export class ChatIntakeService implements OnModuleInit {
     if (isEditProfile(text)) {
       return this.startProfile(channel, residentId, thread);
     }
+    // Undefined until classified; null when classifying failed.
+    let classified: ClassifiedMessage | null | undefined;
     const profile = (await thread.state)?.profile;
     if (profile) {
       // "New report" and "Cancel report" always work, and a profile left
       // half-done long ago doesn't swallow a new emergency.
       if (isActiveProfile(profile) && !newReport && !cancelReport) {
-        const reply = await this.profiles.answer(residentId, profile, text);
-        if (reply) return this.replyProfile(channel, residentId, thread, reply);
+        // A name or address takes almost any text, so an emergency sent
+        // there ("may sunog sa Tacas") is read as one instead.
+        const freeText =
+          profile.step === 'field' &&
+          (profile.field === 'name' || profile.field === 'address');
+        if (freeText) classified = await this.classify(text);
+        if (!isSure(classified ?? null, 'incident')) {
+          const reply = await this.profiles.answer(residentId, profile, text);
+          if (reply) {
+            return this.replyProfile(channel, residentId, thread, reply);
+          }
+        }
       }
       // Not a profile answer: handled like any message.
       await thread.setState({ profile: null });
@@ -179,9 +191,9 @@ export class ChatIntakeService implements OnModuleInit {
         Object.values(CANCEL_CHOICES),
       );
     }
-    let classified: ClassifiedMessage | null = null;
+    if (!first || !text) classified = null;
     if (first && text) {
-      classified = await this.classify(text);
+      if (classified === undefined) classified = await this.classify(text);
       if (isSure(classified, 'question')) {
         return this.answerQuestion(channel, recorded.residentId, text);
       }

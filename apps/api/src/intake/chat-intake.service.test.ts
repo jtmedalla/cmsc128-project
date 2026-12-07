@@ -1595,6 +1595,49 @@ describe('ChatIntakeService', () => {
       ]);
     });
 
+    it('reads an emergency sent at the name question as a report', async () => {
+      editing({ step: 'field', field: 'name', setup: true, askedAt });
+      intake.hasOpenReport.mockResolvedValue(false);
+      classifier.classify.mockResolvedValue(
+        classified({
+          incidentType: { value: 'fire', confidence: 1 },
+        }),
+      );
+      intake.receiveMessage.mockResolvedValue({
+        reportId: 'report-2',
+        created: true,
+      });
+      intake.missingFields.mockResolvedValue(['barangay']);
+
+      await service.handle('messenger', recorded, 'may sunog sa Tacas', thread);
+
+      expect(profiles.answer).not.toHaveBeenCalled();
+      expect(classifier.classify).toHaveBeenCalledOnce();
+      expect(intake.receiveMessage).toHaveBeenCalled();
+      expect(thread.setState).toHaveBeenCalledWith({ profile: null });
+    });
+
+    it('saves a name the classifier is unsure is an incident', async () => {
+      const state: ProfileState = {
+        step: 'field',
+        field: 'name',
+        setup: true,
+        askedAt,
+      };
+      editing(state);
+      classifier.classify.mockResolvedValue(classified({}, 'incident', 0.3));
+      profiles.answer.mockResolvedValue({ text: 'How old?', state: card });
+
+      await service.handle('messenger', recorded, 'Juan Dela Cruz', thread);
+
+      expect(profiles.answer).toHaveBeenCalledWith(
+        'resident-1',
+        state,
+        'Juan Dela Cruz',
+      );
+      expect(intake.receiveMessage).not.toHaveBeenCalled();
+    });
+
     it('offers a new report or the profile again after Done when no report is unfinished', async () => {
       editing(card);
       profiles.answer.mockResolvedValue({
