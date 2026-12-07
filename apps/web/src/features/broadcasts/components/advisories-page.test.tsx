@@ -86,17 +86,19 @@ describe('AdvisoriesPage', () => {
     renderPage(page([allMiagao, matY]), page([matY]));
 
     await screen.findByText('Gale warning');
-    fireEvent.click(
-      screen.getByRole('combobox', {
-        name: 'Filter advisories by barangay',
-      }),
-    );
+    const filter = screen.getByRole('combobox', {
+      name: 'Filter advisories by barangay',
+    });
+    expect(filter.textContent).toContain('All barangays');
+
+    fireEvent.click(filter);
     const option = await screen.findByRole('option', { name: 'Mat-y' });
     fireEvent.pointerDown(option);
     fireEvent.click(option);
 
     expect(await screen.findByText('Flood watch')).toBeDefined();
     expect(screen.queryByText('Gale warning')).toBeNull();
+    expect(filter.textContent).toContain('Mat-y');
     expect(
       screen.getByText('Showing advisories for the selected barangay.'),
     ).toBeDefined();

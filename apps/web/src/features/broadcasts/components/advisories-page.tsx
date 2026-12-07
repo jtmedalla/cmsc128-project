@@ -55,6 +55,13 @@ export function AdvisoriesPage() {
             : 'Showing advisories for every barangay.'}
         </p>
         <Select
+          items={[
+            { value: 'all', label: 'All barangays' },
+            ...(barangays ?? []).map((barangay) => ({
+              value: barangay.id,
+              label: barangay.name,
+            })),
+          ]}
           value={barangayId ?? 'all'}
           onValueChange={(value) => {
             setBarangayId(value === 'all' ? undefined : (value ?? undefined));
