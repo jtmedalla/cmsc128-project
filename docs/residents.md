@@ -23,7 +23,7 @@ All need a signed-in responder or admin (`@Roles` on the controller); any other 
 `ResidentsService` owns what residents tell MIGO about themselves: name, contact number, age, sex, home address, its barangay and its geocoded point (`ResidentDetails`). Other modules don't write them directly; intake, profile chat and the `/report` form call it (`ResidentsModule` exports the service).
 
 - `details(id)`: the saved details, or null for an unknown resident. Intake reads it so it doesn't ask for a saved detail again.
-- `saveDetails(id, details)`: saves the fields given and keeps the rest, so the profile holds the latest of each. Each changed field gets a `ResidentEdit` row with a null `responder_id`, which the edit history shows as "Resident". The barangay isn't logged, since it follows the address. 404 for an unknown resident.
+- `saveDetails(id, details)`: saves the fields given and keeps the rest, so the profile holds the latest of each. Each changed field gets a `ResidentEdit` row with a null `responder_id`, which the edit history shows as "Resident". The barangay is logged too, and the edit history shows it by name; the point isn't, since it follows the address and barangay. 404 for an unknown resident.
 - `createResident(details, tx?)`: a new resident with those details, inside the caller's transaction when given one.
 
 ## Profile in chat

@@ -105,7 +105,7 @@ export const residentEdit = pgTable(
     responderId: text('responder_id').references(() => user.id, {
       onDelete: 'restrict',
     }),
-    /** Key of `residentUpdateSchema`, e.g. `contactNumber`. */
+    /** Key of `residentUpdateSchema`, e.g. `contactNumber`, or `barangayId` from chat. */
     field: text('field').notNull(),
     oldValue: jsonb('old_value'),
     newValue: jsonb('new_value'),

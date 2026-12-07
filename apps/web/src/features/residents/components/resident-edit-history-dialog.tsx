@@ -26,6 +26,7 @@ const FIELD_LABELS: Record<string, string> = {
   age: 'Age',
   sex: 'Sex',
   locationText: 'Home address',
+  barangayId: 'Barangay',
   languagePreference: 'Preferred language',
   broadcastsOptIn: 'Receives Advisories',
 };

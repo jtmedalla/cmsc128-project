@@ -4,7 +4,7 @@ import {
   type ResidentUpdate,
   residentUpdateSchema,
 } from '@repo/shared';
-import { asc, countDistinct, desc, eq, max } from 'drizzle-orm';
+import { asc, countDistinct, desc, eq, inArray, max } from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
 import type { Executor } from '../database/transaction.js';
@@ -166,8 +166,11 @@ export class ResidentsRepository {
       );
       if (!changed.length) return { id };
       await tx.update(resident).set(details).where(eq(resident.id, id));
-      // The barangay follows the address, whose change is already logged.
-      const logged = changed.filter((field) => editableFields.has(field));
+      // The barangay is logged too, since advisories go by it; the point
+      // only follows the address and barangay.
+      const logged = changed.filter(
+        (field) => editableFields.has(field) || field === 'barangayId',
+      );
       if (logged.length) {
         await tx.insert(residentEdit).values(
           logged.map((field) => ({
@@ -198,10 +201,31 @@ export class ResidentsRepository {
       .leftJoin(user, eq(user.id, residentEdit.responderId))
       .where(eq(residentEdit.residentId, id))
       .orderBy(desc(residentEdit.editedAt));
+    // Stored barangay edits keep IDs; the history shows names instead.
+    const barangayIds = rows
+      .filter((row) => row.field === 'barangayId')
+      .flatMap((row) => [row.oldValue, row.newValue])
+      .filter((value): value is string => typeof value === 'string');
+    const names = new Map(
+      barangayIds.length
+        ? (
+            await this.db
+              .select({ id: barangay.id, name: barangay.name })
+              .from(barangay)
+              .where(inArray(barangay.id, barangayIds))
+          ).map((b) => [b.id, b.name])
+        : [],
+    );
+    const display = (field: string, value: unknown) => {
+      const checked = checkValue(value);
+      return field === 'barangayId' && typeof checked === 'string'
+        ? (names.get(checked) ?? checked)
+        : checked;
+    };
     return rows.map((row) => ({
       ...row,
-      oldValue: checkValue(row.oldValue),
-      newValue: checkValue(row.newValue),
+      oldValue: display(row.field, row.oldValue),
+      newValue: display(row.field, row.newValue),
     }));
   }
   findReports(residentId: string) {
