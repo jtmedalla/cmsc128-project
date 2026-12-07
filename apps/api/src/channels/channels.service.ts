@@ -68,6 +68,8 @@ function attachmentsOf(message: Message) {
 export class ChannelsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ChannelsService.name);
   private readonly handlers: Handler[] = [];
+  /** Each resident's pending handler runs, so their messages go in order. */
+  private readonly queues = new Map<string, Promise<void>>();
 
   constructor(
     @Inject(BOT) private readonly bot: Bot,
@@ -84,10 +86,14 @@ export class ChannelsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy() {
+    while (this.queues.size) await Promise.all(this.queues.values());
     await this.bot.shutdown();
   }
 
-  /** Runs for each new resident message, after it is saved. Keep it fast. */
+  /**
+   * Runs for each new resident message, after it is saved and the webhook is
+   * answered. A resident's messages reach handlers one at a time, in order.
+   */
   onMessage(handler: Handler) {
     this.handlers.push(handler);
   }
@@ -167,11 +173,28 @@ export class ChannelsService implements OnModuleInit, OnModuleDestroy {
       attachments: attachmentsOf(message),
     });
     if (!recorded) return;
+    // Don't hold the webhook: the message is saved, so a retry can't help.
+    const key = recorded.residentId;
+    const run = (this.queues.get(key) ?? Promise.resolve()).then(() =>
+      this.dispatch(thread, message, recorded),
+    );
+    this.queues.set(key, run);
+    void run.then(() => {
+      if (this.queues.get(key) === run) this.queues.delete(key);
+    });
+  }
+
+  private async dispatch(
+    thread: Thread,
+    message: Message,
+    recorded: RecordedMessage,
+  ) {
     for (const handler of this.handlers) {
-      // The message is safe in the table, so a retry can't help.
-      await handler(thread, message, recorded).catch((error: unknown) =>
-        this.logger.error(`Message handler failed: ${String(error)}`),
-      );
+      try {
+        await handler(thread, message, recorded);
+      } catch (error) {
+        this.logger.error(`Message handler failed: ${String(error)}`);
+      }
     }
   }
 }

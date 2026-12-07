@@ -12,7 +12,7 @@ One Chat SDK bot (`bot.ts`) holds an adapter per channel, keyed by `source_chann
 
 1. is saved as a `Message` row, creating a `Resident` and `ResidentChannel` on first contact, before the webhook is answered. If the save fails, the webhook returns 500 and the platform retries.
 2. is dropped if its `(channel, external_id)` already exists, so retries never reach handlers twice
-3. goes to every handler registered with `onMessage`
+3. goes to every handler registered with `onMessage`, after the webhook is answered
 
 Import `ChannelsModule` and inject `ChannelsService`:
 
@@ -31,7 +31,7 @@ export class IntakeService implements OnModuleInit {
 }
 ```
 
-Handlers run before the webhook is answered, so enqueue slow work instead of awaiting it. A failing handler is logged; the message stays saved.
+Handlers run after the webhook is answered, so slow work such as a Gemini call doesn't delay the acknowledgment. A resident's messages reach handlers one at a time, in order; different residents' run in parallel. A failing handler is logged; the message stays saved. On shutdown, pending handlers finish first.
 
 The third argument also carries `firstContact`, true when the message created the resident.
 
