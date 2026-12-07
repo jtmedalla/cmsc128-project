@@ -40,8 +40,8 @@ function ChoiceToggle<T extends string>({
         <ToggleGroupItem
           key={option}
           value={option}
-          // A step darker than hover, so the picked answer stands out.
-          className="aria-pressed:bg-secondary aria-pressed:text-secondary-foreground"
+          // A primary tint and border, so the picked answer differs from hover in both themes.
+          className="aria-pressed:border-primary aria-pressed:bg-primary/15 aria-pressed:text-foreground"
         >
           {labelOf(option)}
         </ToggleGroupItem>
