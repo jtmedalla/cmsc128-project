@@ -338,7 +338,16 @@ describe('EmergencyBroadcasts', () => {
     renderWorkspace();
 
     await screen.findByText(/Residents in high-risk zones/);
-    fireEvent.click(screen.getByRole('button', { name: 'Check-in survey' }));
+    expect(
+      screen.getByRole('tablist', { name: 'Broadcast type' }),
+    ).toBeDefined();
+    expect(screen.getByLabelText('Title')).toBeDefined();
+    expect(screen.queryByLabelText('Question')).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Check-in survey' }));
+    expect(screen.getByLabelText('Question')).toBeDefined();
+    expect(screen.getByLabelText('Respond by')).toBeDefined();
+    expect(screen.queryByLabelText('Title')).toBeNull();
     fireEvent.change(screen.getByLabelText('Question'), {
       target: { value: 'Are you safe?' },
     });

@@ -47,6 +47,7 @@ import {
   ResizablePanelGroup,
 } from '@/components/ui/resizable';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -118,7 +119,7 @@ export function EmergencyBroadcasts() {
   );
 }
 
-/** The new-advisory form: target area, title, message and templates. */
+/** Compose a targeted advisory or check-in survey. */
 function ComposeCard() {
   const [kind, setKind] = useState<'advisory' | 'survey'>('advisory');
   const [selectedIds, setSelectedIds] = useState<string[] | null>(null);
@@ -204,26 +205,6 @@ function ComposeCard() {
       </CardHeader>
       <CardContent className="md:min-h-0 md:flex-1 md:overflow-y-auto">
         <FieldGroup className="gap-5">
-          <Field>
-            <FieldLabel>Broadcast type</FieldLabel>
-            <ToggleGroup
-              multiple
-              variant="outline"
-              size="sm"
-              aria-label="Broadcast type"
-              value={[kind]}
-              onValueChange={(values) => {
-                resetMutations();
-                const selected = values.at(-1);
-                if (!selected) return;
-                const parsed = broadcastKindSchema.safeParse(selected);
-                if (parsed.success) setKind(parsed.data);
-              }}
-            >
-              <ToggleGroupItem value="advisory">Advisory</ToggleGroupItem>
-              <ToggleGroupItem value="survey">Check-in survey</ToggleGroupItem>
-            </ToggleGroup>
-          </Field>
           <Field>
             <FieldLabel>Target</FieldLabel>
             {barangaysPending ? (
@@ -320,163 +301,198 @@ function ComposeCard() {
             intersected. Multiple selections within a filter match any selected
             value. Leave all filters clear to target the municipality.
           </FieldDescription>
-          {kind === 'advisory' && (
-            <Field>
-              <FieldLabel htmlFor="broadcast-title">Title</FieldLabel>
-              <Input
-                id="broadcast-title"
-                value={title}
-                maxLength={100}
-                onChange={(event) => {
-                  resetMutations();
-                  setTitle(event.target.value);
-                }}
-                placeholder="e.g. Heavy rainfall warning"
-              />
-            </Field>
-          )}
           <Field>
-            <FieldLabel htmlFor="broadcast-message">
-              {kind === 'survey' ? 'Question' : 'Message'}
-            </FieldLabel>
-            <Textarea
-              id="broadcast-message"
-              value={message}
-              maxLength={2000}
-              onChange={(event) => {
+            <FieldLabel id="broadcast-type-label">Broadcast type</FieldLabel>
+            <Tabs
+              value={kind}
+              onValueChange={(value) => {
                 resetMutations();
-                setMessage(event.target.value);
+                const parsed = broadcastKindSchema.safeParse(value);
+                if (parsed.success) setKind(parsed.data);
               }}
-              placeholder={
-                kind === 'survey'
-                  ? 'e.g. Are you and your household safe?'
-                  : 'e.g. Residents in high-risk zones are advised...'
-              }
-              className="min-h-28"
-            />
-            {kind === 'advisory' && (
-              <FieldDescription>
-                Keep it short and specific; residents read it in Messenger.
-              </FieldDescription>
-            )}
-          </Field>
-          {kind === 'survey' ? (
-            <>
-              <FieldSet className="gap-2">
-                <FieldLegend variant="label">Answer options</FieldLegend>
-                {options.map((option, index) => (
-                  <Field
-                    key={index}
-                    orientation="horizontal"
-                    className="items-center gap-2"
-                  >
+              className="w-full"
+            >
+              <TabsList
+                variant="line"
+                aria-labelledby="broadcast-type-label"
+                className="w-full"
+              >
+                <TabsTrigger value="advisory" className="flex-1">
+                  Advisory
+                </TabsTrigger>
+                <TabsTrigger value="survey" className="flex-1">
+                  Check-in survey
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="advisory">
+                <FieldGroup className="gap-5">
+                  <Field>
+                    <FieldLabel htmlFor="broadcast-title">Title</FieldLabel>
                     <Input
-                      aria-label={`Answer option ${index + 1}`}
-                      value={option}
-                      maxLength={20}
+                      id="broadcast-title"
+                      value={title}
+                      maxLength={100}
                       onChange={(event) => {
                         resetMutations();
-                        setOptions((current) =>
-                          current.map((item, itemIndex) =>
-                            itemIndex === index ? event.target.value : item,
-                          ),
-                        );
+                        setTitle(event.target.value);
+                      }}
+                      placeholder="e.g. Heavy rainfall warning"
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="broadcast-message">Message</FieldLabel>
+                    <Textarea
+                      id="broadcast-message"
+                      value={message}
+                      maxLength={2000}
+                      onChange={(event) => {
+                        resetMutations();
+                        setMessage(event.target.value);
+                      }}
+                      placeholder="e.g. Residents in high-risk zones are advised..."
+                      className="min-h-28"
+                    />
+                    <FieldDescription>
+                      Keep it short and specific; residents read it in
+                      Messenger.
+                    </FieldDescription>
+                  </Field>
+                  <Field orientation="horizontal">
+                    <Checkbox
+                      id="publish-advisory"
+                      checked={isPublished}
+                      onCheckedChange={(checked) => {
+                        createAdvisory.reset();
+                        setIsPublished(checked === true);
                       }}
                     />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Remove answer option ${index + 1}`}
-                      disabled={options.length <= 2}
-                      onClick={() => {
-                        resetMutations();
-                        setOptions((current) =>
-                          current.filter((_, itemIndex) => itemIndex !== index),
-                        );
-                      }}
-                    >
-                      <X />
-                    </Button>
+                    <div className="flex flex-col gap-1">
+                      <Label htmlFor="publish-advisory" className="font-normal">
+                        Publish on the public site
+                      </Label>
+                      <FieldDescription>
+                        Anyone can read it at /advisories. You can unpublish it
+                        later.
+                      </FieldDescription>
+                    </div>
                   </Field>
-                ))}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={options.length >= 13}
-                  onClick={() => {
-                    resetMutations();
-                    setOptions((current) => [...current, '']);
-                  }}
-                >
-                  <Plus data-icon="inline-start" />
-                  Add answer option
-                </Button>
-                <FieldDescription>
-                  Residents tap one option to reply. Each option can be up to 20
-                  characters.
-                </FieldDescription>
-              </FieldSet>
-              <Field>
-                <FieldLabel htmlFor="broadcast-respond-by">
-                  Respond by
-                </FieldLabel>
-                <Input
-                  id="broadcast-respond-by"
-                  type="datetime-local"
-                  min={toLocalDateTime(new Date())}
-                  value={respondBy}
-                  onChange={(event) => {
-                    resetMutations();
-                    setRespondBy(event.target.value);
-                  }}
-                />
-              </Field>
-            </>
-          ) : (
-            <>
-              <Field orientation="horizontal">
-                <Checkbox
-                  id="publish-advisory"
-                  checked={isPublished}
-                  onCheckedChange={(checked) => {
-                    createAdvisory.reset();
-                    setIsPublished(checked === true);
-                  }}
-                />
-                <div className="flex flex-col gap-1">
-                  <Label htmlFor="publish-advisory" className="font-normal">
-                    Publish on the public site
-                  </Label>
-                  <FieldDescription>
-                    Anyone can read it at /advisories. You can unpublish it
-                    later.
-                  </FieldDescription>
-                </div>
-              </Field>
-              <Field>
-                <FieldLabel>Templates</FieldLabel>
-                <div className="flex flex-wrap gap-1.5">
-                  {quickTemplates.map((template) => (
+                  <Field>
+                    <FieldLabel>Templates</FieldLabel>
+                    <div className="flex flex-wrap gap-1.5">
+                      {quickTemplates.map((template) => (
+                        <Button
+                          key={template.title}
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          onClick={() => {
+                            resetMutations();
+                            setTitle(template.title);
+                            setMessage(template.message);
+                          }}
+                        >
+                          {template.title}
+                        </Button>
+                      ))}
+                    </div>
+                  </Field>
+                </FieldGroup>
+              </TabsContent>
+              <TabsContent value="survey">
+                <FieldGroup className="gap-5">
+                  <Field>
+                    <FieldLabel htmlFor="broadcast-question">
+                      Question
+                    </FieldLabel>
+                    <Textarea
+                      id="broadcast-question"
+                      value={message}
+                      maxLength={2000}
+                      onChange={(event) => {
+                        resetMutations();
+                        setMessage(event.target.value);
+                      }}
+                      placeholder="e.g. Are you and your household safe?"
+                      className="min-h-28"
+                    />
+                  </Field>
+                  <FieldSet className="gap-2">
+                    <FieldLegend variant="label">Answer options</FieldLegend>
+                    {options.map((option, index) => (
+                      <Field
+                        key={index}
+                        orientation="horizontal"
+                        className="items-center gap-2"
+                      >
+                        <Input
+                          aria-label={`Answer option ${index + 1}`}
+                          value={option}
+                          maxLength={20}
+                          onChange={(event) => {
+                            resetMutations();
+                            setOptions((current) =>
+                              current.map((item, itemIndex) =>
+                                itemIndex === index ? event.target.value : item,
+                              ),
+                            );
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Remove answer option ${index + 1}`}
+                          disabled={options.length <= 2}
+                          onClick={() => {
+                            resetMutations();
+                            setOptions((current) =>
+                              current.filter(
+                                (_, itemIndex) => itemIndex !== index,
+                              ),
+                            );
+                          }}
+                        >
+                          <X />
+                        </Button>
+                      </Field>
+                    ))}
                     <Button
-                      key={template.title}
                       type="button"
                       variant="outline"
-                      size="xs"
+                      size="sm"
+                      disabled={options.length >= 13}
                       onClick={() => {
                         resetMutations();
-                        setTitle(template.title);
-                        setMessage(template.message);
+                        setOptions((current) => [...current, '']);
                       }}
                     >
-                      {template.title}
+                      <Plus data-icon="inline-start" />
+                      Add answer option
                     </Button>
-                  ))}
-                </div>
-              </Field>
-            </>
-          )}
+                    <FieldDescription>
+                      Residents tap one option to reply. Each option can be up
+                      to 20 characters.
+                    </FieldDescription>
+                  </FieldSet>
+                  <Field>
+                    <FieldLabel htmlFor="broadcast-respond-by">
+                      Respond by
+                    </FieldLabel>
+                    <Input
+                      id="broadcast-respond-by"
+                      type="datetime-local"
+                      min={toLocalDateTime(new Date())}
+                      value={respondBy}
+                      onChange={(event) => {
+                        resetMutations();
+                        setRespondBy(event.target.value);
+                      }}
+                    />
+                  </Field>
+                </FieldGroup>
+              </TabsContent>
+            </Tabs>
+          </Field>
         </FieldGroup>
       </CardContent>
       {created && (
