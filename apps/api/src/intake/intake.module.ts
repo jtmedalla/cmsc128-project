@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import { GeoModule } from '../geo/geo.module.js';
 import { InfoModule } from '../info/info.module.js';
 import { RealtimeModule } from '../realtime/realtime.module.js';
+import { ResidentsModule } from '../residents/residents.module.js';
 import { TriageModule } from '../triage/triage.module.js';
 import { ChatIntakeService } from './chat-intake.service.js';
 import { ClairicClassifier } from './clairic-classifier.js';
@@ -24,6 +25,7 @@ import { IntakeService } from './intake.service.js';
     GeoModule,
     InfoModule,
     RealtimeModule,
+    ResidentsModule,
     TriageModule,
   ],
   controllers: [IntakeController],

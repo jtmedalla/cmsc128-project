@@ -36,7 +36,7 @@ The dashboard header's New report button opens the form from any page and, once 
 
 ### From the report form
 
-`POST /intake/web-reports` is public and files a report from `/report` (FR39), for residents without Messenger. The body is `webReportInputSchema`: the dashboard fields without the incident time, plus a required `contactNumber` (PH mobile, `contactNumberSchema`) and an optional `isProxy`, which the form asks as "Did this happen to you?". The report gets `source_channel` `web` and a new resident holding the number. Residents are never matched by number, so typing someone else's number can't add a report to their profile. A pinned point with no barangay gets the barangay it falls in. The route returns `{ trackingToken }`.
+`POST /intake/web-reports` is public and files a report from `/report` (FR39), for residents without Messenger. The body is `webReportInputSchema`: the dashboard fields without the incident time, plus a required `contactNumber` (PH mobile, `contactNumberSchema`) and an optional `isProxy`, which the form asks as "Did this happen to you?". The report gets `source_channel` `web` and a new resident holding the number, created through `ResidentsService.createResident` in the report's transaction. Residents are never matched by number, so typing someone else's number can't add a report to their profile. A pinned point with no barangay gets the barangay it falls in. The route returns `{ trackingToken }`.
 
 It's rate limited per IP to 5 a minute and 30 an hour (429 over that), loose enough for residents behind one carrier or barangay hall IP. The page uses geo's `LocationPicker` like the dashboard form, and after sending shows the `/status/:token` link, the tracking code and the hotlines.
 
@@ -176,7 +176,7 @@ Names are never asked for, and victims have no name field (FR9). A name typed an
 
 ### Location
 
-The location answer is matched as a barangay name first (`BarangayService.findByName`), which sets only `barangay_id`. Otherwise it goes to `GeocodingService.geocode`; a place inside a barangay saves the text as `location_text`, the point as `location` and its barangay. Anything else gets the question again. Messenger has no location sharing, so chat takes text only.
+The location answer is matched as a barangay name first (`BarangayService.findByName`), which sets only `barangay_id`. Otherwise it goes through `resolvePlace` ([geo.md](geo.md#resolving-a-place)), like every place a resident writes: a barangay the answer names ("Purok 3, Tacas"), else the barangay the geocoded point falls in. The text is saved as `location_text`, with the point as `location` only inside the barangay. An answer that resolves to no barangay gets the question again. Places the classifier reads and corrections (`correctPlace`) go through the same resolver. Messenger has no location sharing, so chat takes text only.
 
 Each field's question, retry text, choices and answer parsing live in `QUESTIONS` (`apps/api/src/intake/questions.ts`); add a field there and to `INTAKE_FIELDS`. Apart from the person being asked about and the review card, no question state is stored ([States](#states)). Each follow-up message answers the first field still missing (`IntakeService.missingFields`), so a field filled any other way is never asked. Missing fields are rechecked after each answer, since one answer can add a question. An answer that doesn't fit gets the question again. After the last answer the bot shows the [review card](#review-card). Once it's confirmed, later messages stay on the report as updates (the victim's condition, say), and each gets `FOLLOW_UP_REPLY` with "New report" and "Cancel report" quick replies, so no message goes unanswered.
 
@@ -194,7 +194,11 @@ Once nothing is missing, the bot sums up the report (`formatReview`: what happen
 
 Sending "New report" (`NEW_REPORT_CHOICE`, tapped or typed in any case) starts a new report through `receiveMessage({ newReport: true })`, even mid-intake. The bot then asks its questions from the start, skipping the contact number it already has. This lets one sender, such as a barangay official, report several incidents in a row.
 
-Answers go through `IntakeService.answer`, which emits `report:updated`. The contact number is saved on the resident, so their next report skips it.
+Answers go through `IntakeService.answer`, which emits `report:updated`. The contact number is saved on the resident through `ResidentsService.saveDetails` (see [residents.md](residents.md#details-from-residents)), so their next report skips it.
+
+### Profile
+
+Sending "Edit profile" (`EDIT_PROFILE_CHOICE`, tapped or typed in any case) hands the chat to `ProfileChatService` (see [residents.md](residents.md#profile-in-chat)) at any point, without filing the message under a report. It's offered after Confirm and with answers to general questions. A message the classifier is sure (`ACCEPT_CONFIDENCE`) is a profile change ("bago na number ko") opens it too: as a conversation's first message, it starts no report; as a message that doesn't answer the current question, the report stays open and its questions resume after Done. After Confirm, each follow-up is classified too, so "my phone number is new" opens the profile instead of being only an update; it stays on the report either way. The intent's instructions say to choose `incident` when unsure, so "naaksidente tatay ko, bago number niya" stays a report. While `IntakeState.profile` is set, messages are profile answers; "New report", "Cancel report", text at the profile card that isn't a choice, and a profile untouched for `OPEN_REPORT_MINUTES` clear it, and the message is handled as usual, so an emergency is never read as a profile answer at the card. The name and address questions take almost any text, so their answers are classified first, and one the classifier is sure is an `incident` ("may sunog sa Tacas") is handled as usual too. Opening the profile while the open report is still being asked about or is on its review card keeps it in `IntakeState.resume`, since a report the profile completed (the contact number was the last answer) can't otherwise be told from a confirmed one. After Done, that report gets its next question or its review card, prefixed with `PROFILE_SAVED_REPLY`; leaving the profile any other way shows the card on the next message. After Done with a confirmed report open, the reply offers "New report", "Edit profile" and "Cancel report"; with none, "New report" and "Edit profile".
 
 ### From known fields
 
@@ -234,7 +238,7 @@ if (!classified) {
 }
 ```
 
-`classify` resolves to a `ClassifiedMessage` (`{ intent, fields }`), or null when classification fails, times out or is unavailable. `intent` is `{ value, confidence }`, where `value` is `incident`, `question` or `unclear`; only a `question` at or above `ACCEPT_CONFIDENCE` is answered. `fields` is a `ParsedReport`.
+`classify` resolves to a `ClassifiedMessage` (`{ intent, fields }`), or null when classification fails, times out or is unavailable. `intent` is `{ value, confidence }`, where `value` is `incident`, `question`, `profile` or `unclear`; only a `question` at or above `ACCEPT_CONFIDENCE` is answered, and only a `profile` at or above it opens the profile ([Profile](#profile)). `fields` is a `ParsedReport`.
 
 `IntakeModule` wires classifiers in two tiers, each enabled by env, and joins them with `firstOf`, which drops a tier with nothing set:
 

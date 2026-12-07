@@ -93,7 +93,7 @@ export const residentChannelRelations = relations(
   }),
 );
 
-/** Audit trail: one row per profile field a responder changed. */
+/** Audit trail: one row per profile field a responder or the resident changed. */
 export const residentEdit = pgTable(
   'resident_edit',
   {
@@ -101,10 +101,11 @@ export const residentEdit = pgTable(
     residentId: uuid('resident_id')
       .notNull()
       .references(() => resident.id, { onDelete: 'restrict' }),
-    responderId: text('responder_id')
-      .notNull()
-      .references(() => user.id, { onDelete: 'restrict' }),
-    /** Key of `residentUpdateSchema`, e.g. `contactNumber`. */
+    /** Null when the resident changed it themselves, from chat. */
+    responderId: text('responder_id').references(() => user.id, {
+      onDelete: 'restrict',
+    }),
+    /** Key of `residentUpdateSchema`, e.g. `contactNumber`, or `barangayId` from chat. */
     field: text('field').notNull(),
     oldValue: jsonb('old_value'),
     newValue: jsonb('new_value'),

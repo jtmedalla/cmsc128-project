@@ -26,6 +26,7 @@ const FIELD_LABELS: Record<string, string> = {
   age: 'Age',
   sex: 'Sex',
   locationText: 'Home address',
+  barangayId: 'Barangay',
   languagePreference: 'Preferred language',
   broadcastsOptIn: 'Receives Advisories',
 };
@@ -90,7 +91,7 @@ export function ResidentEditHistoryDialog({
                     <TableCell className="whitespace-nowrap">
                       {formatTime(edit.editedAt)}
                     </TableCell>
-                    <TableCell>{edit.responder.name}</TableCell>
+                    <TableCell>{edit.responder?.name ?? 'Resident'}</TableCell>
                     <TableCell>
                       {FIELD_LABELS[edit.field] ?? edit.field}
                     </TableCell>

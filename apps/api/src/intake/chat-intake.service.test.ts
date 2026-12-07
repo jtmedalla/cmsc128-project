@@ -4,6 +4,13 @@ import type { ChannelsService } from '../channels/channels.service.js';
 import type { BarangayService } from '../geo/barangay.service.js';
 import type { GeocodingService } from '../geo/geocoding.service.js';
 import type { InfoService } from '../info/info.service.js';
+import {
+  EDIT_PROFILE_CHOICE,
+  PROFILE_SAVED_REPLY,
+  type ProfileChatService,
+  type ProfileState,
+} from '../residents/profile-chat.service.js';
+import type { ResidentsService } from '../residents/residents.service.js';
 import type { ClassifiedMessage } from './classifier.js';
 import {
   ChatIntakeService,
@@ -54,12 +61,12 @@ describe('ChatIntakeService', () => {
   const intake = {
     receiveMessage: vi.fn(),
     hasOpenReport: vi.fn(),
+    openReport: vi.fn(),
     missingFields: vi.fn(),
     answer: vi.fn(),
     addVictims: vi.fn(),
     saveParse: vi.fn(),
     withVictimLock: vi.fn(),
-    saveContactNumber: vi.fn(),
     incidentTypes: vi.fn(),
     reviewSummary: vi.fn(),
     cancelReport: vi.fn(),
@@ -73,6 +80,8 @@ describe('ChatIntakeService', () => {
   const geocoding = { geocode: vi.fn() };
   const classifier = { classify: vi.fn() };
   const info = { answer: vi.fn() };
+  const residents = { saveDetails: vi.fn() };
+  const profiles = { start: vi.fn(), answer: vi.fn() };
   const service = new ChatIntakeService(
     channels as unknown as ChannelsService,
     intake as unknown as IntakeService,
@@ -80,8 +89,14 @@ describe('ChatIntakeService', () => {
     geocoding as unknown as GeocodingService,
     classifier,
     info as unknown as InfoService,
+    residents as unknown as ResidentsService,
+    profiles as unknown as ProfileChatService,
   );
-  const recorded = { residentId: 'resident-1', messageId: 'msg-1' };
+  const recorded = {
+    residentId: 'resident-1',
+    messageId: 'msg-1',
+    firstContact: false,
+  };
   const options = { reportId: 'report-1' };
 
   /** Every field null at full confidence, with `fields` overriding. */
@@ -249,7 +264,7 @@ describe('ChatIntakeService', () => {
       'resident-1',
       'messenger',
       'MDRRMO Miagao is at the Municipal Hall.',
-      { choices: [NEW_REPORT_CHOICE] },
+      { choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE] },
     );
   });
 
@@ -639,6 +654,20 @@ describe('ChatIntakeService', () => {
     expect(sent()).toEqual([QUESTIONS.severity.ask]);
   });
 
+  it('takes the barangay a place names when it does not geocode', async () => {
+    followUp(['barangay', 'severity']);
+    barangays.findByName.mockResolvedValue(null);
+    barangays.findIn.mockResolvedValue({ id: 'brgy-tacas' });
+    geocoding.geocode.mockResolvedValue(null);
+    await service.handle('messenger', recorded, 'Purok 3, Tacas', thread);
+    expect(intake.answer).toHaveBeenCalledWith('report-1', {
+      barangayId: 'brgy-tacas',
+      locationText: 'Purok 3, Tacas',
+      location: null,
+    });
+    expect(sent()).toEqual([QUESTIONS.severity.ask]);
+  });
+
   it('asks again when the place is not found in Miagao', async () => {
     followUp(['barangay', 'severity'], ['barangay', 'severity']);
     barangays.findByName.mockResolvedValue(null);
@@ -795,12 +824,12 @@ describe('ChatIntakeService', () => {
   it('saves the contact number on the resident and shows the review card', async () => {
     followUp(['contactNumber']);
     await service.handle('messenger', recorded, '+63 917 123 4567', thread);
-    expect(intake.saveContactNumber).toHaveBeenCalledWith(
-      'resident-1',
-      '09171234567',
-    );
+    expect(residents.saveDetails).toHaveBeenCalledWith('resident-1', {
+      contactNumber: '09171234567',
+    });
     expect(thread.setState).toHaveBeenCalledWith({
       review: { reportId: 'report-1', step: 'card' },
+      resume: null,
     });
     expect(channels.send).toHaveBeenCalledExactlyOnceWith(
       'resident-1',
@@ -850,7 +879,14 @@ describe('ChatIntakeService', () => {
         'resident-1',
         'messenger',
         DONE_REPLY,
-        { ...options, choices: [NEW_REPORT_CHOICE, CANCEL_REPORT_CHOICE] },
+        {
+          ...options,
+          choices: [
+            NEW_REPORT_CHOICE,
+            EDIT_PROFILE_CHOICE,
+            CANCEL_REPORT_CHOICE,
+          ],
+        },
       );
     });
 
@@ -905,6 +941,7 @@ describe('ChatIntakeService', () => {
       expect(sent()).toEqual([formatReview(summary)]);
       expect(thread.setState).toHaveBeenLastCalledWith({
         review: { reportId: 'report-1', step: 'card' },
+        resume: null,
       });
     });
 
@@ -1135,6 +1172,7 @@ describe('ChatIntakeService', () => {
         ]);
         expect(thread.setState).toHaveBeenLastCalledWith({
           review: { reportId: 'report-1', step: 'card' },
+          resume: null,
         });
       });
 
@@ -1394,7 +1432,291 @@ describe('ChatIntakeService', () => {
       'resident-1',
       'messenger',
       FOLLOW_UP_REPLY,
-      { ...options, choices: [NEW_REPORT_CHOICE, CANCEL_REPORT_CHOICE] },
+      {
+        ...options,
+        choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE, CANCEL_REPORT_CHOICE],
+      },
     );
+  });
+
+  describe('profile', () => {
+    const askedAt = new Date().toISOString();
+    const card: ProfileState = { step: 'card', askedAt };
+    const editing = (profile: ProfileState) => {
+      thread = threadWith({ profile });
+    };
+
+    it('starts editing the profile without filing the message', async () => {
+      const state: ProfileState = {
+        step: 'field',
+        field: 'contactNumber',
+        setup: true,
+        askedAt,
+      };
+      profiles.start.mockResolvedValue({
+        text: 'What number?',
+        choices: ['Skip'],
+        state,
+      });
+
+      await service.handle('messenger', recorded, 'edit PROFILE', thread);
+
+      expect(profiles.start).toHaveBeenCalledWith('resident-1');
+      expect(intake.receiveMessage).not.toHaveBeenCalled();
+      expect(thread.setState).toHaveBeenCalledWith({ profile: state });
+      expect(channels.send).toHaveBeenCalledExactlyOnceWith(
+        'resident-1',
+        'messenger',
+        'What number?',
+        { choices: ['Skip'] },
+      );
+    });
+
+    it('opens the profile for a first message that changes it', async () => {
+      intake.hasOpenReport.mockResolvedValue(false);
+      classifier.classify.mockResolvedValue(classified({}, 'profile'));
+      profiles.start.mockResolvedValue({ text: 'Your profile', state: card });
+
+      await service.handle('messenger', recorded, 'bago na number ko', thread);
+
+      expect(intake.receiveMessage).not.toHaveBeenCalled();
+      expect(profiles.start).toHaveBeenCalledWith('resident-1');
+      expect(sent()).toEqual(['Your profile']);
+    });
+
+    it('starts a report when the profile change is unsure', async () => {
+      intake.hasOpenReport.mockResolvedValue(false);
+      classifier.classify.mockResolvedValue(classified({}, 'profile', 0.5));
+      intake.receiveMessage.mockResolvedValue({
+        reportId: 'report-1',
+        created: true,
+      });
+      intake.missingFields.mockResolvedValue(['incidentType']);
+
+      await service.handle('messenger', recorded, 'bago na number ko', thread);
+
+      expect(profiles.start).not.toHaveBeenCalled();
+      expect(intake.receiveMessage).toHaveBeenCalled();
+    });
+
+    it('opens the profile for a profile change sent after Confirm', async () => {
+      followUp([]);
+      classifier.classify.mockResolvedValue(classified({}, 'profile'));
+      profiles.start.mockResolvedValue({ text: 'Your profile', state: card });
+
+      await service.handle(
+        'messenger',
+        recorded,
+        'my phone number is new',
+        thread,
+      );
+
+      expect(profiles.start).toHaveBeenCalledWith('resident-1');
+      expect(sent()).toEqual(['Your profile']);
+    });
+
+    it('opens the profile for a profile change sent mid-report', async () => {
+      followUp(['incidentType', 'barangay']);
+      classifier.classify.mockResolvedValue(classified({}, 'profile'));
+      profiles.start.mockResolvedValue({ text: 'Your profile', state: card });
+
+      await service.handle(
+        'messenger',
+        recorded,
+        'i have a new phone number',
+        thread,
+      );
+
+      expect(intake.saveParse).not.toHaveBeenCalled();
+      expect(thread.setState).toHaveBeenCalledWith({ profile: card });
+      expect(sent()).toEqual(['Your profile']);
+    });
+
+    it('reads a message as the answer to the profile question', async () => {
+      editing(card);
+      profiles.answer.mockResolvedValue({ text: 'How old?', state: card });
+
+      await service.handle('messenger', recorded, 'Age', thread);
+
+      expect(profiles.answer).toHaveBeenCalledWith('resident-1', card, 'Age');
+      expect(intake.receiveMessage).not.toHaveBeenCalled();
+      expect(sent()).toEqual(['How old?']);
+    });
+
+    it('handles a message that is not a profile answer as usual', async () => {
+      editing(card);
+      profiles.answer.mockResolvedValue(null);
+      followUp(['severity', 'contactNumber']);
+
+      await service.handle('messenger', recorded, 'High', thread);
+
+      expect(thread.setState).toHaveBeenCalledWith({ profile: null });
+      expect(intake.answer).toHaveBeenCalledWith('report-1', {
+        severity: 'high',
+      });
+    });
+
+    it('ignores a profile left long ago', async () => {
+      editing({ ...card, askedAt: '2020-01-01T00:00:00.000Z' });
+      followUp(['severity', 'contactNumber']);
+
+      await service.handle('messenger', recorded, 'High', thread);
+
+      expect(profiles.answer).not.toHaveBeenCalled();
+      expect(intake.answer).toHaveBeenCalledWith('report-1', {
+        severity: 'high',
+      });
+    });
+
+    it('starts a new report mid-profile', async () => {
+      editing(card);
+      intake.receiveMessage.mockResolvedValue({
+        reportId: 'report-2',
+        created: true,
+      });
+      intake.missingFields.mockResolvedValue(['incidentType']);
+
+      await service.handle('messenger', recorded, NEW_REPORT_CHOICE, thread);
+
+      expect(profiles.answer).not.toHaveBeenCalled();
+      expect(sent()).toEqual([RECEIVED_REPLY, QUESTIONS.incidentType.ask]);
+    });
+
+    it('goes back to an unfinished report after Done', async () => {
+      editing(card);
+      profiles.answer.mockResolvedValue({
+        text: PROFILE_SAVED_REPLY,
+        state: null,
+      });
+      intake.openReport.mockResolvedValue('report-1');
+      intake.missingFields.mockResolvedValue(['severity']);
+
+      await service.handle('messenger', recorded, 'Done', thread);
+
+      expect(sent()).toEqual([
+        `${PROFILE_SAVED_REPLY} ${QUESTIONS.severity.ask}`,
+      ]);
+    });
+
+    it('shows the review card after Done when the profile completed the report', async () => {
+      intake.openReport.mockResolvedValue('report-1');
+      intake.missingFields.mockResolvedValue(['contactNumber']);
+      profiles.start.mockResolvedValue({ text: 'Your profile', state: card });
+      await service.handle('messenger', recorded, 'Edit profile', thread);
+
+      // The profile saved the number, so nothing is missing now.
+      intake.missingFields.mockResolvedValue([]);
+      profiles.answer.mockResolvedValue({
+        text: PROFILE_SAVED_REPLY,
+        state: null,
+      });
+      await service.handle('messenger', recorded, 'Done', thread);
+
+      expect(sent().at(-1)).toBe(
+        `${PROFILE_SAVED_REPLY} ${formatReview(summary)}`,
+      );
+      expect(await thread.state).toMatchObject({
+        review: { reportId: 'report-1', step: 'card' },
+        resume: null,
+      });
+    });
+
+    it('shows the review card when a profile that completed the report is left', async () => {
+      thread = threadWith({ profile: card, resume: 'report-1' });
+      profiles.answer.mockResolvedValue(null);
+      followUp([]);
+
+      await service.handle('messenger', recorded, 'salamat', thread);
+
+      expect(sent()).toEqual([formatReview(summary)]);
+    });
+
+    it('offers to cancel a confirmed report after Done', async () => {
+      intake.openReport.mockResolvedValue('report-1');
+      intake.missingFields.mockResolvedValue([]);
+      profiles.start.mockResolvedValue({ text: 'Your profile', state: card });
+      await service.handle('messenger', recorded, 'Edit profile', thread);
+
+      profiles.answer.mockResolvedValue({
+        text: PROFILE_SAVED_REPLY,
+        state: null,
+      });
+      await service.handle('messenger', recorded, 'Done', thread);
+
+      expect(channels.send).toHaveBeenLastCalledWith(
+        'resident-1',
+        'messenger',
+        PROFILE_SAVED_REPLY,
+        {
+          ...options,
+          choices: [
+            NEW_REPORT_CHOICE,
+            EDIT_PROFILE_CHOICE,
+            CANCEL_REPORT_CHOICE,
+          ],
+        },
+      );
+    });
+
+    it('reads an emergency sent at the name question as a report', async () => {
+      editing({ step: 'field', field: 'name', setup: true, askedAt });
+      intake.hasOpenReport.mockResolvedValue(false);
+      classifier.classify.mockResolvedValue(
+        classified({
+          incidentType: { value: 'fire', confidence: 1 },
+        }),
+      );
+      intake.receiveMessage.mockResolvedValue({
+        reportId: 'report-2',
+        created: true,
+      });
+      intake.missingFields.mockResolvedValue(['barangay']);
+
+      await service.handle('messenger', recorded, 'may sunog sa Tacas', thread);
+
+      expect(profiles.answer).not.toHaveBeenCalled();
+      expect(classifier.classify).toHaveBeenCalledOnce();
+      expect(intake.receiveMessage).toHaveBeenCalled();
+      expect(thread.setState).toHaveBeenCalledWith({ profile: null });
+    });
+
+    it('saves a name the classifier is unsure is an incident', async () => {
+      const state: ProfileState = {
+        step: 'field',
+        field: 'name',
+        setup: true,
+        askedAt,
+      };
+      editing(state);
+      classifier.classify.mockResolvedValue(classified({}, 'incident', 0.3));
+      profiles.answer.mockResolvedValue({ text: 'How old?', state: card });
+
+      await service.handle('messenger', recorded, 'Juan Dela Cruz', thread);
+
+      expect(profiles.answer).toHaveBeenCalledWith(
+        'resident-1',
+        state,
+        'Juan Dela Cruz',
+      );
+      expect(intake.receiveMessage).not.toHaveBeenCalled();
+    });
+
+    it('offers a new report or the profile again after Done when no report is unfinished', async () => {
+      editing(card);
+      profiles.answer.mockResolvedValue({
+        text: PROFILE_SAVED_REPLY,
+        state: null,
+      });
+      intake.openReport.mockResolvedValue(null);
+
+      await service.handle('messenger', recorded, 'Done', thread);
+
+      expect(channels.send).toHaveBeenCalledExactlyOnceWith(
+        'resident-1',
+        'messenger',
+        PROFILE_SAVED_REPLY,
+        { choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE] },
+      );
+    });
   });
 });

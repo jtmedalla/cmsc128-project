@@ -79,6 +79,15 @@ export class ReportsService {
     return this.repository.findFeedItem(id);
   }
 
+  /**
+   * Tells every dashboard that a resident's pending reports changed, such as
+   * after their name is filled in, so the feed shows the latest.
+   */
+  async publishResidentChanged(residentId: string) {
+    const ids = await this.repository.findPendingReportIds(residentId);
+    await Promise.all(ids.map((id) => this.publishUpdate(id)));
+  }
+
   /** One report with everything a responder reviews, or null if none. */
   findDetail(id: string): Promise<ReportDetail | null> {
     return this.repository.findDetail(id);

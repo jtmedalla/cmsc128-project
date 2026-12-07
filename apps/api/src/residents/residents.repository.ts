@@ -1,8 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { residentEditValueSchema, type ResidentUpdate } from '@repo/shared';
-import { asc, countDistinct, desc, eq, max } from 'drizzle-orm';
+import {
+  residentEditValueSchema,
+  type ResidentUpdate,
+  residentUpdateSchema,
+} from '@repo/shared';
+import { asc, countDistinct, desc, eq, inArray, max } from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
+import type { Executor } from '../database/transaction.js';
 import {
   barangay,
   report,
@@ -24,6 +29,25 @@ const listColumns = {
   languagePreference: resident.languagePreference,
   lastMessaged: max(residentChannel.lastInboundAt),
 };
+
+/** Details residents give in chat, saved and reused on their next reports. */
+const detailColumns = {
+  name: resident.name,
+  contactNumber: resident.contactNumber,
+  age: resident.age,
+  sex: resident.sex,
+  locationText: resident.locationText,
+  barangayId: resident.barangayId,
+  /** The geocoded home address, inside the barangay. */
+  location: resident.location,
+};
+
+export type ResidentDetails = Pick<
+  typeof resident.$inferSelect,
+  keyof typeof detailColumns
+>;
+
+const editableFields = new Set<string>(residentUpdateSchema.keyof().options);
 
 /** jsonb is unchecked; a value of the wrong shape becomes null instead of a 500. */
 function checkValue(value: unknown) {
@@ -102,8 +126,67 @@ export class ResidentsRepository {
     });
   }
 
-  /** A resident's edits, newest first, with the responder's name. */
-  /** A resident's edits, newest first, with the responder's name. */
+  /** A resident's details, or null. */
+  async findDetails(id: string) {
+    const [row] = await this.db
+      .select(detailColumns)
+      .from(resident)
+      .where(eq(resident.id, id));
+    return row ?? null;
+  }
+
+  /** A new resident with `details`; returns their ID. */
+  async insert(details: Partial<ResidentDetails>, tx: Executor = this.db) {
+    const [created] = await tx
+      .insert(resident)
+      .values(details)
+      .returning({ id: resident.id });
+    return created!.id;
+  }
+
+  /**
+   * Saves the details a resident gave; fields left out keep their value.
+   * Each changed field a responder can also edit gets a `ResidentEdit` row
+   * with no responder, in the same transaction. Null when no resident has the ID.
+   */
+  async saveDetails(id: string, details: Partial<ResidentDetails>) {
+    return this.db.transaction(async (tx) => {
+      const [current] = await tx
+        .select(detailColumns)
+        .from(resident)
+        .where(eq(resident.id, id))
+        .for('update');
+      if (!current) return null;
+
+      const changed = (
+        Object.keys(details) as (keyof ResidentDetails)[]
+      ).filter(
+        (field) =>
+          details[field] !== undefined && details[field] !== current[field],
+      );
+      if (!changed.length) return { id };
+      await tx.update(resident).set(details).where(eq(resident.id, id));
+      // The barangay is logged too, since advisories go by it; the point
+      // only follows the address and barangay.
+      const logged = changed.filter(
+        (field) => editableFields.has(field) || field === 'barangayId',
+      );
+      if (logged.length) {
+        await tx.insert(residentEdit).values(
+          logged.map((field) => ({
+            residentId: id,
+            responderId: null,
+            field,
+            oldValue: current[field],
+            newValue: details[field],
+          })),
+        );
+      }
+      return { id };
+    });
+  }
+
+  /** A resident's edits, newest first, with the responder's name; null when the resident made it. */
   async findEdits(id: string) {
     const rows = await this.db
       .select({
@@ -115,13 +198,34 @@ export class ResidentsRepository {
         editedAt: residentEdit.editedAt,
       })
       .from(residentEdit)
-      .innerJoin(user, eq(user.id, residentEdit.responderId))
+      .leftJoin(user, eq(user.id, residentEdit.responderId))
       .where(eq(residentEdit.residentId, id))
       .orderBy(desc(residentEdit.editedAt));
+    // Stored barangay edits keep IDs; the history shows names instead.
+    const barangayIds = rows
+      .filter((row) => row.field === 'barangayId')
+      .flatMap((row) => [row.oldValue, row.newValue])
+      .filter((value): value is string => typeof value === 'string');
+    const names = new Map(
+      barangayIds.length
+        ? (
+            await this.db
+              .select({ id: barangay.id, name: barangay.name })
+              .from(barangay)
+              .where(inArray(barangay.id, barangayIds))
+          ).map((b) => [b.id, b.name])
+        : [],
+    );
+    const display = (field: string, value: unknown) => {
+      const checked = checkValue(value);
+      return field === 'barangayId' && typeof checked === 'string'
+        ? (names.get(checked) ?? checked)
+        : checked;
+    };
     return rows.map((row) => ({
       ...row,
-      oldValue: checkValue(row.oldValue),
-      newValue: checkValue(row.newValue),
+      oldValue: display(row.field, row.oldValue),
+      newValue: display(row.field, row.newValue),
     }));
   }
   findReports(residentId: string) {

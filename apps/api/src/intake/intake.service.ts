@@ -13,6 +13,7 @@ import {
 } from '@repo/shared';
 import { BarangayService } from '../geo/barangay.service.js';
 import { RealtimeService } from '../realtime/realtime.service.js';
+import { ResidentsService } from '../residents/residents.service.js';
 // The feed belongs to triage (docs/intake.md, docs/realtime.md); intake only pushes new reports to it.
 import { ReportsService } from '../triage/reports.service.js';
 import {
@@ -46,6 +47,7 @@ export class IntakeService {
     private readonly realtime: RealtimeService,
     private readonly reports: ReportsService,
     private readonly barangays: BarangayService,
+    private readonly residents: ResidentsService,
   ) {}
 
   /**
@@ -79,8 +81,8 @@ export class IntakeService {
       (input.location &&
         (await this.barangays.findContaining(input.location))?.id);
     const created = await this.repository.transaction(async (tx) => {
-      const residentId = await this.repository.insertResident(
-        contactNumber,
+      const residentId = await this.residents.createResident(
+        { contactNumber },
         tx,
       );
       return this.repository.insertReport(
@@ -133,7 +135,12 @@ export class IntakeService {
     residentId: string,
     channel: SourceChannel,
   ): Promise<boolean> {
-    return (await this.repository.findOpenReport(residentId, channel)) !== null;
+    return (await this.openReport(residentId, channel)) !== null;
+  }
+
+  /** The report the resident's chat messages on `channel` go to, or null. */
+  openReport(residentId: string, channel: SourceChannel) {
+    return this.repository.findOpenReport(residentId, channel);
   }
 
   /**
@@ -158,9 +165,16 @@ export class IntakeService {
     });
   }
 
-  /** Intake fields the report and its resident still lack, in asking order. */
+  /**
+   * Intake fields the report and its resident still lack, in asking order.
+   * Contact details come from the resident's profile, so a number saved on
+   * an earlier report isn't asked again.
+   */
   async missingFields(reportId: string): Promise<IntakeField[]> {
     const progress = await this.repository.findProgress(reportId);
+    const profile = progress.residentId
+      ? await this.residents.details(progress.residentId)
+      : null;
     const known: Record<IntakeField, unknown> = {
       incidentType: progress.incidentTypeId,
       barangay: progress.barangayId,
@@ -169,7 +183,7 @@ export class IntakeService {
       // Only missing once someone is hurt; filled by the first victim.
       victims:
         progress.anyoneHurt !== 'yes' || progress.hasVictims ? true : null,
-      contactNumber: progress.contactNumber,
+      contactNumber: profile?.contactNumber,
       isProxy: progress.isProxy,
     };
     return INTAKE_FIELDS.filter((field) => known[field] == null);
@@ -221,11 +235,6 @@ export class IntakeService {
       await this.repository.lock(`victims:${reportId}`, tx);
       return fn();
     });
-  }
-
-  // TODO(#99): save through the profile service once it lands.
-  async saveContactNumber(residentId: string, contactNumber: string) {
-    await this.repository.updateContactNumber(residentId, contactNumber);
   }
 
   /** Active incident types, by name. */

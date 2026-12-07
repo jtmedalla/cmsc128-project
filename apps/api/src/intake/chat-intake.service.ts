@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import {
   confidenceOf,
   type IntakeField,
+  type MessageIntent,
   type ParsedReport,
   type SourceChannel,
 } from '@repo/shared';
@@ -12,7 +13,17 @@ import {
 } from '../channels/channels.service.js';
 import { BarangayService } from '../geo/barangay.service.js';
 import { GeocodingService } from '../geo/geocoding.service.js';
+import { resolvePlace } from '../geo/place.js';
 import { InfoService } from '../info/info.service.js';
+import {
+  EDIT_PROFILE_CHOICE,
+  isActiveProfile,
+  isEditProfile,
+  ProfileChatService,
+  type ProfileReply,
+  type ProfileState,
+} from '../residents/profile-chat.service.js';
+import { ResidentsService } from '../residents/residents.service.js';
 import {
   ACCEPT_CONFIDENCE,
   type ClassifiedMessage,
@@ -71,6 +82,14 @@ export interface IntakeState {
   victim?: VictimDraft | null;
   /** Where the resident is on the review card; null once it's answered. */
   review?: ReviewState | null;
+  /** Where the resident is in editing their profile; null when they aren't. */
+  profile?: ProfileState | null;
+  /**
+   * The unconfirmed report the profile interrupted, whose questions or review
+   * card come back after it; null once the card is shown. Without it, a report
+   * the profile completed would read as confirmed.
+   */
+  resume?: string | null;
 }
 
 /** The Chat SDK thread state intake reads and writes. */
@@ -84,7 +103,9 @@ export type IntakeThread = Pick<Thread<IntakeState>, 'state' | 'setState'>;
  * the classifier isn't sure of is asked. A message that isn't a report's first is
  * read as the answer to the question asked last. Once nothing is missing,
  * the resident confirms, edits or cancels the report on a review card.
- * Sending {@link NEW_REPORT_CHOICE} starts another report.
+ * Sending {@link NEW_REPORT_CHOICE} starts another report, and
+ * {@link EDIT_PROFILE_CHOICE} lets the resident edit their profile
+ * ({@link ProfileChatService}), outside any report.
  */
 @Injectable()
 export class ChatIntakeService implements OnModuleInit {
@@ -98,8 +119,10 @@ export class ChatIntakeService implements OnModuleInit {
     geocoding: GeocodingService,
     @Inject(MESSAGE_CLASSIFIER) private readonly classifier: MessageClassifier,
     private readonly info: InfoService,
+    residents: ResidentsService,
+    private readonly profiles: ProfileChatService,
   ) {
-    this.deps = { intake, barangays, geocoding };
+    this.deps = { intake, barangays, geocoding, residents };
   }
 
   onModuleInit() {
@@ -123,6 +146,33 @@ export class ChatIntakeService implements OnModuleInit {
     const newReport = text.toLowerCase() === NEW_REPORT_CHOICE.toLowerCase();
     const cancelReport =
       text.toLowerCase() === CANCEL_REPORT_CHOICE.toLowerCase();
+    const { residentId } = recorded;
+    if (isEditProfile(text)) {
+      return this.startProfile(channel, residentId, thread);
+    }
+    // Undefined until classified; null when classifying failed.
+    let classified: ClassifiedMessage | null | undefined;
+    const profile = (await thread.state)?.profile;
+    if (profile) {
+      // "New report" and "Cancel report" always work, and a profile left
+      // half-done long ago doesn't swallow a new emergency.
+      if (isActiveProfile(profile) && !newReport && !cancelReport) {
+        // A name or address takes almost any text, so an emergency sent
+        // there ("may sunog sa Tacas") is read as one instead.
+        const freeText =
+          profile.step === 'field' &&
+          (profile.field === 'name' || profile.field === 'address');
+        if (freeText) classified = await this.classify(text);
+        if (!isSure(classified ?? null, 'incident')) {
+          const reply = await this.profiles.answer(residentId, profile, text);
+          if (reply) {
+            return this.replyProfile(channel, residentId, thread, reply);
+          }
+        }
+      }
+      // Not a profile answer: handled like any message.
+      await thread.setState({ profile: null });
+    }
     // Only a conversation's first message can be something other than a report.
     const first =
       !newReport && !(await intake.hasOpenReport(recorded.residentId, channel));
@@ -147,14 +197,14 @@ export class ChatIntakeService implements OnModuleInit {
         Object.values(CANCEL_CHOICES),
       );
     }
-    let classified: ClassifiedMessage | null = null;
+    if (!first || !text) classified = null;
     if (first && text) {
-      classified = await this.classify(text);
-      if (
-        classified?.intent.value === 'question' &&
-        classified.intent.confidence >= ACCEPT_CONFIDENCE
-      ) {
+      if (classified === undefined) classified = await this.classify(text);
+      if (isSure(classified, 'question')) {
         return this.answerQuestion(channel, recorded.residentId, text);
+      }
+      if (isSure(classified, 'profile')) {
+        return this.startProfile(channel, residentId, thread);
       }
     }
 
@@ -194,6 +244,11 @@ export class ChatIntakeService implements OnModuleInit {
 
     const missing = await intake.missingFields(reportId);
     const [field] = missing;
+    // The profile completed the report before it was confirmed: the message
+    // stays on the report as a detail, and the review card is shown.
+    if (!field && state?.resume === reportId) {
+      return this.askNext(turn, thread);
+    }
     // Confirmed already: fields are the responders' now, but the resident can
     // still cancel, and later messages stay on the report as updates.
     if (!field && cancelReport) {
@@ -202,39 +257,44 @@ export class ChatIntakeService implements OnModuleInit {
       });
       return this.reply(turn, CANCEL_ASK, Object.values(CANCEL_CHOICES));
     }
-    if (!field) return this.finish(turn, FOLLOW_UP_REPLY);
+    if (!field) {
+      // An update stays on the report, but a profile change ("my number is
+      // new") also opens the profile.
+      if (text && isSure(await this.classify(text), 'profile')) {
+        return this.startProfile(channel, residentId, thread);
+      }
+      return this.finish(turn, FOLLOW_UP_REPLY);
+    }
     // Asked before, but the draft expired: start the person over.
     if (field === 'victims') return this.askNext(turn, thread);
 
-    if (
-      !(await QUESTIONS[field].answer(text, turn, this.deps)) &&
-      // Not an answer, but maybe a description ("may sunog sa simbahan").
-      !(await this.fillFromParse(turn, text, missing, false))
-    ) {
-      // Reread: a failed parse can save before publishing throws.
-      const [still] = await intake.missingFields(reportId);
-      if (still === field) return this.ask(turn, field, QUESTIONS[field].retry);
+    if (!(await QUESTIONS[field].answer(text, turn, this.deps))) {
+      // Not an answer, but maybe a description ("may sunog sa simbahan") or
+      // a profile change ("bago na number ko"). The report stays open, and
+      // its questions resume after the profile's Done.
+      const classified = await this.classify(text);
+      if (isSure(classified, 'profile')) {
+        return this.startProfile(channel, residentId, thread);
+      }
+      if (
+        !classified ||
+        !(await this.saveClassified(
+          turn,
+          text,
+          classified.fields,
+          missing,
+          false,
+        ))
+      ) {
+        // Reread: a failed parse can save before publishing throws.
+        const [still] = await intake.missingFields(reportId);
+        if (still === field) {
+          return this.ask(turn, field, QUESTIONS[field].retry);
+        }
+      }
     }
     // Rechecked, since an answer can add a field ("Yes" asks for victims).
     await this.askNext(turn, thread);
-  }
-
-  /**
-   * Classifies a description and saves what the classifier is sure of into the
-   * `missing` fields, so a mid-intake message can still fill the report.
-   * Returns false when classification fails or fills no field. Never throws,
-   * so the guided questions still go out.
-   */
-  private async fillFromParse(
-    turn: Turn,
-    text: string,
-    missing: IntakeField[],
-    first: boolean,
-  ): Promise<boolean> {
-    const classified = await this.classify(text);
-    return classified
-      ? this.saveClassified(turn, text, classified.fields, missing, first)
-      : false;
   }
 
   /** Saves a classifier result. Never throws, so the guided form still runs. */
@@ -313,40 +373,27 @@ export class ChatIntakeService implements OnModuleInit {
   }
 
   /**
-   * The place a message names. A barangay named in the place first, then the
-   * place geocoded. The place is read at any confidence, since the classifier
-   * may be unsure only where it starts and ends, but its barangay counts only
-   * if the resident's own message names it: an LLM can reword a place or make
-   * one up. The place is kept even if it doesn't geocode; responders can still
-   * read it. Its point is kept only if it agrees with the named barangay, and
-   * never when the place names one the message doesn't.
+   * The place a message names, through {@link resolvePlace}. The place is
+   * read at any confidence for its barangay, since the classifier may be
+   * unsure only where it starts and ends, but saved and geocoded only when
+   * it's sure. The place is kept even if it doesn't geocode; responders can
+   * still read it.
    */
   private async resolvePlace(
     text: string,
     parsed: ParsedReport,
   ): Promise<Place> {
-    const { barangays, geocoding } = this.deps;
-    const written = parsed.locationText.value;
-    const named = written ? await barangays.findIn(written) : null;
-    const barangay =
-      named &&
-      (await barangays.mentionedIn(text)).some((b) => b.id === named.id)
-        ? named
-        : null;
-    const resolved: Place = {
-      barangayId: barangay?.id,
-    };
     const place = sureOf(parsed)('locationText');
-    if (place) {
-      resolved.locationText = place;
-      const found = await geocoding.geocode(place);
-      const agrees = barangay ? found?.barangay?.id === barangay.id : !named;
-      if (found?.barangay && agrees) {
-        resolved.barangayId = found.barangay.id;
-        resolved.location = found.point;
-      }
-    }
-    return resolved;
+    const resolved = await resolvePlace(
+      text,
+      { written: parsed.locationText.value, place },
+      this.deps,
+    );
+    return {
+      barangayId: resolved.barangayId ?? undefined,
+      ...(place && { locationText: place }),
+      ...(resolved.location && { location: resolved.location }),
+    };
   }
 
   /**
@@ -441,6 +488,7 @@ export class ChatIntakeService implements OnModuleInit {
     const summary = await this.deps.intake.reviewSummary(turn.reportId);
     await thread.setState({
       review: { reportId: turn.reportId, step: 'card' },
+      resume: null,
     });
     await this.reply(
       turn,
@@ -607,9 +655,77 @@ export class ChatIntakeService implements OnModuleInit {
     return this.reply(turn, withPrefix(ask(draft), prefix), choices);
   }
 
-  /** Replies after Confirm, offering another report or cancelling this one. */
+  /**
+   * Replies after Confirm, offering another report, the profile, or
+   * cancelling this one.
+   */
   private finish(turn: Turn, text: string) {
-    return this.reply(turn, text, [NEW_REPORT_CHOICE, CANCEL_REPORT_CHOICE]);
+    return this.reply(turn, text, [
+      NEW_REPORT_CHOICE,
+      EDIT_PROFILE_CHOICE,
+      CANCEL_REPORT_CHOICE,
+    ]);
+  }
+
+  /**
+   * Opens profile editing: its first question, or the card. An open report
+   * still being asked about or on its review card is kept in
+   * {@link IntakeState.resume}.
+   */
+  private async startProfile(
+    channel: SourceChannel,
+    residentId: string,
+    thread: IntakeThread,
+  ) {
+    const { intake } = this.deps;
+    const state = await thread.state;
+    const reportId = await intake.openReport(residentId, channel);
+    const unconfirmed =
+      !!reportId &&
+      (state?.resume === reportId ||
+        (state?.review?.reportId === reportId &&
+          !(state.review.step === 'cancel' && state.review.confirmed)) ||
+        (await intake.missingFields(reportId)).length > 0);
+    await thread.setState({ resume: unconfirmed ? reportId : null });
+    const reply = await this.profiles.start(residentId);
+    return this.replyProfile(channel, residentId, thread, reply);
+  }
+
+  /**
+   * Sends a profile step's reply and saves where the resident is. After Done,
+   * an unconfirmed report gets its next question or its review card, so the
+   * resident picks up where they left off.
+   */
+  private async replyProfile(
+    channel: SourceChannel,
+    residentId: string,
+    thread: IntakeThread,
+    reply: ProfileReply,
+  ) {
+    await thread.setState({ profile: reply.state });
+    if (!reply.state) {
+      const { intake } = this.deps;
+      const reportId = await intake.openReport(residentId, channel);
+      if (!reportId) {
+        // Edit profile again, in case they missed a detail.
+        await this.channels.send(residentId, channel, reply.text, {
+          choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE],
+        });
+        return;
+      }
+      const turn = { channel, residentId, reportId };
+      if (
+        (await thread.state)?.resume === reportId ||
+        (await intake.missingFields(reportId)).length
+      ) {
+        return this.askNext(turn, thread, reply.text);
+      }
+      // Confirmed already, so it can still be cancelled.
+      return this.finish(turn, reply.text);
+    }
+    await this.channels.send(residentId, channel, reply.text, {
+      choices: reply.choices,
+    });
   }
 
   /**
@@ -623,7 +739,7 @@ export class ChatIntakeService implements OnModuleInit {
   ) {
     const answer = await this.info.answer(question);
     await this.channels.send(residentId, channel, answer, {
-      choices: [NEW_REPORT_CHOICE],
+      choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE],
     });
   }
 
@@ -643,6 +759,17 @@ function correctionContext(summary: ReviewSummary) {
   return `The resident already sent this report and is now correcting it. ${formatReview(summary)}
 
 Read their message as a correction to it. Answer only the fields the message says were wrong, and null for the rest. New details about the same incident, such as someone trapped or the water rising, don't change its type. A place they give, like a landmark, is in the report's barangay unless they name another barangay.`;
+}
+
+/** Whether the classifier is sure the message is `intent`. */
+function isSure(
+  classified: ClassifiedMessage | null,
+  intent: MessageIntent,
+): boolean {
+  return (
+    classified?.intent.value === intent &&
+    classified.intent.confidence >= ACCEPT_CONFIDENCE
+  );
 }
 
 /** A parsed field's value if the classifier is sure of it, else null. */

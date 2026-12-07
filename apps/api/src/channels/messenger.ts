@@ -1,5 +1,21 @@
 import { env } from '../config/env.js';
 
+/**
+ * The sender's name from the Messenger profile Chat SDK fetches with a
+ * thread (`first_name`, `last_name`), or null when it has none.
+ */
+export function profileName(metadata: unknown): string | null {
+  const profile = (
+    metadata as { profile?: Record<string, unknown> } | undefined
+  )?.profile;
+  const name = [profile?.first_name, profile?.last_name]
+    .filter((part): part is string => typeof part === 'string')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join(' ');
+  return name || null;
+}
+
 /** Messenger's limits for quick replies. */
 export const MAX_QUICK_REPLIES = 13;
 const MAX_QUICK_REPLY_TITLE = 20;

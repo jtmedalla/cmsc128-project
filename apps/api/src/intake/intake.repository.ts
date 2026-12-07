@@ -16,7 +16,6 @@ import {
   message,
   report,
   reportEdit,
-  resident,
   victim,
 } from '../database/schema/index.js';
 import { advisoryLock, type Executor } from '../database/transaction.js';
@@ -50,15 +49,15 @@ export type ParsedAnswers = IntakeAnswers &
     >
   >;
 
-/** What a report and its resident already have, for deciding what to ask. */
+/** What a report already has, for deciding what to ask. */
 export interface IntakeProgress {
+  residentId: string | null;
   incidentTypeId: string | null;
   barangayId: string | null;
   severity: string | null;
   anyoneHurt: string | null;
   isProxy: boolean | null;
   hasVictims: boolean;
-  contactNumber: string | null;
 }
 
 /** What the review card shows a resident before they confirm. */
@@ -298,11 +297,12 @@ export class IntakeRepository {
     };
   }
 
-  /** The intake fields a report and its resident have so far. */
+  /** The intake fields a report has so far. */
   async findProgress(id: string): Promise<IntakeProgress> {
     const row = await this.db.query.report.findFirst({
       where: eq(report.id, id),
       columns: {
+        residentId: true,
         incidentTypeId: true,
         barangayId: true,
         severity: true,
@@ -310,7 +310,6 @@ export class IntakeRepository {
         isProxy: true,
       },
       with: {
-        resident: { columns: { contactNumber: true } },
         victims: {
           columns: { id: true },
           where: (v) => isNull(v.removedAt),
@@ -319,28 +318,8 @@ export class IntakeRepository {
       },
     });
     if (!row) throw new Error(`Report ${id} not found`);
-    const { resident: owner, victims, ...fields } = row;
-    return {
-      ...fields,
-      hasVictims: victims.length > 0,
-      contactNumber: owner?.contactNumber ?? null,
-    };
-  }
-
-  /** A new resident known only by their contact number, as the report form gives. */
-  async insertResident(contactNumber: string, tx: Executor = this.db) {
-    const [created] = await tx
-      .insert(resident)
-      .values({ contactNumber })
-      .returning({ id: resident.id });
-    return created!.id;
-  }
-
-  async updateContactNumber(residentId: string, contactNumber: string) {
-    await this.db
-      .update(resident)
-      .set({ contactNumber })
-      .where(eq(resident.id, residentId));
+    const { victims, ...fields } = row;
+    return { ...fields, hasVictims: victims.length > 0 };
   }
 
   /** Active incident types, by name. */

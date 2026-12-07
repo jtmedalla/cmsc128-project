@@ -40,7 +40,7 @@ erDiagram
     USER |o--o{ REPORT : "creates, reviews"
     USER |o--o{ MESSAGE : "sends"
 
-    USER ||--o{ RESIDENT_EDIT : "makes"
+    USER |o--o{ RESIDENT_EDIT : "makes"
     RESIDENT ||--o{ RESIDENT_EDIT : "is corrected by"
 
     REPORT ||--o{ REPORT_EDIT : "is corrected by"

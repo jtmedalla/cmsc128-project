@@ -33,6 +33,10 @@ export class IntakeService implements OnModuleInit {
 
 Handlers run before the webhook is answered, so enqueue slow work instead of awaiting it. A failing handler is logged; the message stays saved.
 
+The third argument also carries `firstContact`, true when the message created the resident.
+
+`senderName(thread)` returns the name the sender goes by on the platform: on Messenger, `first_name` and `last_name` from the profile Chat SDK fetches through the Graph API (`profileName` in `channels/messenger.ts`). It's null on other channels, when the profile has no name, or when the lookup fails. It may be a nickname, so treat it as a guess.
+
 ## Sending
 
 ```ts
