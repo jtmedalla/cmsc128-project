@@ -606,6 +606,7 @@ describe('BroadcastsService.createAdvisory', () => {
       {
         messageId: 'message-1',
         residentId: 'resident-1',
+        firstContact: false,
       },
     );
 
