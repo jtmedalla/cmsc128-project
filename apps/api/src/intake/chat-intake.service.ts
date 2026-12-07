@@ -84,6 +84,12 @@ export interface IntakeState {
   review?: ReviewState | null;
   /** Where the resident is in editing their profile; null when they aren't. */
   profile?: ProfileState | null;
+  /**
+   * The unconfirmed report the profile interrupted, whose questions or review
+   * card come back after it; null once the card is shown. Without it, a report
+   * the profile completed would read as confirmed.
+   */
+  resume?: string | null;
 }
 
 /** The Chat SDK thread state intake reads and writes. */
@@ -238,6 +244,11 @@ export class ChatIntakeService implements OnModuleInit {
 
     const missing = await intake.missingFields(reportId);
     const [field] = missing;
+    // The profile completed the report before it was confirmed: the message
+    // stays on the report as a detail, and the review card is shown.
+    if (!field && state?.resume === reportId) {
+      return this.askNext(turn, thread);
+    }
     // Confirmed already: fields are the responders' now, but the resident can
     // still cancel, and later messages stay on the report as updates.
     if (!field && cancelReport) {
@@ -477,6 +488,7 @@ export class ChatIntakeService implements OnModuleInit {
     const summary = await this.deps.intake.reviewSummary(turn.reportId);
     await thread.setState({
       review: { reportId: turn.reportId, step: 'card' },
+      resume: null,
     });
     await this.reply(
       turn,
@@ -655,20 +667,34 @@ export class ChatIntakeService implements OnModuleInit {
     ]);
   }
 
-  /** Opens profile editing: its first question, or the card. */
+  /**
+   * Opens profile editing: its first question, or the card. An open report
+   * still being asked about or on its review card is kept in
+   * {@link IntakeState.resume}.
+   */
   private async startProfile(
     channel: SourceChannel,
     residentId: string,
     thread: IntakeThread,
   ) {
+    const { intake } = this.deps;
+    const state = await thread.state;
+    const reportId = await intake.openReport(residentId, channel);
+    const unconfirmed =
+      !!reportId &&
+      (state?.resume === reportId ||
+        (state?.review?.reportId === reportId &&
+          !(state.review.step === 'cancel' && state.review.confirmed)) ||
+        (await intake.missingFields(reportId)).length > 0);
+    await thread.setState({ resume: unconfirmed ? reportId : null });
     const reply = await this.profiles.start(residentId);
     return this.replyProfile(channel, residentId, thread, reply);
   }
 
   /**
    * Sends a profile step's reply and saves where the resident is. After Done,
-   * a report still missing answers gets its next question, so the resident
-   * picks up where they left off.
+   * an unconfirmed report gets its next question or its review card, so the
+   * resident picks up where they left off.
    */
   private async replyProfile(
     channel: SourceChannel,
@@ -678,16 +704,24 @@ export class ChatIntakeService implements OnModuleInit {
   ) {
     await thread.setState({ profile: reply.state });
     if (!reply.state) {
-      const reportId = await this.deps.intake.openReport(residentId, channel);
-      const turn = reportId && { channel, residentId, reportId };
-      if (turn && (await this.deps.intake.missingFields(reportId)).length) {
+      const { intake } = this.deps;
+      const reportId = await intake.openReport(residentId, channel);
+      if (!reportId) {
+        // Edit profile again, in case they missed a detail.
+        await this.channels.send(residentId, channel, reply.text, {
+          choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE],
+        });
+        return;
+      }
+      const turn = { channel, residentId, reportId };
+      if (
+        (await thread.state)?.resume === reportId ||
+        (await intake.missingFields(reportId)).length
+      ) {
         return this.askNext(turn, thread, reply.text);
       }
-      // Edit profile again, in case they missed a detail.
-      await this.channels.send(residentId, channel, reply.text, {
-        choices: [NEW_REPORT_CHOICE, EDIT_PROFILE_CHOICE],
-      });
-      return;
+      // Confirmed already, so it can still be cancelled.
+      return this.finish(turn, reply.text);
     }
     await this.channels.send(residentId, channel, reply.text, {
       choices: reply.choices,

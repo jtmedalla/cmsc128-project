@@ -829,6 +829,7 @@ describe('ChatIntakeService', () => {
     });
     expect(thread.setState).toHaveBeenCalledWith({
       review: { reportId: 'report-1', step: 'card' },
+      resume: null,
     });
     expect(channels.send).toHaveBeenCalledExactlyOnceWith(
       'resident-1',
@@ -940,6 +941,7 @@ describe('ChatIntakeService', () => {
       expect(sent()).toEqual([formatReview(summary)]);
       expect(thread.setState).toHaveBeenLastCalledWith({
         review: { reportId: 'report-1', step: 'card' },
+        resume: null,
       });
     });
 
@@ -1170,6 +1172,7 @@ describe('ChatIntakeService', () => {
         ]);
         expect(thread.setState).toHaveBeenLastCalledWith({
           review: { reportId: 'report-1', step: 'card' },
+          resume: null,
         });
       });
 
@@ -1593,6 +1596,66 @@ describe('ChatIntakeService', () => {
       expect(sent()).toEqual([
         `${PROFILE_SAVED_REPLY} ${QUESTIONS.severity.ask}`,
       ]);
+    });
+
+    it('shows the review card after Done when the profile completed the report', async () => {
+      intake.openReport.mockResolvedValue('report-1');
+      intake.missingFields.mockResolvedValue(['contactNumber']);
+      profiles.start.mockResolvedValue({ text: 'Your profile', state: card });
+      await service.handle('messenger', recorded, 'Edit profile', thread);
+
+      // The profile saved the number, so nothing is missing now.
+      intake.missingFields.mockResolvedValue([]);
+      profiles.answer.mockResolvedValue({
+        text: PROFILE_SAVED_REPLY,
+        state: null,
+      });
+      await service.handle('messenger', recorded, 'Done', thread);
+
+      expect(sent().at(-1)).toBe(
+        `${PROFILE_SAVED_REPLY} ${formatReview(summary)}`,
+      );
+      expect(await thread.state).toMatchObject({
+        review: { reportId: 'report-1', step: 'card' },
+        resume: null,
+      });
+    });
+
+    it('shows the review card when a profile that completed the report is left', async () => {
+      thread = threadWith({ profile: card, resume: 'report-1' });
+      profiles.answer.mockResolvedValue(null);
+      followUp([]);
+
+      await service.handle('messenger', recorded, 'salamat', thread);
+
+      expect(sent()).toEqual([formatReview(summary)]);
+    });
+
+    it('offers to cancel a confirmed report after Done', async () => {
+      intake.openReport.mockResolvedValue('report-1');
+      intake.missingFields.mockResolvedValue([]);
+      profiles.start.mockResolvedValue({ text: 'Your profile', state: card });
+      await service.handle('messenger', recorded, 'Edit profile', thread);
+
+      profiles.answer.mockResolvedValue({
+        text: PROFILE_SAVED_REPLY,
+        state: null,
+      });
+      await service.handle('messenger', recorded, 'Done', thread);
+
+      expect(channels.send).toHaveBeenLastCalledWith(
+        'resident-1',
+        'messenger',
+        PROFILE_SAVED_REPLY,
+        {
+          ...options,
+          choices: [
+            NEW_REPORT_CHOICE,
+            EDIT_PROFILE_CHOICE,
+            CANCEL_REPORT_CHOICE,
+          ],
+        },
+      );
     });
 
     it('reads an emergency sent at the name question as a report', async () => {
