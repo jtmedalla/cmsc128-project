@@ -1,5 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, respondWith } from '@/testing/render';
 import { BroadcastDetailContent } from './broadcast-detail-page';
 
@@ -10,6 +10,7 @@ const advisory = {
   kind: 'advisory',
   title: 'Gale warning',
   messageBody: 'Stay clear of the shore.',
+  isPublished: true,
   sentAt: '2026-10-29T08:30:00.000Z',
   createdBy: { id: 'responder-1', name: 'Maria Santos' },
   target: {
@@ -134,6 +135,18 @@ describe('BroadcastDetailPage', () => {
     expect(screen.queryByText('Juan Dela Cruz')).toBeNull();
   });
 
+  it('hides the publish controls for surveys', async () => {
+    respondWith(200, { ...advisory, kind: 'survey', title: null });
+    renderWithProviders(<BroadcastDetailContent broadcastId={id} />);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Survey' }),
+    ).toBeDefined();
+    expect(screen.queryByText('Published')).toBeNull();
+    expect(screen.queryByText('Not published')).toBeNull();
+    expect(screen.queryByRole('button', { name: /publish/i })).toBeNull();
+  });
+
   it('offers a link back when the advisory does not exist', async () => {
     respondWith(404, { message: 'Broadcast not found' });
     renderWithProviders(<BroadcastDetailContent broadcastId={id} />);
@@ -154,6 +167,33 @@ describe('BroadcastDetailPage', () => {
 
     expect(
       await screen.findByRole('button', { name: 'Try again' }),
+    ).toBeDefined();
+  });
+
+  it('unpublishes an advisory and shows the new state', async () => {
+    let isPublished = true;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((_input: RequestInfo | URL, options?: RequestInit) => {
+        if (options?.method === 'PATCH') isPublished = false;
+        return Promise.resolve(
+          new Response(JSON.stringify({ ...advisory, isPublished }), {
+            status: 200,
+          }),
+        );
+      }),
+    );
+    renderWithProviders(<BroadcastDetailContent broadcastId={id} />);
+
+    await screen.findByRole('heading', { name: 'Gale warning' });
+    expect(screen.getByText('Published')).toBeDefined();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Unpublish from public site' }),
+    );
+
+    expect(await screen.findByText('Not published')).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: 'Publish on public site' }),
     ).toBeDefined();
   });
 });

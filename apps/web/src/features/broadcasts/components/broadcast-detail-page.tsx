@@ -47,7 +47,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { formatTime, label } from '@/lib/format';
-import { broadcastQueries } from '../queries';
+import { broadcastQueries, useSetAdvisoryPublishedMutation } from '../queries';
 
 const route = getRouteApi('/dashboard/_app/broadcasts/$broadcastId');
 
@@ -93,6 +93,7 @@ export function BroadcastDetailContent({
   const { data, isPending, isError, refetch } = useQuery(
     broadcastQueries.detail(broadcastId),
   );
+  const setPublished = useSetAdvisoryPublishedMutation();
 
   if (isPending) {
     return (
@@ -162,7 +163,39 @@ export function BroadcastDetailContent({
               Sent by {data.createdBy.name} · {formatTime(data.sentAt)}
             </p>
           </div>
-          <Badge variant="secondary">{label(data.kind)}</Badge>
+          <div className="flex flex-col items-end gap-2">
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary">{label(data.kind)}</Badge>
+              {data.kind === 'advisory' && (
+                <Badge variant={data.isPublished ? 'default' : 'outline'}>
+                  {data.isPublished ? 'Published' : 'Not published'}
+                </Badge>
+              )}
+            </div>
+            {data.kind === 'advisory' && (
+              <Button
+                variant="outline"
+                size="sm"
+                type="button"
+                disabled={setPublished.isPending}
+                onClick={() =>
+                  setPublished.mutate({
+                    id: data.id,
+                    isPublished: !data.isPublished,
+                  })
+                }
+              >
+                {data.isPublished
+                  ? 'Unpublish from public site'
+                  : 'Publish on public site'}
+              </Button>
+            )}
+            {data.kind === 'advisory' && setPublished.error && (
+              <p role="alert" className="text-sm text-destructive">
+                Could not update publication: {setPublished.error.message}
+              </p>
+            )}
+          </div>
         </div>
       </div>
 

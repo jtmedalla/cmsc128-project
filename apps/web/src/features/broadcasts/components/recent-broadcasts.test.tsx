@@ -10,6 +10,7 @@ const advisory = {
   kind: 'advisory',
   title: null,
   messageBody: 'Prepare for possible evacuation.',
+  isPublished: true,
   sentAt: '2026-10-29T08:30:00.000Z',
   createdBy: { id: 'responder-1', name: 'Maria Santos' },
   deliveries: { queued: 0, sent: 12, failed: 2, outside_window: 3 },

@@ -4,12 +4,14 @@ import {
   Building2,
   ChevronRight,
   CircleHelp,
+  Megaphone,
   MessageCircle,
   NotebookPen,
   PhoneCall,
   type LucideIcon,
 } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
+import { LatestAdvisory } from '@/features/broadcasts';
 import { TrackReportForm } from '@/features/feedback';
 import { MESSENGER_URL } from '@/lib/env';
 
@@ -17,6 +19,7 @@ import { MESSENGER_URL } from '@/lib/env';
 const touchTarget = 'h-11 px-4 text-base';
 
 const pages: { to: LinkProps['to']; icon: LucideIcon; title: string }[] = [
+  { to: '/advisories', icon: Megaphone, title: 'Advisories' },
   { to: '/info/hotlines', icon: PhoneCall, title: 'Emergency hotlines' },
   { to: '/info', icon: Building2, title: 'About MDRRMO Miagao' },
   { to: '/faq', icon: CircleHelp, title: 'FAQ' },
@@ -77,6 +80,8 @@ export function Home() {
         </div>
         <TrackReportForm />
       </section>
+
+      <LatestAdvisory />
 
       <nav aria-label="More from MDRRMO Miagao">
         <ul className="flex flex-col gap-3">

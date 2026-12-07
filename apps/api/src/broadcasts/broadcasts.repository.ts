@@ -7,10 +7,14 @@ import type {
   BroadcastSummary,
   DeliveryStatus,
   HazardType,
+  PublicAdvisory,
+  PublicAdvisoryPage,
+  PublicAdvisoryPageQuery,
   SourceChannel,
 } from '@repo/shared';
 import {
   and,
+  arrayContains,
   asc,
   count,
   desc,
@@ -20,6 +24,7 @@ import {
   inArray,
   isNotNull,
   or,
+  sql,
 } from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
@@ -54,10 +59,12 @@ interface CreateAdvisoryData {
   targetBarangayIds: string[];
   targetHazards: HazardType[];
   targetLandTypes: BarangayLandType[];
+  isPublished: boolean;
   sentAt: Date;
 }
 
 const BROADCAST_PAGE_SIZE = 5;
+const PUBLIC_ADVISORY_PAGE_SIZE = 10;
 
 @Injectable()
 export class BroadcastsRepository {
@@ -79,6 +86,7 @@ export class BroadcastsRepository {
           targetBarangayIds: input.targetBarangayIds,
           targetHazards: input.targetHazards,
           targetLandTypes: input.targetLandTypes,
+          isPublished: input.isPublished,
           sentAt: input.sentAt,
         })
         .returning({ id: broadcast.id });
@@ -227,6 +235,7 @@ export class BroadcastsRepository {
         kind: true,
         title: true,
         messageBody: true,
+        isPublished: true,
         sentAt: true,
       },
       with: {
@@ -241,6 +250,7 @@ export class BroadcastsRepository {
       kind: row.kind,
       title: row.title,
       messageBody: row.messageBody,
+      isPublished: row.isPublished,
       sentAt: row.sentAt,
       createdBy: row.creator,
       deliveries: deliveries.get(id) ?? emptyDeliveries(),
@@ -256,6 +266,7 @@ export class BroadcastsRepository {
         kind: true,
         title: true,
         messageBody: true,
+        isPublished: true,
         sentAt: true,
         targetBarangayIds: true,
         targetHazard: true,
@@ -314,6 +325,7 @@ export class BroadcastsRepository {
       kind: row.kind,
       title: row.title,
       messageBody: row.messageBody,
+      isPublished: row.isPublished,
       sentAt: row.sentAt,
       createdBy: row.creator,
       target: {
@@ -359,6 +371,7 @@ export class BroadcastsRepository {
           kind: true,
           title: true,
           messageBody: true,
+          isPublished: true,
           sentAt: true,
           targetBarangayIds: true,
           targetHazard: true,
@@ -395,6 +408,7 @@ export class BroadcastsRepository {
               kind: row.kind,
               title: row.title,
               messageBody: row.messageBody,
+              isPublished: row.isPublished,
               sentAt: row.sentAt,
               createdBy: row.creator,
               deliveries: deliveries.get(row.id) ?? emptyDeliveries(),
@@ -433,6 +447,7 @@ export class BroadcastsRepository {
         kind: true,
         title: true,
         messageBody: true,
+        isPublished: true,
         sentAt: true,
       },
       with: {
@@ -451,10 +466,138 @@ export class BroadcastsRepository {
         kind: row.kind,
         title: row.title,
         messageBody: row.messageBody,
+        isPublished: row.isPublished,
         sentAt: row.sentAt!,
         createdBy: row.creator,
         deliveries: deliveries.get(row.id) ?? emptyDeliveries(),
       }));
+  }
+
+  /**
+   * A page of published, sent advisories for the public site. Nothing about
+   * residents or deliveries leaves this query.
+   */
+  async findPublishedAdvisoryPage({
+    page,
+    barangay: barangayId,
+  }: PublicAdvisoryPageQuery): Promise<PublicAdvisoryPage> {
+    const where = and(
+      eq(broadcast.kind, 'advisory'),
+      eq(broadcast.isPublished, true),
+      isNotNull(broadcast.sentAt),
+      // An empty target means the whole municipality, so it matches every filter.
+      barangayId
+        ? or(
+            sql`cardinality(${broadcast.targetBarangayIds}) = 0`,
+            arrayContains(broadcast.targetBarangayIds, [barangayId]),
+          )
+        : undefined,
+    );
+    const [rows, [totalRow]] = await Promise.all([
+      this.db.query.broadcast.findMany({
+        where,
+        orderBy: [desc(broadcast.sentAt), desc(broadcast.id)],
+        offset: (page - 1) * PUBLIC_ADVISORY_PAGE_SIZE,
+        limit: PUBLIC_ADVISORY_PAGE_SIZE,
+        columns: {
+          id: true,
+          title: true,
+          messageBody: true,
+          sentAt: true,
+          targetBarangayIds: true,
+        },
+      }),
+      this.db.select({ count: count() }).from(broadcast).where(where),
+    ]);
+
+    const names = await this.findBarangayNames(
+      rows.flatMap((row) => row.targetBarangayIds),
+    );
+
+    return {
+      items: rows.flatMap((row) =>
+        row.sentAt === null
+          ? []
+          : [
+              {
+                id: row.id,
+                title: row.title,
+                messageBody: row.messageBody,
+                sentAt: row.sentAt,
+                targetBarangays: row.targetBarangayIds.flatMap((id) => {
+                  const name = names.get(id);
+                  return name ? [{ id, name }] : [];
+                }),
+              },
+            ],
+      ),
+      page,
+      pageSize: PUBLIC_ADVISORY_PAGE_SIZE,
+      total: totalRow?.count ?? 0,
+    };
+  }
+
+  /** One published, sent advisory, or null when it is not public. */
+  async findPublishedAdvisory(id: string): Promise<PublicAdvisory | null> {
+    const row = await this.db.query.broadcast.findFirst({
+      where: and(
+        eq(broadcast.id, id),
+        eq(broadcast.kind, 'advisory'),
+        eq(broadcast.isPublished, true),
+        isNotNull(broadcast.sentAt),
+      ),
+      columns: {
+        id: true,
+        title: true,
+        messageBody: true,
+        sentAt: true,
+        targetBarangayIds: true,
+      },
+    });
+    if (!row?.sentAt) return null;
+
+    const names = await this.findBarangayNames(row.targetBarangayIds);
+    return {
+      id: row.id,
+      title: row.title,
+      messageBody: row.messageBody,
+      sentAt: row.sentAt,
+      targetBarangays: row.targetBarangayIds.flatMap((barangayId) => {
+        const name = names.get(barangayId);
+        return name ? [{ id: barangayId, name }] : [];
+      }),
+    };
+  }
+
+  /** Changes only the publish flag; false when no sent advisory has that ID. */
+  async setAdvisoryPublished(
+    id: string,
+    isPublished: boolean,
+  ): Promise<boolean> {
+    const [row] = await this.db
+      .update(broadcast)
+      .set({ isPublished })
+      .where(
+        and(
+          eq(broadcast.id, id),
+          eq(broadcast.kind, 'advisory'),
+          isNotNull(broadcast.sentAt),
+        ),
+      )
+      .returning({ id: broadcast.id });
+    return row !== undefined;
+  }
+
+  /** Names for the given barangay IDs, keyed by ID. */
+  private async findBarangayNames(
+    barangayIds: string[],
+  ): Promise<Map<string, string>> {
+    if (barangayIds.length === 0) return new Map();
+    const rows = await this.db
+      .select({ id: barangay.id, name: barangay.name })
+      .from(barangay)
+      .where(inArray(barangay.id, barangayIds));
+    return new Map(rows.map(({ id, name }) => [id, name]));
   }
 
   /** Delivery counts per status for each of the given broadcasts. */

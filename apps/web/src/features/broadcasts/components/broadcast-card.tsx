@@ -21,6 +21,9 @@ export function BroadcastCard({ broadcast }: { broadcast: BroadcastListItem }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <Badge variant="secondary">{label(broadcast.kind)}</Badge>
+          {!broadcast.isPublished && (
+            <Badge variant="outline">Unpublished</Badge>
+          )}
           <p className="truncate text-xs text-muted-foreground">
             {broadcast.createdBy.name} · {formatTime(broadcast.sentAt)}
           </p>

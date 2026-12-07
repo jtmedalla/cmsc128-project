@@ -16,6 +16,7 @@ import type { ResidentKey, SeededResident } from './residents.js';
 const WINDOW_MS = 24 * 60 * 60_000;
 
 interface AdvisorySeed {
+  title: string;
   body: string;
   hazard: HazardType | null;
   /** Hours ago it went out; null for a draft. */
@@ -26,48 +27,56 @@ interface AdvisorySeed {
 
 const advisories: AdvisorySeed[] = [
   {
+    title: 'Prepare for possible evacuation',
     body: 'Residents in high-risk zones are advised to prepare for possible evacuation. Keep communication lines open, assist vulnerable household members, and follow barangay teams for updates.',
     hazard: 'fire',
     sentHoursAgo: 0.05,
     target: 'all',
   },
   {
+    title: 'Road monitoring in progress',
     body: 'Road monitoring in progress. Expect rerouting along main thoroughfares. Stay tuned for updates.',
     hazard: 'flood',
     sentHoursAgo: 0.4,
     target: 'all',
   },
   {
+    title: 'Report injuries and medical concerns',
     body: 'Report injuries and urgent medical concerns to the barangay health officer immediately.',
     hazard: 'earthquake',
     sentHoursAgo: 0.6,
     target: 'all',
   },
   {
+    title: 'Stock clean water and food',
     body: 'Stockpile clean drinking water and non-perishable food for at least three days. Coordinate with barangay captains.',
     hazard: 'storm_surge',
     sentHoursAgo: 1,
     target: 'all',
   },
   {
+    title: 'Stay away from unstable slopes',
     body: 'Stay away from unstable slopes and riverbanks. Move to higher ground when ordered and follow official evacuation instructions.',
     hazard: 'landslide',
     sentHoursAgo: 3,
     target: 'all',
   },
   {
+    title: 'Gale warning along the coast',
     body: 'Gale warning: big waves expected along the Miagao coast tonight. Fishers, do not go out to sea. Secure your boats and move away from the shoreline.',
     hazard: 'storm_surge',
     sentHoursAgo: 26,
     target: 'coastal',
   },
   {
+    title: 'Heavy rain in the uplands',
     body: 'Heavy rain in the uplands over the next 48 hours. Watch for cracks on slopes and be ready to evacuate to your barangay hall.',
     hazard: 'landslide',
     sentHoursAgo: 96,
     target: 'upland',
   },
   {
+    title: 'Free anti-rabies vaccination',
     body: 'Libreng bakuna kontra rabies sa Sabado sa plaza, 8 AM hasta 12 PM.',
     hazard: null,
     sentHoursAgo: null,
@@ -142,6 +151,7 @@ export async function seedBroadcasts(
       .values({
         createdBy: senders[i % senders.length]!,
         kind: 'advisory',
+        title: a.title,
         messageBody: a.body,
         targetBarangayIds: barangayIds,
         targetHazard: a.hazard,

@@ -6,6 +6,7 @@ Every route, its purpose and who can open it. Wireframes are in [Figma](https://
 flowchart LR
     subgraph Public["Resident site (no login)"]
         H["/"] --> RP["/report"]
+        H --> ADV["/advisories"] --> ADVI["/advisories/:id"]
         H --> ST["/status/:token"]
         H --> IN["/info"] --> HL["/info/hotlines"]
         H --> FAQ["/faq"]:::stretch
@@ -42,16 +43,18 @@ Dashed routes are Stretch or roadmap.
 
 ## Resident site (unauthenticated)
 
-| Route            | Purpose                                                        |
-| ---------------- | -------------------------------------------------------------- |
-| `/`              | Homepage/entry point, links sites below                        |
-| `/report`        | Report an incident through a public form (web chat is Stretch) |
-| `/status/:token` | Public status tracking for a submitted report                  |
-| `/info`          | Office info: contact, location, staff                          |
-| `/info/hotlines` | Emergency hotline numbers by agency                            |
-| `/faq`           | Knowledge-base grounded Q&A (Stretch)                          |
-| `/privacy`       | Privacy policy, the FR41 privacy notice                        |
-| `/terms`         | Terms of use                                                   |
+| Route             | Purpose                                                        |
+| ----------------- | -------------------------------------------------------------- |
+| `/`               | Homepage/entry point, links sites below                        |
+| `/report`         | Report an incident through a public form (web chat is Stretch) |
+| `/advisories`     | Published advisories, newest first, filterable by barangay     |
+| `/advisories/:id` | One published advisory, shareable with its own preview         |
+| `/status/:token`  | Public status tracking for a submitted report                  |
+| `/info`           | Office info: contact, location, staff                          |
+| `/info/hotlines`  | Emergency hotline numbers by agency                            |
+| `/faq`            | Knowledge-base grounded Q&A (Stretch)                          |
+| `/privacy`        | Privacy policy, the FR41 privacy notice                        |
+| `/terms`          | Terms of use                                                   |
 
 ## Responder dashboard (authenticated)
 

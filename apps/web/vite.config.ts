@@ -2,17 +2,30 @@
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackRouter } from '@tanstack/router-plugin/vite';
 import react from '@vitejs/plugin-react';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import { buildRobots, buildSitemap } from './src/lib/seo-files';
+import {
+  buildAdvisoryHtml,
+  buildRobots,
+  buildSitemap,
+  fetchPublishedAdvisories,
+  type PublishedAdvisory,
+} from './src/lib/seo-files';
 import { PUBLIC_PAGES } from './src/lib/site';
 
 /**
  * Emits the crawler files at build time, so their absolute URLs follow
- * `VITE_SITE_URL` instead of a hardcoded host.
+ * `VITE_SITE_URL` instead of a hardcoded host. Published advisories are
+ * fetched from `VITE_API_URL` for the sitemap and for per-advisory HTML with
+ * its own link preview; when the API is unavailable, the build still emits
+ * the static pages.
  */
-function seoFiles(siteUrl: string): Plugin {
+function seoFiles(siteUrl: string, apiUrl: string): Plugin {
+  let advisories: PublishedAdvisory[] = [];
+
   return {
     name: 'migo-seo-files',
     apply: 'build',
@@ -21,7 +34,17 @@ function seoFiles(siteUrl: string): Plugin {
       // this keeps the fallback working when it isn't (tests, local builds).
       return html.replaceAll('%VITE_SITE_URL%', siteUrl);
     },
-    generateBundle() {
+    async generateBundle() {
+      try {
+        advisories = await fetchPublishedAdvisories(apiUrl);
+      } catch (error) {
+        this.warn(
+          `Could not list published advisories for the sitemap and page previews: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+
       this.emitFile({
         type: 'asset',
         fileName: 'robots.txt',
@@ -30,8 +53,39 @@ function seoFiles(siteUrl: string): Plugin {
       this.emitFile({
         type: 'asset',
         fileName: 'sitemap.xml',
-        source: buildSitemap(PUBLIC_PAGES, siteUrl),
+        source: buildSitemap(
+          PUBLIC_PAGES,
+          siteUrl,
+          advisories.map(({ id }) => `/advisories/${id}`),
+        ),
       });
+    },
+    async writeBundle(options, bundle) {
+      const index = bundle['index.html'];
+      if (index?.type !== 'asset' || advisories.length === 0) return;
+      const outDir = options.dir;
+      if (!outDir) {
+        this.warn(
+          'No output directory, so advisory pages were not prerendered',
+        );
+        return;
+      }
+
+      const indexHtml =
+        typeof index.source === 'string'
+          ? index.source
+          : new TextDecoder().decode(index.source);
+
+      await Promise.all(
+        advisories.map(async (advisory) => {
+          const file = join(outDir, 'advisories', `${advisory.id}.html`);
+          await mkdir(dirname(file), { recursive: true });
+          await writeFile(
+            file,
+            buildAdvisoryHtml(indexHtml, advisory, siteUrl),
+          );
+        }),
+      );
     },
   };
 }
@@ -42,13 +96,17 @@ export default defineConfig(({ mode }) => {
     /\/+$/,
     '',
   );
+  const apiUrl = (env.VITE_API_URL || 'http://localhost:3000').replace(
+    /\/+$/,
+    '',
+  );
 
   return {
     plugins: [
       tanstackRouter({ target: 'react', autoCodeSplitting: true }),
       react(),
       tailwindcss(),
-      seoFiles(siteUrl),
+      seoFiles(siteUrl, apiUrl),
       VitePWA({
         registerType: 'autoUpdate',
         pwaAssets: { config: true },
@@ -68,8 +126,11 @@ export default defineConfig(({ mode }) => {
            * The map page's ~1 MB bundle stays out of the install-time precache,
            * so only people who open Map download it (NFR9). It's cached on first
            * use instead; hashed file names make CacheFirst safe.
+           *
+           * Prerendered advisory HTML is for crawlers only; the SPA shell
+           * renders those routes, so it isn't precached per advisory.
            */
-          globIgnores: ['**/assets/map-*'],
+          globIgnores: ['**/assets/map-*', 'advisories/*.html'],
           runtimeCaching: [
             {
               urlPattern: /\/assets\/map-[^/]+\.(?:js|css)$/,

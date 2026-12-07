@@ -4,11 +4,13 @@ import {
   Get,
   NotFoundException,
   Param,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
 import {
   advisoryCreateSchema,
+  advisoryPublishSchema,
   broadcastDetailSchema,
   broadcastIdParamsSchema,
   broadcastPageQuerySchema,
@@ -30,6 +32,7 @@ class BroadcastPageDto extends createZodDto(broadcastPageSchema, {
   codec: true,
 }) {}
 class AdvisoryCreateDto extends createZodDto(advisoryCreateSchema) {}
+class AdvisoryPublishDto extends createZodDto(advisoryPublishSchema) {}
 class BroadcastIdParamsDto extends createZodDto(broadcastIdParamsSchema) {}
 class BroadcastPageQueryDto extends createZodDto(broadcastPageQuerySchema) {}
 
@@ -65,5 +68,14 @@ export class BroadcastsController {
     const details = await this.broadcasts.findBroadcastDetails(id);
     if (!details) throw new NotFoundException('Broadcast not found');
     return details;
+  }
+
+  @Patch(':id/publish')
+  @ZodResponse({ type: BroadcastDetailDto })
+  setPublished(
+    @Param() { id }: BroadcastIdParamsDto,
+    @Body() input: AdvisoryPublishDto,
+  ) {
+    return this.broadcasts.setAdvisoryPublished(id, input.isPublished);
   }
 }

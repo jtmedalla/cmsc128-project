@@ -2,6 +2,8 @@ import {
   broadcastDetailSchema,
   broadcastPageSchema,
   broadcastSummarySchema,
+  publicAdvisoryPageSchema,
+  publicAdvisorySchema,
   type AdvisoryCreate,
   type BroadcastSummary,
 } from '@repo/shared';
@@ -51,6 +53,38 @@ export const broadcastQueries = {
           missing: [400, 404],
         }),
     }),
+
+  /** One page of published advisories for the public site. */
+  publicPage: (page: number, barangayId?: string) =>
+    queryOptions({
+      queryKey: [
+        ...broadcastQueries.all(),
+        'public',
+        'page',
+        page,
+        barangayId ?? null,
+      ],
+      queryFn: ({ signal }) => {
+        const params = new URLSearchParams({ page: String(page) });
+        if (barangayId) params.set('barangay', barangayId);
+        return api.get(`/advisories?${params}`, publicAdvisoryPageSchema, {
+          signal,
+        });
+      },
+      staleTime: 60_000,
+    }),
+
+  /** One published advisory, or null when it is missing or unpublished. */
+  publicDetail: (id: string) =>
+    queryOptions({
+      queryKey: [...broadcastQueries.all(), 'public', 'detail', id],
+      queryFn: ({ signal }) =>
+        api.getOrNull(`/advisories/${id}`, publicAdvisorySchema, {
+          signal,
+          missing: [400, 404],
+        }),
+      staleTime: 60_000,
+    }),
 };
 
 /** Sends an advisory and adds its persisted result to the recent list. */
@@ -69,7 +103,29 @@ export function useCreateAdvisoryMutation() {
           ),
       );
       void queryClient.invalidateQueries({
-        queryKey: broadcastQueries.recentAdvisories().queryKey.slice(0, 1),
+        queryKey: broadcastQueries.all(),
+      });
+    },
+  });
+}
+
+/** Publishes or unpublishes an advisory, refreshing every broadcast view. */
+export function useSetAdvisoryPublishedMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, isPublished }: { id: string; isPublished: boolean }) =>
+      api.patch(
+        `/broadcasts/${id}/publish`,
+        { isPublished },
+        broadcastDetailSchema,
+      ),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(
+        broadcastQueries.detail(updated.id).queryKey,
+        updated,
+      );
+      void queryClient.invalidateQueries({
+        queryKey: broadcastQueries.all(),
       });
     },
   });

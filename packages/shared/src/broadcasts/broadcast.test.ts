@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { advisoryCreateSchema } from './broadcast.js';
+import {
+  advisoryCreateSchema,
+  publicAdvisoryPageQuerySchema,
+} from './broadcast.js';
 
 describe('advisoryCreateSchema', () => {
   const content = {
@@ -12,6 +15,7 @@ describe('advisoryCreateSchema', () => {
       targetBarangayIds: [],
       targetHazards: [],
       targetLandTypes: [],
+      isPublished: true,
     });
   });
 
@@ -23,4 +27,16 @@ describe('advisoryCreateSchema', () => {
       ).toBe(false);
     },
   );
+});
+
+describe('publicAdvisoryPageQuerySchema', () => {
+  it('defaults to the first page of every barangay', () => {
+    expect(publicAdvisoryPageQuerySchema.parse({})).toEqual({ page: 1 });
+  });
+
+  it('rejects a page below one', () => {
+    expect(publicAdvisoryPageQuerySchema.safeParse({ page: '0' }).success).toBe(
+      false,
+    );
+  });
 });
