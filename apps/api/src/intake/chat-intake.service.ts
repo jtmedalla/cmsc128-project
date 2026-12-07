@@ -23,6 +23,7 @@ import {
   type ProfileReply,
   type ProfileState,
 } from '../residents/profile-chat.service.js';
+import { PrivacyNoticeService } from '../residents/privacy-notice.service.js';
 import { ResidentsService } from '../residents/residents.service.js';
 import {
   ACCEPT_CONFIDENCE,
@@ -105,7 +106,8 @@ export type IntakeThread = Pick<Thread<IntakeState>, 'state' | 'setState'>;
  * the resident confirms, edits or cancels the report on a review card.
  * Sending {@link NEW_REPORT_CHOICE} starts another report, and
  * {@link EDIT_PROFILE_CHOICE} lets the resident edit their profile
- * ({@link ProfileChatService}), outside any report.
+ * ({@link ProfileChatService}), outside any report. A resident who hasn't
+ * seen the privacy notice gets it before any reply.
  */
 @Injectable()
 export class ChatIntakeService implements OnModuleInit {
@@ -121,6 +123,7 @@ export class ChatIntakeService implements OnModuleInit {
     private readonly info: InfoService,
     residents: ResidentsService,
     private readonly profiles: ProfileChatService,
+    private readonly privacyNotice: PrivacyNoticeService,
   ) {
     this.deps = { intake, barangays, geocoding, residents };
   }
@@ -147,6 +150,7 @@ export class ChatIntakeService implements OnModuleInit {
     const cancelReport =
       text.toLowerCase() === CANCEL_REPORT_CHOICE.toLowerCase();
     const { residentId } = recorded;
+    await this.privacyNotice.show(residentId, channel);
     if (isEditProfile(text)) {
       return this.startProfile(channel, residentId, thread);
     }

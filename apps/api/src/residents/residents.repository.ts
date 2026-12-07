@@ -4,7 +4,16 @@ import {
   type ResidentUpdate,
   residentUpdateSchema,
 } from '@repo/shared';
-import { asc, countDistinct, desc, eq, inArray, max } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  countDistinct,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  max,
+} from 'drizzle-orm';
 import type { Database } from '../database/client.js';
 import { DB } from '../database/database.module.js';
 import type { Executor } from '../database/transaction.js';
@@ -45,6 +54,11 @@ const detailColumns = {
 export type ResidentDetails = Pick<
   typeof resident.$inferSelect,
   keyof typeof detailColumns
+>;
+
+/** A new resident's details, and when they saw the privacy notice. */
+export type NewResident = Partial<
+  ResidentDetails & Pick<typeof resident.$inferSelect, 'privacyNoticeAt'>
 >;
 
 const editableFields = new Set<string>(residentUpdateSchema.keyof().options);
@@ -136,7 +150,7 @@ export class ResidentsRepository {
   }
 
   /** A new resident with `details`; returns their ID. */
-  async insert(details: Partial<ResidentDetails>, tx: Executor = this.db) {
+  async insert(details: NewResident, tx: Executor = this.db) {
     const [created] = await tx
       .insert(resident)
       .values(details)
@@ -184,6 +198,27 @@ export class ResidentsRepository {
       }
       return { id };
     });
+  }
+
+  /**
+   * Records that the privacy notice is being shown now, unless it already was.
+   * True when this call recorded it, so concurrent messages show it once.
+   */
+  async claimPrivacyNotice(id: string) {
+    const rows = await this.db
+      .update(resident)
+      .set({ privacyNoticeAt: new Date() })
+      .where(and(eq(resident.id, id), isNull(resident.privacyNoticeAt)))
+      .returning({ id: resident.id });
+    return rows.length > 0;
+  }
+
+  /** Clears the notice's time, for a notice that failed to send. */
+  async clearPrivacyNotice(id: string) {
+    await this.db
+      .update(resident)
+      .set({ privacyNoticeAt: null })
+      .where(eq(resident.id, id));
   }
 
   /** A resident's edits, newest first, with the responder's name; null when the resident made it. */

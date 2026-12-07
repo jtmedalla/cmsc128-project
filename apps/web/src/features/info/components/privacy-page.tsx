@@ -6,7 +6,7 @@ const link = 'font-medium underline underline-offset-4';
 /** The privacy notice residents see before reporting (FR41, NFR3). */
 export function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="November 30, 2026">
+    <LegalPage title="Privacy Policy" updated="December 7, 2026">
       <p>
         This Privacy Policy describes how personal data is collected, used,
         shared and retained through the Miagao Incident Gateway for Operations
@@ -44,8 +44,9 @@ export function PrivacyPage() {
             with MDRRMO personnel, and responses to surveys.
           </li>
           <li>
-            <strong>Account identifiers:</strong> the Messenger user ID, or a
-            session identifier stored in the browser when the website is used.
+            <strong>Account identifiers:</strong> the Messenger user ID and the
+            name shown on the reporter's Facebook profile, or a session
+            identifier stored in the browser when the website is used.
           </li>
         </ul>
       </LegalSection>

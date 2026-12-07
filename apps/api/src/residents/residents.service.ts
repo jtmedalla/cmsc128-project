@@ -8,6 +8,7 @@ import {
 } from '@repo/shared';
 import type { Executor } from '../database/transaction.js';
 import {
+  type NewResident,
   type ResidentDetails,
   ResidentsRepository,
 } from './residents.repository.js';
@@ -71,7 +72,7 @@ export class ResidentsService {
    * A new resident with `details`, such as the sender of a `/report` form.
    * Joins the caller's transaction when given `tx`. Returns their ID.
    */
-  createResident(details: Partial<ResidentDetails>, tx?: Executor) {
+  createResident(details: NewResident, tx?: Executor) {
     return this.repository.insert(details, tx);
   }
 

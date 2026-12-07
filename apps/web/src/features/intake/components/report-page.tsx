@@ -211,6 +211,18 @@ export function ReportPage() {
         <Hotlines />
       </section>
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-6">
+        {/* FR41: sending the form records when this was shown. */}
+        <p className="text-sm text-muted-foreground">
+          MDRRMO Miagao keeps what you send to respond to incidents and keep
+          official records. Read our{' '}
+          <Link
+            to="/privacy"
+            className="font-medium text-foreground underline underline-offset-4"
+          >
+            privacy notice
+          </Link>
+          .
+        </p>
         <FieldGroup>
           <Field data-invalid={contactError ? true : undefined}>
             <FieldLabel htmlFor="report-contact">
