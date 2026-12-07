@@ -233,6 +233,30 @@ describe('BroadcastsService.createAdvisory', () => {
             respondBy: null,
             sentAt,
           },
+          {
+            deliveryId: 'delivery-recovered-survey',
+            residentId: 'resident-recovered-survey',
+            channel: 'messenger',
+            lastInboundAt: sentAt,
+            kind: 'survey',
+            messageBody: 'Are you safe?\n\nPlease respond by tomorrow.',
+            options: ['Safe', 'Need help'],
+            respondBy: new Date(Date.now() + 60 * 60_000),
+            broadcastId,
+            sentAt,
+          },
+          {
+            deliveryId: 'delivery-expired-survey',
+            residentId: 'resident-expired',
+            channel: 'messenger',
+            lastInboundAt: sentAt,
+            kind: 'survey',
+            messageBody: 'Are you safe?',
+            options: ['Safe', 'Need help'],
+            respondBy: new Date(Date.now() - 60_000),
+            broadcastId,
+            sentAt,
+          },
         ])
         .mockResolvedValueOnce([]),
       updateDeliveryStatus: vi.fn().mockResolvedValue(undefined),
@@ -251,7 +275,7 @@ describe('BroadcastsService.createAdvisory', () => {
     await service.onModuleInit();
 
     await vi.waitFor(() =>
-      expect(repository.updateDeliveryStatus).toHaveBeenCalledTimes(2),
+      expect(repository.updateDeliveryStatus).toHaveBeenCalledTimes(4),
     );
     expect(repository.findQueuedDeliveries).toHaveBeenNthCalledWith(
       1,
@@ -260,7 +284,7 @@ describe('BroadcastsService.createAdvisory', () => {
     );
     expect(repository.findQueuedDeliveries).toHaveBeenNthCalledWith(
       2,
-      'delivery-unreachable',
+      'delivery-expired-survey',
       100,
     );
     expect(channels.send).toHaveBeenCalledWith(
@@ -268,10 +292,21 @@ describe('BroadcastsService.createAdvisory', () => {
       'messenger',
       input.message,
     );
+    expect(channels.send).toHaveBeenCalledWith(
+      'resident-recovered-survey',
+      'messenger',
+      'Are you safe?\n\nPlease respond by tomorrow.',
+      {
+        choices: ['Safe', 'Need help'],
+        choicePayloads: [`${broadcastId}:Safe`, `${broadcastId}:Need help`],
+      },
+    );
     expect(repository.updateDeliveryStatus.mock.calls).toEqual(
       expect.arrayContaining([
         ['delivery-recovered', 'sent', sentAt],
+        ['delivery-recovered-survey', 'sent', sentAt],
         ['delivery-unreachable', 'failed', null],
+        ['delivery-expired-survey', 'failed', null],
       ]),
     );
   });
@@ -473,6 +508,58 @@ describe('BroadcastsService.createAdvisory', () => {
         },
       ),
     );
+  });
+
+  it('marks a new survey delivery failed when its deadline has passed', async () => {
+    const survey: SurveyCreate = {
+      question: 'Are you safe?',
+      options: ['Safe', 'Need help'],
+      respondBy: new Date(Date.now() - 60_000),
+      targetBarangayIds: input.targetBarangayIds,
+      targetHazards: input.targetHazards,
+      targetLandTypes: input.targetLandTypes,
+    };
+    const recipient: BroadcastRecipient = {
+      deliveryId: 'delivery-expired-new',
+      residentId: 'resident-expired-new',
+      channel: 'messenger',
+      lastInboundAt: new Date(),
+    };
+    const repository = {
+      createSurvey: vi.fn().mockResolvedValue({
+        id: broadcastId,
+        recipients: [recipient],
+      }),
+      updateDeliveryStatus: vi.fn().mockResolvedValue(undefined),
+      findBroadcastSummary: vi.fn().mockResolvedValue({
+        id: broadcastId,
+        kind: 'survey',
+        title: null,
+        messageBody: survey.question,
+        isPublished: false,
+        sentAt: new Date(),
+        createdBy: { id: responderId, name: 'Maria Santos' },
+        deliveries: { queued: 1, sent: 0, failed: 0, outside_window: 0 },
+      } satisfies BroadcastSummary),
+    };
+    const channels = { send: vi.fn() };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      channels as unknown as ChannelsService,
+      intake,
+      intakeRepository,
+    );
+
+    await service.createSurvey(survey, responderId);
+
+    await vi.waitFor(() =>
+      expect(repository.updateDeliveryStatus).toHaveBeenCalledWith(
+        recipient.deliveryId,
+        'failed',
+        null,
+      ),
+    );
+    expect(channels.send).not.toHaveBeenCalled();
   });
 
   it('uses the Messenger quick reply payload when matching a survey response', async () => {

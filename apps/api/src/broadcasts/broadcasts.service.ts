@@ -36,6 +36,7 @@ const SURVEY_REPLY_PAYLOAD_SEPARATOR = ':';
 type MessengerRecipient = BroadcastRecipient & {
   channel: 'messenger';
   lastInboundAt: Date;
+  respondBy: Date | null;
 };
 
 function surveyReplyFromPayload(message: Message) {
@@ -262,6 +263,7 @@ export class BroadcastsService implements OnModuleInit {
       deliveryMessage,
       sentAt,
       input.options,
+      input.respondBy,
     );
   }
 
@@ -300,18 +302,22 @@ export class BroadcastsService implements OnModuleInit {
     messageBody: string,
     sentAt: Date,
     choices?: string[],
+    respondBy: Date | null = null,
   ): Promise<BroadcastSummary> {
     const sendableRecipients: MessengerRecipient[] = [];
     const failedRecipients: BroadcastRecipient[] = [];
     for (const recipient of recipients) {
+      const expired = respondBy !== null && respondBy <= new Date();
       if (
         recipient.channel === 'messenger' &&
-        recipient.lastInboundAt !== null
+        recipient.lastInboundAt !== null &&
+        !expired
       ) {
         sendableRecipients.push({
           ...recipient,
           channel: 'messenger',
           lastInboundAt: recipient.lastInboundAt,
+          respondBy,
         });
       } else {
         failedRecipients.push(recipient);
@@ -413,6 +419,15 @@ export class BroadcastsService implements OnModuleInit {
     choices?: string[],
     choicePayloads?: string[],
   ) {
+    if (recipient.respondBy && recipient.respondBy <= new Date()) {
+      await this.repository.updateDeliveryStatus(
+        recipient.deliveryId,
+        'failed',
+        null,
+      );
+      return;
+    }
+
     if (
       sentAt.getTime() - recipient.lastInboundAt.getTime() >=
       MESSAGING_WINDOW_MS
