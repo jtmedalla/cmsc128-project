@@ -74,6 +74,7 @@ export class IntakeService {
    * resident with the contact number, never matched to an existing one by
    * number, so a typed number can't attach a report to someone's profile.
    * A shared location without a barangay gets the barangay it falls in.
+   * The form shows the privacy notice, so sending it records the notice.
    */
   async createWebReport({ contactNumber, ...input }: WebReport) {
     const barangayId =
@@ -82,7 +83,7 @@ export class IntakeService {
         (await this.barangays.findContaining(input.location))?.id);
     const created = await this.repository.transaction(async (tx) => {
       const residentId = await this.residents.createResident(
-        { contactNumber },
+        { contactNumber, privacyNoticeAt: new Date() },
         tx,
       );
       return this.repository.insertReport(

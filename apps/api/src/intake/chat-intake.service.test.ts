@@ -10,6 +10,7 @@ import {
   type ProfileChatService,
   type ProfileState,
 } from '../residents/profile-chat.service.js';
+import type { PrivacyNoticeService } from '../residents/privacy-notice.service.js';
 import type { ResidentsService } from '../residents/residents.service.js';
 import type { ClassifiedMessage } from './classifier.js';
 import {
@@ -82,6 +83,7 @@ describe('ChatIntakeService', () => {
   const info = { answer: vi.fn() };
   const residents = { saveDetails: vi.fn() };
   const profiles = { start: vi.fn(), answer: vi.fn() };
+  const privacyNotice = { show: vi.fn() };
   const service = new ChatIntakeService(
     channels as unknown as ChannelsService,
     intake as unknown as IntakeService,
@@ -91,6 +93,7 @@ describe('ChatIntakeService', () => {
     info as unknown as InfoService,
     residents as unknown as ResidentsService,
     profiles as unknown as ProfileChatService,
+    privacyNotice as unknown as PrivacyNoticeService,
   );
   const recorded = {
     residentId: 'resident-1',
@@ -248,6 +251,23 @@ describe('ChatIntakeService', () => {
       { ...options, choices: ['Fire', 'Flood'] },
     );
     expect(intake.answer).not.toHaveBeenCalled();
+  });
+
+  it('shows the privacy notice before replying', async () => {
+    intake.hasOpenReport.mockResolvedValue(false);
+    classifier.classify.mockResolvedValue(classified());
+    intake.receiveMessage.mockResolvedValue({
+      reportId: 'report-1',
+      created: true,
+    });
+    intake.missingFields.mockResolvedValue(ALL);
+
+    await service.handle('messenger', recorded, 'may sunog', thread);
+
+    expect(privacyNotice.show).toHaveBeenCalledWith('resident-1', 'messenger');
+    expect(privacyNotice.show.mock.invocationCallOrder[0]).toBeLessThan(
+      channels.send.mock.invocationCallOrder[0]!,
+    );
   });
 
   it('answers a general question instead of starting a report', async () => {

@@ -188,8 +188,9 @@ describe('IntakeService.createWebReport', () => {
       id,
       trackingToken: 'tok',
     });
+    // The form shows the privacy notice, so sending it records the notice.
     expect(residents.createResident).toHaveBeenCalledWith(
-      { contactNumber: '09171234567' },
+      { contactNumber: '09171234567', privacyNoticeAt: expect.any(Date) },
       tx,
     );
     expect(repository.insertReport).toHaveBeenCalledWith(

@@ -26,7 +26,7 @@ Pass `newReport: true` to start a report even when one is open. The old report s
 
 `report:created` is emitted only when `created` is true.
 
-`ChatIntakeService` registers this as a `ChannelsService.onMessage` handler, so every resident message goes through it.
+`ChatIntakeService` registers this as a `ChannelsService.onMessage` handler, so every resident message goes through it. A resident who hasn't seen the privacy notice gets it before any reply ([residents.md](residents.md#privacy-notice)).
 
 ### From the dashboard
 
@@ -36,7 +36,7 @@ The dashboard header's New report button opens the form from any page and, once 
 
 ### From the report form
 
-`POST /intake/web-reports` is public and files a report from `/report` (FR39), for residents without Messenger. The body is `webReportInputSchema`: the dashboard fields without the incident time, plus a required `contactNumber` (PH mobile, `contactNumberSchema`) and an optional `isProxy`, which the form asks as "Did this happen to you?". The report gets `source_channel` `web` and a new resident holding the number, created through `ResidentsService.createResident` in the report's transaction. Residents are never matched by number, so typing someone else's number can't add a report to their profile. A pinned point with no barangay gets the barangay it falls in. The route returns `{ trackingToken }`.
+`POST /intake/web-reports` is public and files a report from `/report` (FR39), for residents without Messenger. The body is `webReportInputSchema`: the dashboard fields without the incident time, plus a required `contactNumber` (PH mobile, `contactNumberSchema`) and an optional `isProxy`, which the form asks as "Did this happen to you?". The report gets `source_channel` `web` and a new resident holding the number, created through `ResidentsService.createResident` in the report's transaction, with `privacy_notice_at` set since the form shows the privacy notice ([residents.md](residents.md#privacy-notice)). Residents are never matched by number, so typing someone else's number can't add a report to their profile. A pinned point with no barangay gets the barangay it falls in. The route returns `{ trackingToken }`.
 
 It's rate limited per IP to 5 a minute and 30 an hour (429 over that), loose enough for residents behind one carrier or barangay hall IP. The page uses geo's `LocationPicker` like the dashboard form, and after sending shows the `/status/:token` link, the tracking code and the hotlines.
 
