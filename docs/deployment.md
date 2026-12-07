@@ -43,14 +43,23 @@ Free instances sleep after about 15 idle minutes, and the first request after th
 
 ## Web
 
-The same Deploy workflow builds the web app with `VITE_API_URL` set to the Render URL and `VITE_SITE_URL` set to the Pages URL, then uploads `apps/web/dist` to Pages with `wrangler pages deploy`. The site URL feeds canonical links and the build's `robots.txt` and `sitemap.xml`, so change it if the app moves to a custom domain. The build also asks `VITE_API_URL` for published advisories so `sitemap.xml` can list them; if that request fails, it warns and emits the static pages only. The job runs after the API job and only if that job succeeds. It reads two more secrets from the `production` environment:
+The same Deploy workflow builds the web app with `VITE_API_URL` set to the Render URL and `VITE_SITE_URL` set to the Pages URL, then uploads `apps/web/dist` to Pages with `wrangler pages deploy`. The site URL feeds canonical links and the build's `robots.txt` and `sitemap.xml`, so change it if the app moves to a custom domain. The job runs after the API job and only if that job succeeds. It reads two more secrets from the `production` environment:
 
 | Secret                  | Value                                                                        |
 | ----------------------- | ---------------------------------------------------------------------------- |
 | `CLOUDFLARE_API_TOKEN`  | A Cloudflare API token with the Account > Cloudflare Pages > Edit permission |
 | `CLOUDFLARE_ACCOUNT_ID` | The account ID shown in the Cloudflare dashboard                             |
 
-Pages serves `index.html` for unknown paths, so client routes load directly.
+Pages serves `index.html` for unknown paths, so client routes load directly. It also redirects an existing `.html` file to its extension-less path, which is how the prerendered advisory pages below are served.
+
+### Advisory pages at build time
+
+The build asks `VITE_API_URL` for every published advisory. It retries once after a 15-second timeout, because a free Render instance can still be waking. It uses the result to:
+
+- list the advisory URLs in `sitemap.xml`, and
+- write a copy of `index.html` for each advisory at `advisories/<id>.html`, with that advisory's title, description, canonical URL and Open Graph/Twitter tags. Facebook, Messenger and other link scrapers don't run JavaScript, so without this a shared advisory would show the generic homepage preview.
+
+If the request still fails, the build warns and emits the static pages only. Both files are snapshots from the last deploy: advisories sent or unpublished afterwards stay missing or listed, and keep their old link preview, until the next deploy. The app itself always reads the live API.
 
 ## Cookies
 

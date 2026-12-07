@@ -1,3 +1,5 @@
+import type { PublicAdvisory } from '@repo/shared';
+
 /**
  * The site's public pages, shared by the app's route head tags and the
  * robots/sitemap files the build emits. Keep it free of Vite-specific code so
@@ -10,6 +12,20 @@ export interface PublicPage {
   path: string;
   title: string;
   description: string;
+}
+
+/** Title, description and path for one advisory, shared by its head and the build's prerendered HTML. */
+export function advisoryMetadata(
+  advisory: Pick<PublicAdvisory, 'id' | 'title' | 'messageBody'>,
+): PublicPage {
+  const text = advisory.messageBody.replace(/\s+/g, ' ').trim();
+  return {
+    path: `/advisories/${advisory.id}`,
+    title: advisory.title
+      ? `${advisory.title} · MIGO`
+      : 'Advisory · MDRRMO Miagao',
+    description: text.length > 160 ? `${text.slice(0, 157).trimEnd()}…` : text,
+  };
 }
 
 export const PUBLIC_PAGES: PublicPage[] = [

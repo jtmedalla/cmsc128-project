@@ -1,5 +1,5 @@
 import type { PublicAdvisory } from '@repo/shared';
-import { PUBLIC_PAGES } from './site';
+import { advisoryMetadata, PUBLIC_PAGES } from './site';
 
 /** Canonical origin for the current deployment; set `VITE_SITE_URL` in CI. */
 export const SITE_URL = (
@@ -51,18 +51,7 @@ export function pageHead(path: string) {
 export function advisoryHead(
   advisory: Pick<PublicAdvisory, 'id' | 'title' | 'messageBody'>,
 ) {
-  const title = advisory.title
-    ? `${advisory.title} · MIGO`
-    : 'Advisory · MDRRMO Miagao';
-  const text = advisory.messageBody.replace(/\s+/g, ' ').trim();
-  const description =
-    text.length > 160 ? `${text.slice(0, 157).trimEnd()}…` : text;
-
-  return publicHead({
-    path: `/advisories/${advisory.id}`,
-    title,
-    description,
-  });
+  return publicHead(advisoryMetadata(advisory));
 }
 
 /** Head tags for a page that must stay out of search indexes. */
