@@ -36,6 +36,8 @@ export interface SendOptions {
    * message with that text. Listed in the text where taps aren't supported.
    */
   choices?: string[];
+  /** Opaque values sent by a platform quick reply instead of its title. */
+  choicePayloads?: string[];
 }
 
 /** Messenger shares locations as coordinates, which Chat SDK drops. */
@@ -152,10 +154,15 @@ export class ChannelsService implements OnModuleInit, OnModuleDestroy {
     if (!recipient) {
       throw new Error(`Resident ${residentId} has no ${channel} identity`);
     }
-    const { choices, ...record } = options;
+    const { choices, choicePayloads, ...record } = options;
     let externalId: string;
     if (choices?.length && channel === 'messenger') {
-      externalId = await sendQuickReplies(recipient, text, choices);
+      externalId = await sendQuickReplies(
+        recipient,
+        text,
+        choices,
+        choicePayloads,
+      );
     } else {
       const body = choices?.length ? `${text}\n${choices.join(' · ')}` : text;
       externalId = (await this.bot.thread(`${channel}:${recipient}`).post(body))
@@ -171,11 +178,12 @@ export class ChannelsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async receive(thread: Thread, message: Message) {
+    const text = typeof message.text === 'string' ? message.text.trim() : '';
     const recorded = await this.repository.recordInbound({
       channel: thread.adapter.name as SourceChannel,
       senderExternalId: message.author.userId,
       externalId: message.id,
-      body: message.text.trim() || null,
+      body: text || null,
       attachments: attachmentsOf(message),
     });
     if (!recorded) return;

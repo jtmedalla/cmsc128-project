@@ -52,6 +52,7 @@ export interface BroadcastRecipient {
 }
 
 export interface QueuedBroadcastDelivery extends BroadcastRecipient {
+  broadcastId: string;
   messageBody: string;
   kind: 'advisory' | 'survey';
   options: string[];
@@ -262,6 +263,7 @@ export class BroadcastsRepository {
     channel: SourceChannel,
     label: string,
     now: Date,
+    surveyBroadcastId?: string,
   ): Promise<SurveyOptionToRespond | null> {
     const [row] = await this.db
       .select({
@@ -278,7 +280,6 @@ export class BroadcastsRepository {
           eq(broadcastDelivery.broadcastId, broadcast.id),
           eq(broadcastDelivery.residentId, residentId),
           eq(broadcastDelivery.channel, channel),
-          eq(broadcastDelivery.status, 'sent'),
         ),
       )
       .leftJoin(
@@ -292,6 +293,10 @@ export class BroadcastsRepository {
         and(
           eq(broadcast.kind, 'survey'),
           eq(broadcastOption.label, label),
+          surveyBroadcastId ? eq(broadcast.id, surveyBroadcastId) : undefined,
+          surveyBroadcastId
+            ? inArray(broadcastDelivery.status, ['sent', 'queued'])
+            : eq(broadcastDelivery.status, 'sent'),
           isNotNull(broadcast.sentAt),
         ),
       )

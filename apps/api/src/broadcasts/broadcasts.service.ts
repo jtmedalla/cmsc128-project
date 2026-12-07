@@ -5,18 +5,20 @@ import {
   NotFoundException,
   type OnModuleInit,
 } from '@nestjs/common';
-import type {
-  AdvisoryCreate,
-  BroadcastDetail,
-  BroadcastPage,
-  BroadcastPageQuery,
-  BroadcastSummary,
-  PublicAdvisory,
-  PublicAdvisoryPage,
-  PublicAdvisoryPageQuery,
-  SourceChannel,
-  SurveyCreate,
+import {
+  broadcastIdParamsSchema,
+  type AdvisoryCreate,
+  type BroadcastDetail,
+  type BroadcastPage,
+  type BroadcastPageQuery,
+  type BroadcastSummary,
+  type PublicAdvisory,
+  type PublicAdvisoryPage,
+  type PublicAdvisoryPageQuery,
+  type SourceChannel,
+  type SurveyCreate,
 } from '@repo/shared';
+import type { Message } from 'chat';
 import { ChannelsService } from '../channels/channels.service.js';
 import { MESSAGING_WINDOW_MS } from '../channels/messenger.js';
 import { IntakeRepository } from '../intake/intake.repository.js';
@@ -28,11 +30,32 @@ import {
 
 const MAX_CONCURRENT_DELIVERIES = 5;
 const DELIVERY_RECOVERY_BATCH_SIZE = 100;
+const SURVEY_REPLY_PAYLOAD_SEPARATOR = ':';
 
 type MessengerRecipient = BroadcastRecipient & {
   channel: 'messenger';
   lastInboundAt: Date;
 };
+
+function surveyReplyFromPayload(message: Message) {
+  const raw = message.raw as {
+    message?: { quick_reply?: { payload?: unknown } };
+  };
+  const payload = raw.message?.quick_reply?.payload;
+  if (typeof payload !== 'string') return null;
+
+  const separator = payload.indexOf(SURVEY_REPLY_PAYLOAD_SEPARATOR);
+  if (separator < 0) return null;
+  const broadcastId = payload.slice(0, separator);
+  const label = payload.slice(separator + 1);
+  if (
+    !label ||
+    !broadcastIdParamsSchema.safeParse({ id: broadcastId }).success
+  ) {
+    return null;
+  }
+  return { broadcastId, label };
+}
 
 @Injectable()
 export class BroadcastsService implements OnModuleInit {
@@ -48,15 +71,15 @@ export class BroadcastsService implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
-    this.channels.onMessage(
-      (thread, message, recorded) =>
-        this.handleSurveyResponse(
-          recorded.residentId,
-          thread.adapter.name as SourceChannel,
-          message.text.trim(),
-        ),
-      10,
-    );
+    this.channels.onMessage((thread, message, recorded) => {
+      const quickReply = surveyReplyFromPayload(message);
+      return this.handleSurveyResponse(
+        recorded.residentId,
+        thread.adapter.name as SourceChannel,
+        quickReply?.label ?? message.text.trim(),
+        quickReply?.broadcastId,
+      );
+    }, 10);
     let afterDeliveryId: string | null = null;
 
     for (;;) {
@@ -91,6 +114,12 @@ export class BroadcastsService implements OnModuleInit {
           delivery.messageBody,
           delivery.sentAt,
           delivery.options.length ? delivery.options : undefined,
+          delivery.options.length
+            ? delivery.options.map(
+                (label) =>
+                  `${delivery.broadcastId}${SURVEY_REPLY_PAYLOAD_SEPARATOR}${label}`,
+              )
+            : undefined,
         );
       }
 
@@ -290,7 +319,15 @@ export class BroadcastsService implements OnModuleInit {
         ),
       ),
     );
-    this.enqueueDeliveries(sendableRecipients, messageBody, sentAt, choices);
+    this.enqueueDeliveries(
+      sendableRecipients,
+      messageBody,
+      sentAt,
+      choices,
+      choices?.map(
+        (choice) => `${id}${SURVEY_REPLY_PAYLOAD_SEPARATOR}${choice}`,
+      ),
+    );
 
     const summary = await this.repository.findBroadcastSummary(id);
     if (!summary) {
@@ -306,9 +343,16 @@ export class BroadcastsService implements OnModuleInit {
     messageBody: string,
     sentAt: Date,
     choices?: string[],
+    choicePayloads?: string[],
   ) {
     for (const recipient of recipients) {
-      this.queueDelivery(recipient, messageBody, sentAt, choices);
+      this.queueDelivery(
+        recipient,
+        messageBody,
+        sentAt,
+        choices,
+        choicePayloads,
+      );
     }
     this.processDeliveryQueue();
   }
@@ -318,9 +362,16 @@ export class BroadcastsService implements OnModuleInit {
     messageBody: string,
     sentAt: Date,
     choices?: string[],
+    choicePayloads?: string[],
   ) {
     this.deliveryQueue.push(() =>
-      this.deliverToRecipient(recipient, messageBody, sentAt, choices),
+      this.deliverToRecipient(
+        recipient,
+        messageBody,
+        sentAt,
+        choices,
+        choicePayloads,
+      ),
     );
   }
 
@@ -352,6 +403,7 @@ export class BroadcastsService implements OnModuleInit {
     messageBody: string,
     sentAt: Date,
     choices?: string[],
+    choicePayloads?: string[],
   ) {
     if (
       sentAt.getTime() - recipient.lastInboundAt.getTime() >=
@@ -371,7 +423,10 @@ export class BroadcastsService implements OnModuleInit {
           recipient.residentId,
           recipient.channel,
           messageBody,
-          { choices },
+          {
+            choices,
+            ...(choicePayloads ? { choicePayloads } : {}),
+          },
         );
       } else {
         await this.channels.send(
@@ -404,6 +459,7 @@ export class BroadcastsService implements OnModuleInit {
     residentId: string,
     channel: SourceChannel,
     answer: string,
+    surveyBroadcastId?: string,
   ): Promise<boolean> {
     if (!answer) return false;
 
@@ -412,6 +468,7 @@ export class BroadcastsService implements OnModuleInit {
       channel,
       answer,
       new Date(),
+      surveyBroadcastId,
     );
     if (!option) return false;
     if (option.status === 'expired') {

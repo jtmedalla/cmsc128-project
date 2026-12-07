@@ -263,6 +263,7 @@ describe('channels', () => {
     await channels.send('r-1', 'messenger', 'How serious is it?', {
       reportId: 'report-1',
       choices: ['Low', 'High'],
+      choicePayloads: ['survey-1:low', 'survey-1:high'],
     });
 
     const [, init] = graph.mock.calls.find(
@@ -273,8 +274,8 @@ describe('channels', () => {
       message: {
         text: 'How serious is it?',
         quick_replies: [
-          { content_type: 'text', title: 'Low', payload: 'Low' },
-          { content_type: 'text', title: 'High', payload: 'High' },
+          { content_type: 'text', title: 'Low', payload: 'survey-1:low' },
+          { content_type: 'text', title: 'High', payload: 'survey-1:high' },
         ],
       },
     });
@@ -297,9 +298,17 @@ describe('channels', () => {
       residentId: 'r-1',
     });
 
-    const res = await post(webhook('m_survey_answer', { text: 'Need help' }));
+    const res = await post(
+      webhook('m_survey_answer', {
+        text: '',
+        quick_reply: { payload: 'survey-response-payload' },
+      }),
+    );
 
     expect(res.status).toBe(200);
+    expect(log.recordInbound).toHaveBeenCalledWith(
+      expect.objectContaining({ body: null }),
+    );
     expect(priorityHandler).toHaveBeenCalled();
     expect(regularHandler).not.toHaveBeenCalled();
   });

@@ -5,8 +5,12 @@ import type {
   BroadcastSummary,
   SurveyCreate,
 } from '@repo/shared';
+import type { Message, Thread } from 'chat';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ChannelsService } from '../channels/channels.service.js';
+import type {
+  ChannelsService,
+  RecordedMessage,
+} from '../channels/channels.service.js';
 import type { IntakeRepository } from '../intake/intake.repository.js';
 import type { IntakeService } from '../intake/intake.service.js';
 import type { BroadcastRecipient } from './broadcasts.repository.js';
@@ -390,8 +394,79 @@ describe('BroadcastsService.createAdvisory', () => {
         recipient.residentId,
         'messenger',
         expect.stringContaining(`${survey.question}\n\nPlease respond by`),
-        { choices: survey.options },
+        {
+          choices: survey.options,
+          choicePayloads: survey.options.map(
+            (option) => `${broadcastId}:${option}`,
+          ),
+        },
       ),
+    );
+  });
+
+  it('uses the Messenger quick reply payload when matching a survey response', async () => {
+    const repository = {
+      findQueuedDeliveries: vi.fn().mockResolvedValue([]),
+      findSurveyOptionToRespond: vi.fn().mockResolvedValue({
+        broadcastId,
+        optionId: 'option-1',
+        status: 'open',
+      }),
+      createSurveyResponse: vi.fn().mockResolvedValue(true),
+    };
+    const handlers: Array<
+      (
+        thread: Thread,
+        message: Message,
+        recorded: RecordedMessage,
+      ) => Promise<boolean | void>
+    > = [];
+    const channels = {
+      onMessage: vi.fn((handler: (typeof handlers)[number]) =>
+        handlers.push(handler),
+      ),
+      send: vi.fn().mockResolvedValue('message-1'),
+    };
+    const service = new BroadcastsService(
+      repository as unknown as BroadcastsRepository,
+      channels as unknown as ChannelsService,
+      intake,
+      intakeRepository,
+    );
+    await service.onModuleInit();
+
+    await handlers[0]!(
+      { adapter: { name: 'messenger' } } as unknown as Thread,
+      {
+        text: '',
+        raw: {
+          message: {
+            quick_reply: { payload: `${broadcastId}:Need help` },
+          },
+        },
+      } as unknown as Message,
+      {
+        messageId: 'message-1',
+        residentId: 'resident-1',
+      },
+    );
+
+    expect(repository.findSurveyOptionToRespond).toHaveBeenCalledWith(
+      'resident-1',
+      'messenger',
+      'Need help',
+      expect.any(Date),
+      broadcastId,
+    );
+    expect(repository.createSurveyResponse).toHaveBeenCalledWith(
+      broadcastId,
+      'resident-1',
+      'option-1',
+    );
+    expect(channels.send).toHaveBeenCalledWith(
+      'resident-1',
+      'messenger',
+      'Thank you. Your response has been recorded.',
     );
   });
 

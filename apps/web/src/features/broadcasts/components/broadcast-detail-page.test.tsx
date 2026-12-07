@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithProviders, respondWith } from '@/testing/render';
+import { getBroadcastDetailRefetchInterval } from '../queries';
 import { BroadcastDetailContent } from './broadcast-detail-page';
 
 const id = '0b9a3f4e-8c1d-4e2a-9f6b-1c2d3e4f5a6b';
@@ -57,6 +58,37 @@ const advisory = {
 };
 
 describe('BroadcastDetailPage', () => {
+  it('refreshes survey details until their respond-by time', () => {
+    const now = Date.parse('2026-10-29T08:30:00.000Z');
+    expect(
+      getBroadcastDetailRefetchInterval(
+        {
+          kind: 'survey',
+          respondBy: new Date('2026-10-29T08:31:00.000Z'),
+        },
+        now,
+      ),
+    ).toBe(15_000);
+    expect(
+      getBroadcastDetailRefetchInterval(
+        {
+          kind: 'survey',
+          respondBy: new Date('2026-10-29T08:29:00.000Z'),
+        },
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      getBroadcastDetailRefetchInterval(
+        {
+          kind: 'advisory',
+          respondBy: null,
+        },
+        now,
+      ),
+    ).toBe(false);
+  });
+
   it('shows the advisory and its delivery outcomes', async () => {
     respondWith(200, advisory);
     renderWithProviders(<BroadcastDetailContent broadcastId={id} />);

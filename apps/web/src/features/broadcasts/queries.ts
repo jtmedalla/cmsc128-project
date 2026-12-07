@@ -5,6 +5,7 @@ import {
   publicAdvisoryPageSchema,
   publicAdvisorySchema,
   createdReportSchema,
+  type BroadcastDetail,
   type AdvisoryCreate,
   type BroadcastSummary,
   type SurveyCreateInput,
@@ -15,6 +16,17 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+
+const SURVEY_RESPONSE_REFRESH_MS = 15_000;
+
+export function getBroadcastDetailRefetchInterval(
+  detail: Pick<BroadcastDetail, 'kind' | 'respondBy'> | null | undefined,
+  now: number = Date.now(),
+): number | false {
+  if (!detail || detail.kind !== 'survey') return false;
+  if (detail.respondBy && detail.respondBy.getTime() <= now) return false;
+  return SURVEY_RESPONSE_REFRESH_MS;
+}
 
 export const broadcastQueries = {
   all: () => ['broadcasts'] as const,
@@ -45,7 +57,7 @@ export const broadcastQueries = {
         ),
     }),
 
-  /** One sent advisory, or null when no advisory has that ID. */
+  /** One sent broadcast, refreshing active surveys for newly recorded answers. */
   detail: (id: string) =>
     queryOptions({
       queryKey: [...broadcastQueries.all(), 'detail', id],
@@ -54,6 +66,8 @@ export const broadcastQueries = {
           signal,
           missing: [400, 404],
         }),
+      refetchInterval: (query) =>
+        getBroadcastDetailRefetchInterval(query.state.data),
     }),
 
   /** One page of published advisories for the public site. */
